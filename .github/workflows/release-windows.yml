@@ -39,7 +39,7 @@ jobs:
 
       - name: Ensure Remotion headless shell
         continue-on-error: true
-        run: npx remotion browser ensure
+        run: node scripts/ensure-browser.mjs
 
       - name: Prepare bundled Chromium
         run: node scripts/prepare-chromium.mjs
