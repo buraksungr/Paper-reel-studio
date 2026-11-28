@@ -1,0 +1,350 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { createServer, type Server } from 'node:http'
+import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
+import { cpus } from 'node:os'
+import type { SettingsStore } from '../store'
+import type {
+  AnyProjectContent,
+  CrosswordProjectContent,
+  RenderProgressEvent,
+  RenderSettings,
+  TemplateId,
+  ThemeSettings,
+  VoiceSettings
+} from '@shared/types'
+import { buildCrosswordTimeline, buildQuizTimeline } from '@shared/timeline'
+import { prepareCrossword } from '@shared/puzzle'
+import { binariesInfo } from './binaries'
+
+export interface RenderJob {
+  template: TemplateId
+  content: AnyProjectContent
+  theme: ThemeSettings
+  render: RenderSettings
+  voice: VoiceSettings
+  /** Çıktı dosya adı (uzantısız) */
+  fileName?: string
+  /** Hedef klasör; verilmezse kayıt diyaloğu açılır */
+  outputDir?: string
+}
+
+interface ActiveJob {
+  cancel: () => void
+  aborted: boolean
+}
+
+let activeJob: ActiveJob | null = null
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.map': 'application/json',
+  '.json': 'application/json',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
+}
+
+/**
+ * Remotion bundle'ını (resources/remotion-bundle) yerel HTTP üzerinden servis
+ * eder. `file://` yerine HTTP kullanılır; böylece CORS/font yükleme ve
+ * medya ön yükleme sorunsuz çalışır.
+ */
+export function startBundleServer(): Promise<{ server: Server; url: string; dir: string }> {
+  const dir = resolveBundleDir()
+  if (!existsSync(join(dir, 'index.html'))) {
+    throw new Error(
+      `Video bundle bulunamadı: ${dir}\nGeliştirme için "npm run build:video" çalıştırın, kurulum dosyası için yeniden paketleyin.`
+    )
+  }
+  const server = createServer((req, res) => {
+    try {
+      const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0])
+      const relative = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '')
+      const filePath = normalize(join(dir, relative))
+      if (!filePath.startsWith(dir)) {
+        res.statusCode = 403
+        res.end('forbidden')
+        return
+      }
+      if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+        res.statusCode = 404
+        res.end('not found')
+        return
+      }
+      res.setHeader('Content-Type', MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream')
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.setHeader('Cache-Control', 'no-cache')
+      createReadStream(filePath).pipe(res)
+    } catch (err) {
+      res.statusCode = 500
+      res.end(String(err))
+    }
+  })
+  return new Promise((resolvePromise, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        reject(new Error('Bundle sunucusu başlatılamadı.'))
+        return
+      }
+      resolvePromise({ server, url: `http://127.0.0.1:${address.port}`, dir })
+    })
+  })
+}
+
+export function resolveBundleDir(): string {
+  const candidates = [
+    join(process.resourcesPath ?? '', 'remotion-bundle'),
+    join(app.getAppPath(), 'resources', 'remotion-bundle'),
+    join(process.cwd(), 'resources', 'remotion-bundle')
+  ]
+  for (const c of candidates) {
+    if (c && existsSync(join(c, 'index.html'))) return c
+  }
+  return candidates[0]
+}
+
+function sanitizeFileName(name: string): string {
+  return (name || 'paper-reel')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, '-')
+    .slice(0, 90)
+}
+
+function totalFramesFor(job: RenderJob): { total: number; fps: number } {
+  if (job.template === 'quiz') {
+    const t = buildQuizTimeline(job.content as never, { render: job.render })
+    return { total: t.totalFrames, fps: t.fps }
+  }
+  const prepared = prepareCrossword(job.content as CrosswordProjectContent)
+  const t = buildCrosswordTimeline(
+    { ...(job.content as CrosswordProjectContent), clues: prepared.clues },
+    { render: job.render }
+  )
+  return { total: t.totalFrames, fps: t.fps }
+}
+
+export function registerRenderHandlers(store: SettingsStore, getWindow: () => BrowserWindow | null) {
+  const send = (payload: RenderProgressEvent) => {
+    const win = getWindow()
+    if (win && !win.isDestroyed()) win.webContents.send('render:progress', payload)
+  }
+
+  ipcMain.handle('render:pickOutputDir', async () => {
+    const win = getWindow()
+    const result = await dialog.showOpenDialog(win ?? undefined!, {
+      title: 'Videoyu kaydetmek için klasör seçin',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: store.get().lastExportDir ?? app.getPath('videos')
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    store.patch({ lastExportDir: result.filePaths[0] })
+    return result.filePaths[0]
+  })
+
+  ipcMain.handle('render:cancel', () => {
+    if (activeJob) {
+      activeJob.cancel()
+      return true
+    }
+    return false
+  })
+
+  ipcMain.handle('render:start', async (_e, job: RenderJob): Promise<{ ok: boolean; outputPath?: string; error?: string; warnings?: string[] }> => {
+    if (activeJob) {
+      return { ok: false, error: 'Zaten devam eden bir render var. Önce iptal edin.' }
+    }
+    const warnings: string[] = []
+    const job_: ActiveJob = { cancel: () => undefined, aborted: false }
+    activeJob = job_
+
+    let outputDir = job.outputDir?.trim()
+    if (!outputDir) {
+      const win = getWindow()
+      const pick = await dialog.showOpenDialog(win ?? undefined!, {
+        title: 'Videoyu kaydetmek için klasör seçin',
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: store.get().lastExportDir ?? app.getPath('videos')
+      })
+      if (pick.canceled || !pick.filePaths[0]) {
+        activeJob = null
+        return { ok: false, error: 'Kayıt iptal edildi.' }
+      }
+      outputDir = pick.filePaths[0]
+      store.patch({ lastExportDir: outputDir })
+    }
+    mkdirSync(outputDir, { recursive: true })
+
+    const computed = totalFramesFor(job)
+    const baseName = sanitizeFileName(
+      job.fileName || `${job.template === 'quiz' ? 'Yarisma' : 'Bulmaca'}-${(job.content as { title?: string }).title || 'Reel'}`
+    )
+    const stamp = new Date()
+      .toISOString()
+      .slice(0, 19)
+      .replace(/[:T]/g, '-')
+    const outputPath = join(outputDir, `${baseName}-${stamp}.mp4`)
+
+    try {
+      send({ phase: 'preparing', percent: 0, message: 'Render motoru hazırlanıyor…' })
+
+      // Dinamik import: ağır modül yalnızca gerektiğinde yüklenir
+      const renderer = await import('@remotion/renderer')
+      const { selectComposition, renderMedia } = renderer
+
+      send({ phase: 'preparing', percent: 3, message: 'Video paketi servis ediliyor…' })
+      const { server, url } = await startBundleServer()
+
+      const inputProps = {
+        content: job.content,
+        theme: job.theme,
+        render: job.render,
+        voice: job.voice
+      }
+
+      const compositionId = job.template === 'quiz' ? 'QuizReel' : 'CrosswordReel'
+      const chromiumOptions = {
+        enableMultiProcessOnLinux: process.platform !== 'linux' ? true : undefined,
+        gl: 'swangle' as const
+      }
+      const browserExecutable = resolveBrowserExecutable()
+
+      send({ phase: 'bundling', percent: 6, message: 'Kompozisyon hazırlanıyor…' })
+      const composition = await selectComposition({
+        serveUrl: url,
+        id: compositionId,
+        inputProps,
+        browserExecutable,
+        chromiumOptions,
+        logLevel: 'error'
+      })
+
+      send({ phase: 'rendering', percent: 8, message: 'Kareler render ediliyor…' })
+      let lastPercent = 8
+      await renderMedia({
+        serveUrl: url,
+        composition,
+        inputProps,
+        codec: 'h264',
+        outputLocation: outputPath,
+        browserExecutable,
+        chromiumOptions,
+        concurrency: Math.max(1, Math.min(4, Math.floor(cpus().length / 2))),
+        onProgress: ({ progress, renderedFrames, encodedFrames }) => {
+          const percent = Math.min(99, Math.max(lastPercent, 8 + Math.round(progress * 90)))
+          if (percent > lastPercent) {
+            lastPercent = percent
+            send({
+              phase: 'rendering',
+              percent,
+              message: `Kareler render ediliyor… (${renderedFrames}/${computed.total}${
+                encodedFrames ? ` · kodlanan ${encodedFrames}` : ''
+              })`
+            })
+          }
+        },
+        cancelSignal: (cb: () => void) => {
+          job_.cancel = () => {
+            job_.aborted = true
+            cb()
+          }
+        },
+        logLevel: 'error',
+        x264Preset: 'medium',
+        audioBitrate: '192k',
+        videoBitrate: null,
+        everyNthFrame: 1,
+        overwrite: true,
+        muted: false,
+        enforceAudioTrack: true
+      })
+
+      server.close()
+
+      send({ phase: 'muxing', percent: 99, message: 'MP4 sonlandırılıyor…' })
+      const size = existsSync(outputPath) ? statSync(outputPath).size : 0
+      if (size < 1024) {
+        throw new Error('Render bitti ancak çıktı dosyası boş görünüyor.')
+      }
+      send({
+        phase: 'done',
+        percent: 100,
+        message: `Hazır! ${(size / 1024 / 1024).toFixed(1)} MB`,
+        outputPath
+      })
+      return { ok: true, outputPath, warnings }
+    } catch (err) {
+      const aborted = job_.aborted
+      const message = aborted
+        ? 'Render iptal edildi.'
+        : err instanceof Error
+          ? err.message
+          : String(err)
+      send({ phase: aborted ? 'done' : 'error', percent: 100, message, error: aborted ? undefined : message })
+      return { ok: false, error: message, warnings }
+    } finally {
+      activeJob = null
+    }
+  })
+
+  ipcMain.handle('render:openFolder', async (_e, filePath: string) => {
+    if (!filePath) return false
+    if (existsSync(filePath)) {
+      shell.showItemInFolder(filePath)
+      return true
+    }
+    const dir = filePath
+    if (existsSync(dir)) {
+      await shell.openPath(dir)
+      return true
+    }
+    return false
+  })
+
+  ipcMain.handle('render:probe', () => binariesInfo())
+
+  /** Bundle dizini bilgisi (sorun teşhisi için) */
+  ipcMain.handle('render:bundleInfo', () => {
+    const dir = resolveBundleDir()
+    return { dir, exists: existsSync(join(dir, 'index.html')) }
+  })
+
+  ipcMain.handle('render:exporting', () => Boolean(activeJob))
+}
+
+/**
+ * Render için Chromium yolu.
+ * - Paketlenmiş uygulamada: resources/chromium/chrome-headless-shell.exe
+ * - Geliştirme: Remotion'un indirdiği/önbellekteki tarayıcı (otomatik indirilir)
+ */
+function resolveBrowserExecutable(): string | undefined {
+  const names =
+    process.platform === 'win32'
+      ? ['chrome-headless-shell.exe', 'headless_shell.exe', 'chrome.exe']
+      : ['chrome-headless-shell', 'headless_shell', 'chromium']
+  const roots = [
+    join(process.resourcesPath ?? '', 'chromium'),
+    join(app.getAppPath(), 'resources', 'chromium')
+  ]
+  for (const root of roots) {
+    for (const name of names) {
+      const p = join(root, name)
+      if (existsSync(p)) return p
+    }
+  }
+  return undefined
+}

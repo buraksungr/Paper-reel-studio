@@ -1,0 +1,102 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type {
+  AppSettings,
+  GenerateContentRequest,
+  GenerateContentResult,
+  GeneratedAudio,
+  RenderProgressEvent,
+  SynthPack,
+  TemplateId,
+  AnyProjectContent,
+  RenderSettings,
+  SettingsPatch,
+  ThemeSettings,
+  VoiceSettings,
+  VoiceRequest
+} from '@shared/types'
+
+export interface RenderJobPayload {
+  template: TemplateId
+  content: AnyProjectContent
+  theme: ThemeSettings
+  render: RenderSettings
+  voice: VoiceSettings
+  fileName?: string
+  outputDir?: string
+}
+
+export interface SynthPackRequest {
+  engine: 'gemini' | 'edge'
+  voice: string
+  rate: number
+  volume: number
+  apiKey?: string
+  model?: string
+  items: Array<{ key: string; kind: 'question' | 'answer'; text: string }>
+}
+
+export interface AppInfo {
+  version: string
+  platform: string
+  arch: string
+  packaged: boolean
+  userData: string
+}
+
+export interface BinariesInfo {
+  ffmpeg: string
+  ffprobe: string
+  ffmpegFound: boolean
+  ffprobeFound: boolean
+}
+
+const api = {
+  settings: {
+    get: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+    set: (next: AppSettings): Promise<AppSettings> => ipcRenderer.invoke('settings:set', next),
+    patch: (patch: SettingsPatch): Promise<AppSettings> => ipcRenderer.invoke('settings:patch', patch),
+    testKey: (apiKey?: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('settings:testKey', apiKey)
+  },
+  content: {
+    generate: (req: GenerateContentRequest): Promise<GenerateContentResult> =>
+      ipcRenderer.invoke('content:generate', req),
+    hasKey: (): Promise<boolean> => ipcRenderer.invoke('content:hasKey')
+  },
+  tts: {
+    generate: (req: VoiceRequest): Promise<GeneratedAudio> => ipcRenderer.invoke('tts:generate', req),
+    preview: (req: VoiceRequest): Promise<GeneratedAudio> => ipcRenderer.invoke('tts:preview', req),
+    listVoices: (): Promise<Array<{ id: string; label: string }>> => ipcRenderer.invoke('tts:listVoices'),
+    openFile: (path: string): Promise<boolean> => ipcRenderer.invoke('tts:openFile', path)
+  },
+  audio: {
+    ensureSfx: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('audio:ensureSfx'),
+    synthPack: (req: SynthPackRequest): Promise<SynthPack> => ipcRenderer.invoke('audio:synthPack', req),
+    importFile: (): Promise<{ ok: boolean; file?: string; durationSeconds?: number }> =>
+      ipcRenderer.invoke('audio:import')
+  },
+  render: {
+    start: (job: RenderJobPayload): Promise<{ ok: boolean; outputPath?: string; error?: string; warnings?: string[] }> =>
+      ipcRenderer.invoke('render:start', job),
+    cancel: (): Promise<boolean> => ipcRenderer.invoke('render:cancel'),
+    pickOutputDir: (): Promise<string | null> => ipcRenderer.invoke('render:pickOutputDir'),
+    openFolder: (path: string): Promise<boolean> => ipcRenderer.invoke('render:openFolder', path),
+    probe: (): Promise<BinariesInfo> => ipcRenderer.invoke('render:probe'),
+    bundleInfo: (): Promise<{ dir: string; exists: boolean }> => ipcRenderer.invoke('render:bundleInfo'),
+    isExporting: (): Promise<boolean> => ipcRenderer.invoke('render:exporting'),
+    onProgress: (cb: (event: RenderProgressEvent) => void): (() => void) => {
+      const listener = (_e: IpcRendererEvent, payload: RenderProgressEvent) => cb(payload)
+      ipcRenderer.on('render:progress', listener)
+      return () => ipcRenderer.removeListener('render:progress', listener)
+    }
+  },
+  system: {
+    info: (): Promise<AppInfo> => ipcRenderer.invoke('system:appInfo'),
+    binaries: (): Promise<BinariesInfo> => ipcRenderer.invoke('system:binaries'),
+    openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke('system:openExternal', url)
+  }
+}
+
+export type StudioApi = typeof api
+
+contextBridge.exposeInMainWorld('studio', api)

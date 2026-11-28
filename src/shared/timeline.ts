@@ -1,0 +1,175 @@
+/**
+ * Zaman çizelgesi (timeline) motoru.
+ *
+ * Hem canlı önizleme (Remotion Player) hem de MP4 render'ı aynı fonksiyonu
+ * kullanır; böylece önizlemede gördüğünüz kare ile çıkan video birebir aynıdır.
+ * Tüm süreler FPS cinsinden tam sayı kareye yuvarlanır.
+ */
+
+import { VIDEO } from './theme'
+import type {
+  CrosswordContent,
+  QuizContent,
+  RenderSettings,
+  SyncedAudio
+} from './types'
+
+export interface ItemTimeline {
+  /** 0 tabanlı öğe indeksi */
+  index: number
+  /** Öğenin mutlak başlangıç karesi */
+  start: number
+  /** Soru/ipucu okuma fazı bitişi (countdown başlangıcı) */
+  countdownStart: number
+  /** Geri sayım bitişi / cevap anı */
+  revealStart: number
+  /** Öğe bitiş karesi (hariç) */
+  end: number
+}
+
+export interface Timeline {
+  fps: number
+  totalFrames: number
+  introFrames: number
+  outroFrames: number
+  /** Intro sonrası öğe listesi */
+  items: ItemTimeline[]
+}
+
+const sec = (frames: number, fps: number) => frames / fps
+
+export const DEFAULT_RENDER: RenderSettings = {
+  fps: 30,
+  introSeconds: 2.2,
+  countdownSeconds: 5,
+  revealSeconds: 3.6
+}
+
+function clampFrames(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(value)))
+}
+
+function audioFrames(audio: SyncedAudio | undefined, fps: number): number {
+  if (!audio?.durationSeconds || !Number.isFinite(audio.durationSeconds)) return 0
+  return Math.round(audio.durationSeconds * fps)
+}
+
+export interface TimelineOptions {
+  render: RenderSettings
+  /** Önizleme performansı için kare sayısını sınırla */
+  maxSeconds?: number
+}
+
+/** Çoktan seçmeli yarışma zaman çizelgesi */
+export function buildQuizTimeline(
+  content: QuizContent,
+  options: TimelineOptions
+): Timeline {
+  const fps = Math.max(15, Math.min(60, Math.round(options.render.fps || VIDEO.fps)))
+  const introFrames = Math.round(options.render.introSeconds * fps)
+  const outroFrames = Math.round(2.6 * fps)
+  const revealBase = Math.round(options.render.revealSeconds * fps)
+  const countdown = Math.max(1, Math.round(options.render.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+
+  content.questions.forEach((q, index) => {
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `q${index + 1}-question`), fps)
+    const aAudio = audioFrames(
+      content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `q${index + 1}-answer`),
+      fps
+    )
+    const prompt = clampFrames(Math.max(qAudio + Math.round(0.45 * fps), Math.round(1.9 * fps)), Math.round(1.2 * fps), Math.round(22 * fps))
+    const reveal = clampFrames(Math.max(revealBase, aAudio + Math.round(0.8 * fps)), Math.round(1.6 * fps), Math.round(22 * fps))
+
+    const start = cursor
+    const countdownStart = start + prompt
+    const revealStart = countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, revealStart, end })
+    cursor = end
+  })
+
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, items }
+}
+
+/** Kare bulmaca zaman çizelgesi — her ipucu bir "öğe"dir */
+export function buildCrosswordTimeline(
+  content: CrosswordContent,
+  options: TimelineOptions
+): Timeline {
+  const fps = Math.max(15, Math.min(60, Math.round(options.render.fps || VIDEO.fps)))
+  const introFrames = Math.round(options.render.introSeconds * fps)
+  const outroFrames = Math.round(2.8 * fps)
+  const countdown = Math.max(1, Math.round(options.render.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+
+  content.clues.forEach((clue, index) => {
+    const cueAudio = audioFrames(
+      content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `c${index + 1}-question`),
+      fps
+    )
+    const ansAudio = audioFrames(
+      content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `c${index + 1}-answer`),
+      fps
+    )
+    const letters = Math.max(3, clue.answer.length)
+    const prompt = clampFrames(
+      Math.max(cueAudio + Math.round(0.5 * fps), Math.round(1.9 * fps)),
+      Math.round(1.2 * fps),
+      Math.round(20 * fps)
+    )
+    // Harflerin akıcı yerleşimi: her harf ~1.5 kare, min 1.6sn
+    const fill = clampFrames(
+      Math.max(Math.round((letters * 1.6 + 10) * 1), ansAudio + Math.round(0.7 * fps), Math.round((options.render.revealSeconds + 0.4) * fps)),
+      Math.round(1.6 * fps),
+      Math.round(24 * fps)
+    )
+    const start = cursor
+    const countdownStart = start + prompt
+    const revealStart = countdownStart + countdown
+    const end = revealStart + fill
+    items.push({ index, start, countdownStart, revealStart, end })
+    cursor = end
+  })
+
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, items }
+}
+
+function content2audio(content: { audio?: Record<string, SyncedAudio> }, key: string): SyncedAudio | undefined {
+  if (!content?.audio) return undefined
+  return content.audio[key] ?? content.audio[key.replace('-question', '').replace('-answer', '')]
+}
+
+/** Belirli bir karede hangi öğe aktif? */
+export function itemAtFrame(timeline: Timeline, frame: number): { index: number; phase: 'prompt' | 'countdown' | 'reveal' } | null {
+  for (const item of timeline.items) {
+    if (frame >= item.start && frame < item.end) {
+      if (frame < item.countdownStart) return { index: item.index, phase: 'prompt' }
+      if (frame < item.revealStart) return { index: item.index, phase: 'countdown' }
+      return { index: item.index, phase: 'reveal' }
+    }
+  }
+  if (frame < timeline.introFrames) return null
+  return null
+}
+
+/** Kare -> mm:ss.dd biçimi */
+export function formatTimecode(frame: number, fps: number): string {
+  const totalSeconds = frame / fps
+  const m = Math.floor(totalSeconds / 60)
+  const s = Math.floor(totalSeconds % 60)
+  const cs = Math.floor((totalSeconds % 1) * 100)
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`
+}
+
+export function secondsPerItem(timeline: Timeline, index: number): number {
+  const it = timeline.items[index]
+  if (!it) return 0
+  return (it.end - it.start) / timeline.fps
+}

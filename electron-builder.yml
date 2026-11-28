@@ -1,0 +1,59 @@
+# Paper Reel Studio — electron-builder yapılandırması
+# Windows x64 NSIS kurulumu. Linux/macOS üzerinde çapraz derleme YAPILMAZ;
+# CI iş akışı (.github/workflows/release-windows.yml) windows-latest üzerinde koşar.
+
+appId: com.paperreel.studio
+productName: Paper Reel Studio
+copyright: Copyright © 2026 Paper Reel Studio
+
+directories:
+  output: release
+  buildResources: buildResources
+
+files:
+  - out/**
+  - package.json
+
+# FFmpeg/FFprobe ve render paketi asar DIŞINDA (extraResources) taşınır;
+# kullanıcının makinesinde Node.js veya FFmpeg kurulu olmasına gerek yoktur.
+asar: true
+asarUnpack:
+  - node_modules/ffmpeg-static/**
+  - node_modules/ffprobe-static/**
+
+extraResources:
+  # Remotion video paketi (fontlar, sfx, audio dahil)
+  - from: resources/remotion-bundle
+    to: remotion-bundle
+    filter:
+      - '**/*'
+      - '!**/*.map'
+  # FFmpeg / FFprobe (Windows x64)
+  - from: node_modules/ffmpeg-static/ffmpeg.exe
+    to: ffmpeg/ffmpeg.exe
+  - from: node_modules/ffprobe-static/bin/win32/x64/ffprobe.exe
+    to: ffmpeg/ffprobe.exe
+  # Render için headless Chromium (CI'da prepare-chromium.mjs hazırlar)
+  - from: build/chromium
+    to: chromium
+    filter:
+      - '**/*'
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  requestedExecutionLevel: asInvoker
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Paper Reel Studio
+  deleteAppDataOnUninstall: false
+  artifactName: Paper-Reel-Studio-Setup.${ext}
+
+publish: null

@@ -1,0 +1,88 @@
+import { AbsoluteFill, staticFile } from 'remotion'
+import type { CSSProperties, ReactNode } from 'react'
+import { COLORS, FONTS } from '@shared/theme'
+
+declare global {
+  interface Window {
+    /** Renderer (Electron / web önizleme) statik dosya tabanı; yoksa staticFile. */
+    __ASSET_BASE__?: string
+  }
+}
+
+/**
+ * Statik dosya URL'si:
+ * - Remotion bundle (gerçek render): staticFile() → bundle sunucusu
+ * - Electron paketi: studio://public/ özel şeması
+ * - Web önizleme / dev: './' (vite publicDir)
+ */
+export function assetUrl(path: string): string {
+  if (typeof window !== 'undefined' && window.__ASSET_BASE__) {
+    return `${window.__ASSET_BASE__}${path}`
+  }
+  return staticFile(path)
+}
+
+/** Yazı tipleri — paketlenmiş dosyalardan yükleniyor (internet gerekmez). */
+export function fontCss(): string {
+  return `
+@font-face {
+  font-family: 'Fraunces';
+  src: url('${assetUrl('fonts/Fraunces.ttf')}') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'DM Sans';
+  src: url('${assetUrl('fonts/DMSans.ttf')}') format('truetype');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: block;
+}
+`
+}
+
+export const FONT_CSS = fontCss()
+
+/** Video tuvalinin temel katmanı: düz krem zemin + kağıt dokusu (çok hafif). */
+export const PaperBackground: React.FC<{
+  background: string
+  children?: ReactNode
+  style?: CSSProperties
+}> = ({ background, children, style }) => {
+  return (
+    <AbsoluteFill style={{ backgroundColor: background, ...style }}>
+      <style dangerouslySetInnerHTML={{ __html: fontCss() }} />
+      <AbsoluteFill
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 20% 12%, rgba(30,30,30,0.035) 0%, rgba(30,30,30,0) 45%), radial-gradient(circle at 82% 88%, rgba(30,30,30,0.045) 0%, rgba(30,30,30,0) 50%)',
+          pointerEvents: 'none'
+        }}
+      />
+      {children}
+    </AbsoluteFill>
+  )
+}
+
+export const display: CSSProperties = {
+  fontFamily: FONTS.display,
+  fontWeight: 900,
+  color: COLORS.ink,
+  letterSpacing: '-0.02em',
+  fontVariationSettings: '"SOFT" 40, "WONK" 1, "opsz" 60'
+}
+
+export const sans: CSSProperties = {
+  fontFamily: FONTS.sans,
+  color: COLORS.ink,
+  fontWeight: 500
+}
+
+/** Ekteki görseldeki ince siyah çerçeveli beyaz kutular. */
+export const box: CSSProperties = {
+  backgroundColor: COLORS.white,
+  border: `5px solid ${COLORS.ink}`,
+  boxShadow: 'none',
+  borderRadius: 0
+}

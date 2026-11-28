@@ -1,0 +1,16 @@
+node_modules
+out
+dist
+release
+build
+.remotion
+.remotion-browser
+.cache
+resources
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.local
+render-output
+assets/audio
