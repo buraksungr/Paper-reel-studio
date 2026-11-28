@@ -38,10 +38,27 @@ jobs:
         run: npm run typecheck
 
       - name: Ensure Remotion headless shell
+        continue-on-error: true
         run: npx remotion browser ensure
 
       - name: Prepare bundled Chromium
         run: node scripts/prepare-chromium.mjs
+
+      - name: Fallback headless shell (Chrome for Testing)
+        shell: pwsh
+        run: |
+          if (Test-Path "build/chromium/chrome-headless-shell.exe") { Write-Host "Bundled Chromium already prepared."; exit 0 }
+          $json = Invoke-RestMethod "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
+          $version = $json.channels.Stable.version
+          $url = ($json.channels.Stable.downloads.'chrome-headless-shell' | Where-Object { $_.platform -eq 'win64' } | Select-Object -First 1).url
+          Write-Host "Downloading chrome-headless-shell $version from $url"
+          New-Item -ItemType Directory -Force -Path "build/cft" | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile "build/cft/shell.zip"
+          Expand-Archive -Path "build/cft/shell.zip" -DestinationPath "build/cft/extracted" -Force
+          New-Item -ItemType Directory -Force -Path "build/chromium" | Out-Null
+          Get-ChildItem -Recurse -Filter "chrome-headless-shell.exe" "build/cft/extracted" | Select-Object -First 1 | Copy-Item -Destination "build/chromium/chrome-headless-shell.exe"
+          if (-not (Test-Path "build/chromium/chrome-headless-shell.exe")) { throw "chrome-headless-shell.exe bulunamadi" }
+          Write-Host "Fallback Chromium hazir: $version"
 
       - name: Build app + video bundle + NSIS installer
         run: npm run dist:win
