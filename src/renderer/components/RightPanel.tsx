@@ -1,145 +1,51 @@
-import React, { useEffect, useState } from 'react'
-import { EDGE_VOICES, GEMINI_VOICES } from '@shared/demo'
+import React, { useMemo, useState } from 'react'
+import { prepareCrossword } from '@shared/puzzle'
+import type { ClueEffect, CrosswordClue, QuizQuestion, ShellSpeed } from '@shared/types'
 import { useStudio } from '../store'
 
+const uid = () => Math.random().toString(36).slice(2, 9)
+
 export const RightPanel: React.FC = () => {
-  const { settings, patchSettings, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, notify } =
+  const { template, settings, generating, generateError, generate, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings } =
     useStudio()
-  const [binaries, setBinaries] = useState<{ ffmpegFound: boolean; ffprobeFound: boolean } | null>(null)
-
-  useEffect(() => {
-    window.studio.system
-      .binaries()
-      .then((b) => setBinaries({ ffmpegFound: b.ffmpegFound, ffprobeFound: b.ffprobeFound }))
-      .catch(() => setBinaries(null))
-  }, [])
-
-  const voice = settings.voice
+  const [topic, setTopic] = useState('')
+  const [count, setCount] = useState(4)
 
   return (
     <div className="col">
       <div className="card">
-        <h2>
-          <span className="dot" /> Seslendirme (TR)
-        </h2>
-        <label className="label">Motor</label>
-        <select
-          value={voice.engine}
-          onChange={(e) => patchSettings({ voice: { engine: e.target.value as 'gemini' | 'edge' } })}
-        >
-          <option value="edge">Ücretsiz edge-tts (internet)</option>
-          <option value="gemini">Google AI Studio (Gemini TTS)</option>
-        </select>
-        <label className="label">Ses</label>
-        <select
-          value={voice.engine === 'gemini' ? voice.geminiVoice : voice.edgeVoice}
-          onChange={(e) =>
-            patchSettings(
-              voice.engine === 'gemini' ? { voice: { geminiVoice: e.target.value } } : { voice: { edgeVoice: e.target.value } }
-            )
-          }
-        >
-          {(voice.engine === 'gemini' ? GEMINI_VOICES : EDGE_VOICES).map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-        <label className="label">Konuşma Hızı</label>
-        <div className="range-row">
-          <input
-            type="range"
-            min={0.7}
-            max={1.4}
-            step={0.05}
-            value={voice.rate}
-            onChange={(e) => patchSettings({ voice: { rate: Number(e.target.value) } })}
-          />
-          <span className="val">{voice.rate.toFixed(2)}×</span>
+        <h2>Gemini ile İçerik Üret</h2>
+        <label className="label">Konu / Kategori</label>
+        <input type="text" value={topic} placeholder="örn. Türk Kahvesi Kültürü" onChange={(e) => setTopic(e.target.value)} />
+        <label className="label">{template === 'crossword' ? 'Kelime sayısı' : template === 'shell' ? 'Tur sayısı (max 3)' : 'Öğe sayısı'}</label>
+        <input type="number" min={1} max={12} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} />
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn primary block" disabled={generating || !topic.trim()} onClick={() => generate(topic.trim(), count)}>
+            {generating ? 'Üretiliyor…' : 'Türkçe İçerik Üret'}
+          </button>
         </div>
-        <label className="label">Ses Yüksekliği</label>
-        <div className="range-row">
-          <input
-            type="range"
-            min={0.4}
-            max={1.3}
-            step={0.05}
-            value={voice.volume}
-            onChange={(e) => patchSettings({ voice: { volume: Number(e.target.value) } })}
-          />
-          <span className="val">%{Math.round(voice.volume * 100)}</span>
-        </div>
-        <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, fontSize: 12.5 }}>
-            <input
-              type="checkbox"
-              checked={voice.enabled}
-              onChange={(e) => patchSettings({ voice: { enabled: e.target.checked } })}
-              style={{ accentColor: '#E6392E', width: 16, height: 16 }}
-            />
-            Seslendirme açık
-          </label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, fontSize: 12.5 }}>
-            <input
-              type="checkbox"
-              checked={voice.sfxEnabled}
-              onChange={(e) => patchSettings({ voice: { sfxEnabled: e.target.checked } })}
-              style={{ accentColor: '#E6392E', width: 16, height: 16 }}
-            />
-            Tik-tak & efekt
-          </label>
-        </div>
-        <button className="btn block" style={{ marginTop: 10 }} disabled={synth.status === 'working'} onClick={synthesize}>
-          {synth.status === 'working' ? 'Üretiliyor…' : 'Seslendirmeyi Üret / Yenile'}
-        </button>
-        {synth.message ? (
-          <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div>
-        ) : null}
-        <p className="hint">
-          Soru ve doğru cevap otomatik seslendirilir; videoda altyazı yoktur. Sesler geri sayım tik-takları ve doğru
-          cevap efektiyle senkronize mikslenir.
-        </p>
-      </div>
-
-      <div className="card">
-        <h2>
-          <span className="dot" /> Zamanlama
-        </h2>
-        <label className="label">Kare Hızı (fps)</label>
-        <select value={settings.render.fps} onChange={(e) => patchSettings({ render: { fps: Number(e.target.value) } })}>
-          <option value={24}>24 fps (sinema)</option>
-          <option value={30}>30 fps (Reels)</option>
-          <option value={60}>60 fps (akıcı)</option>
-        </select>
+        {!settings.apiKey ? <p className="hint">Gemini üretimi için soldaki Ayarlar bölümüne API anahtarı ekleyin.</p> : null}
+        {generateError ? <div className="err">{generateError}</div> : null}
         <div className="row" style={{ marginTop: 8 }}>
-          <div style={{ flex: 1 }}>
-            <label className="label">Geri Sayım (sn)</label>
-            <input
-              type="number"
-              min={3}
-              max={15}
-              value={settings.render.countdownSeconds}
-              onChange={(e) => patchSettings({ render: { countdownSeconds: Number(e.target.value) || 5 } })}
-            />
-          </div>
-          <div style={{ flex: 1 }}>
-            <label className="label">Cevap Gösterimi (sn)</label>
-            <input
-              type="number"
-              min={2}
-              max={10}
-              value={settings.render.revealSeconds}
-              onChange={(e) => patchSettings({ render: { revealSeconds: Number(e.target.value) || 3.6 } })}
-            />
-          </div>
+          <button className="btn small block" disabled={synth.status === 'working'} onClick={synthesize}>
+            {synth.status === 'working' ? 'Seslendiriliyor…' : 'Seslendirmeyi Üret / Yenile (TR, altyazısız)'}
+          </button>
         </div>
+        {synth.message ? <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div> : null}
       </div>
 
       <div className="card">
-        <h2>
-          <span className="dot" /> Dışa Aktar (MP4)
-        </h2>
-        <label className="label">Çıktı Klasörü</label>
+        <h2>İçerik Editörü</h2>
+        {template === 'quiz' ? <QuizEditor /> : null}
+        {template === 'crossword' ? <CrosswordEditor /> : null}
+        {template === 'duel' ? <DuelEditor /> : null}
+        {template === 'order' ? <OrderEditor /> : null}
+        {template === 'shell' ? <ShellEditor /> : null}
+        {template === 'clue' ? <ClueEditor /> : null}
+      </div>
+
+      <div className="card">
+        <h2>MP4 Dışa Aktar</h2>
         <div className="row">
           <button
             className="btn small"
@@ -151,61 +57,384 @@ export const RightPanel: React.FC = () => {
               }
             }}
           >
-            Seç…
+            Klasör Seç…
           </button>
           <span className="hint" style={{ margin: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {outputDir ?? 'Sorulacak (Varsayılan: Videolar)'}
+            {outputDir ?? 'Dışa aktarımda sorulur'}
           </span>
         </div>
         <div style={{ height: 10 }} />
         {!render.active ? (
           <button className="btn primary block" onClick={startExport}>
-            ▶ 1080×1920 MP4 Render
+            ⤓ 1080×1920 H.264 MP4 Render
           </button>
         ) : (
           <div className="row">
-            <button className="btn dark" style={{ flex: 1 }} disabled>
+            <button className="btn" style={{ flex: 1 }} disabled>
               Render sürüyor…
             </button>
-            <button className="btn" onClick={cancelExport}>
+            <button className="btn danger" onClick={cancelExport}>
               İptal
             </button>
           </div>
         )}
-        <div style={{ height: 10 }} />
         <div className="progress">
           <div className="fill" style={{ width: `${Math.min(100, Math.max(0, render.percent))}%` }} />
-          <span className="pct">%{Math.round(render.percent)}</span>
         </div>
-        {render.message ? <p className="hint">{render.message}</p> : null}
+        <div className="progress-meta">
+          <span>%{Math.round(render.percent)}</span>
+          <span>{render.message || 'Hazır bekliyor'}</span>
+        </div>
         {render.error ? <div className="err">{render.error}</div> : null}
         {render.outputPath ? (
-          <div className="row" style={{ marginTop: 8 }}>
-            <button
-              className="btn primary block"
-              onClick={async () => {
-                await window.studio.render.openFolder(render.outputPath!)
-              }}
-            >
-              Klasörü Aç
-            </button>
-          </div>
-        ) : null}
-        <p className="hint">
-          Çıktı: gerçek H.264 1080×1920 MP4 (Electron main process + FFmpeg pakete gömülü).{' '}
-          {binaries ? (binaries.ffmpegFound && binaries.ffprobeFound ? 'FFmpeg hazır ✓' : 'FFmpeg eksik!') : ''}
-        </p>
-        {render.phase === 'error' ? (
-          <button
-            className="btn small"
-            onClick={() =>
-              notify("İpucu: ilk render'da tarayıcı bileşeni indiriliyor olabilir; işlemi tekrar deneyin.")
-            }
-          >
-            Yardım
+          <button className="btn block" style={{ marginTop: 8 }} onClick={() => window.studio.render.openFolder(render.outputPath!)}>
+            📁 Klasörü Aç
           </button>
         ) : null}
+        <p className="hint">Render Electron main process'te gerçek FFmpeg ile yapılır; seslendirme + tik-tak + gong + çan efektleri mikslidir.</p>
       </div>
     </div>
+  )
+}
+
+/* ------------------------------ Quiz ------------------------------ */
+
+const QuizEditor: React.FC = () => {
+  const { quiz, setQuiz } = useStudio()
+  const patchQuestion = (id: string, patch: Partial<QuizQuestion>) =>
+    setQuiz({ ...quiz, questions: quiz.questions.map((q) => (q.id === id ? { ...q, ...patch } : q)) })
+  const patchOption = (qid: string, idx: number, text: string, correct: boolean) =>
+    setQuiz({
+      ...quiz,
+      questions: quiz.questions.map((q) =>
+        q.id === qid
+          ? { ...q, options: q.options.map((o, i) => (i === idx ? { text, correct } : { ...o, correct: correct ? false : o.correct })) }
+          : q
+      )
+    })
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={quiz.title} onChange={(e) => setQuiz({ ...quiz, title: e.target.value })} />
+      {quiz.questions.map((q, qi) => (
+        <div className="q-item" key={q.id}>
+          <div className="head">
+            <span className="num">Soru {qi + 1}</span>
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={quiz.questions.length <= 2} onClick={() => setQuiz({ ...quiz, questions: quiz.questions.filter((x) => x.id !== q.id) })}>
+              Sil
+            </button>
+          </div>
+          <textarea value={q.question} onChange={(e) => patchQuestion(q.id, { question: e.target.value })} />
+          <div style={{ height: 6 }} />
+          {q.options.map((o, i) => (
+            <div className="opt-row" key={i}>
+              <input type="radio" name={`correct-${q.id}`} checked={Boolean(o.correct)} title="Doğru cevap" onChange={() => patchOption(q.id, i, o.text, true)} />
+              <span className="letter">{'ABCD'[i]}</span>
+              <input type="text" value={o.text} onChange={(e) => patchOption(q.id, i, e.target.value, Boolean(o.correct))} />
+            </div>
+          ))}
+          <input type="text" placeholder="Açıklama (seslendirmede okunur)" value={q.explanation ?? ''} onChange={(e) => patchQuestion(q.id, { explanation: e.target.value })} />
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={quiz.questions.length >= 8}
+        onClick={() =>
+          setQuiz({
+            ...quiz,
+            questions: [...quiz.questions, { id: uid(), question: 'Yeni soru?', options: [{ text: 'Şık 1' }, { text: 'Şık 2' }, { text: 'Şık 3', correct: true }, { text: 'Şık 4' }] }]
+          })
+        }
+      >
+        + Soru Ekle
+      </button>
+    </>
+  )
+}
+
+/* ---------------------------- Crossword ---------------------------- */
+
+const CrosswordEditor: React.FC = () => {
+  const { crossword, setCrossword } = useStudio()
+  const validation = useMemo(() => prepareCrossword(crossword), [crossword])
+  const patchClue = (id: string, patch: Partial<CrosswordClue>) =>
+    setCrossword({ ...crossword, clues: crossword.clues.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={crossword.title} onChange={(e) => setCrossword({ ...crossword, title: e.target.value })} />
+      <p className="hint">
+        Izgara otomatik: {validation.validation.rows}×{validation.validation.cols} · {validation.validation.entries.length} kelime yerleşti.
+      </p>
+      {validation.validation.unplaced.length ? (
+        <ul className="warn-list">{validation.validation.unplaced.map((u, i) => <li key={i}>Yerleşemedi: {u}</li>)}</ul>
+      ) : null}
+      {validation.clues.map((c) => (
+        <div className="c-item" key={c.id}>
+          <div className="head">
+            <span className="num">#{c.number || '?'}</span>
+            <select style={{ width: 96 }} value={c.direction} onChange={(e) => patchClue(c.id, { direction: e.target.value as 'across' | 'down' })}>
+              <option value="across">Yatay</option>
+              <option value="down">Dikey</option>
+            </select>
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={crossword.clues.length <= 4} onClick={() => setCrossword({ ...crossword, clues: crossword.clues.filter((x) => x.id !== c.id) })}>
+              Sil
+            </button>
+          </div>
+          <input type="text" value={c.clue} placeholder="İpucu" onChange={(e) => patchClue(c.id, { clue: e.target.value })} />
+          <div style={{ height: 6 }} />
+          <input type="text" value={c.answer} placeholder="CEVAP" style={{ textTransform: 'uppercase', fontWeight: 700 }} onChange={(e) => patchClue(c.id, { answer: e.target.value.toUpperCase() })} />
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={crossword.clues.length >= 12}
+        onClick={() =>
+          setCrossword({
+            ...crossword,
+            clues: [...crossword.clues, { id: uid(), direction: crossword.clues.length % 2 === 0 ? 'across' : 'down', number: 0, clue: 'Yeni ipucu', answer: 'YENI' }]
+          })
+        }
+      >
+        + Kelime Ekle
+      </button>
+    </>
+  )
+}
+
+/* ------------------------------ Duel ------------------------------- */
+
+const DuelEditor: React.FC = () => {
+  const { duel, setDuel } = useStudio()
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={duel.title} onChange={(e) => setDuel({ ...duel, title: e.target.value })} />
+      {duel.items.map((d, di) => (
+        <div className="q-item" key={d.id}>
+          <div className="head">
+            <span className="num">Düello {di + 1}</span>
+            <select style={{ width: 150 }} value={d.compare} onChange={(e) => setDuel({ ...duel, items: duel.items.map((x) => (x.id === d.id ? { ...x, compare: e.target.value as 'higher' | 'lower' } : x)) })}>
+              <option value="higher">Büyük kazanır</option>
+              <option value="lower">Küçük kazanır</option>
+            </select>
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={duel.items.length <= 1} onClick={() => setDuel({ ...duel, items: duel.items.filter((x) => x.id !== d.id) })}>
+              Sil
+            </button>
+          </div>
+          <textarea value={d.question} onChange={(e) => setDuel({ ...duel, items: duel.items.map((x) => (x.id === d.id ? { ...x, question: e.target.value } : x)) })} />
+          {(['a', 'b'] as const).map((side) => (
+            <div key={side} className="opt-row" style={{ marginTop: 6 }}>
+              <span className="letter">{side.toUpperCase()}</span>
+              <input
+                type="text"
+                placeholder="Etiket"
+                value={d[side].label}
+                onChange={(e) => setDuel({ ...duel, items: duel.items.map((x) => (x.id === d.id ? { ...x, [side]: { ...x[side], label: e.target.value } } : x)) })}
+              />
+              <input
+                type="number"
+                style={{ width: 84 }}
+                title="Sayısal değer"
+                value={d[side].value}
+                onChange={(e) => setDuel({ ...duel, items: duel.items.map((x) => (x.id === d.id ? { ...x, [side]: { ...x[side], value: Number(e.target.value) || 0 } } : x)) })}
+              />
+              <input
+                type="text"
+                style={{ width: 92 }}
+                placeholder="Gösterim"
+                value={d[side].display}
+                onChange={(e) => setDuel({ ...duel, items: duel.items.map((x) => (x.id === d.id ? { ...x, [side]: { ...x[side], display: e.target.value } } : x)) })}
+              />
+            </div>
+          ))}
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={duel.items.length >= 6}
+        onClick={() =>
+          setDuel({
+            ...duel,
+            items: [...duel.items, { id: uid(), question: 'Hangisi daha fazla?', compare: 'higher', a: { label: 'A', value: 1, display: '1' }, b: { label: 'B', value: 2, display: '2' } }]
+          })
+        }
+      >
+        + Düello Ekle
+      </button>
+    </>
+  )
+}
+
+/* ------------------------------ Order ------------------------------ */
+
+const OrderEditor: React.FC = () => {
+  const { order, setOrder } = useStudio()
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={order.title} onChange={(e) => setOrder({ ...order, title: e.target.value })} />
+      {order.items.map((o, oi) => (
+        <div className="q-item" key={o.id}>
+          <div className="head">
+            <span className="num">Tur {oi + 1}</span>
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={order.items.length <= 1} onClick={() => setOrder({ ...order, items: order.items.filter((x) => x.id !== o.id) })}>
+              Sil
+            </button>
+          </div>
+          <textarea value={o.prompt} onChange={(e) => setOrder({ ...order, items: order.items.map((x) => (x.id === o.id ? { ...x, prompt: e.target.value } : x)) })} />
+          <p className="hint">rank = doğru sıra; ekranda bu liste karışık görünür.</p>
+          {o.entries.map((en, ei) => (
+            <div className="opt-row" key={en.id}>
+              <span className="letter">{ei + 1}</span>
+              <input type="text" placeholder="Etiket" value={en.label} onChange={(e) => setOrder({ ...order, items: order.items.map((x) => (x.id === o.id ? { ...x, entries: x.entries.map((y) => (y.id === en.id ? { ...y, label: e.target.value } : y)) } : x)) })} />
+              <input type="text" style={{ width: 86 }} placeholder="Değer" value={en.display} onChange={(e) => setOrder({ ...order, items: order.items.map((x) => (x.id === o.id ? { ...x, entries: x.entries.map((y) => (y.id === en.id ? { ...y, display: e.target.value } : y)) } : x)) })} />
+              <input
+                type="number"
+                style={{ width: 56 }}
+                min={1}
+                max={4}
+                title="Doğru sıra"
+                value={en.rank}
+                onChange={(e) => setOrder({ ...order, items: order.items.map((x) => (x.id === o.id ? { ...x, entries: x.entries.map((y) => (y.id === en.id ? { ...y, rank: Number(e.target.value) || 1 } : y)) } : x)) })}
+              />
+            </div>
+          ))}
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={order.items.length >= 4}
+        onClick={() =>
+          setOrder({
+            ...order,
+            items: [
+              ...order.items,
+              {
+                id: uid(),
+                prompt: 'Eskiden yeniye sırala',
+                entries: [
+                  { id: uid(), label: 'Öğe 1', display: '1900', rank: 1 },
+                  { id: uid(), label: 'Öğe 2', display: '1950', rank: 2 },
+                  { id: uid(), label: 'Öğe 3', display: '1980', rank: 3 },
+                  { id: uid(), label: 'Öğe 4', display: '2000', rank: 4 }
+                ]
+              }
+            ]
+          })
+        }
+      >
+        + Tur Ekle
+      </button>
+    </>
+  )
+}
+
+/* ------------------------------ Shell ------------------------------ */
+
+const ShellEditor: React.FC = () => {
+  const { shell, setShell } = useStudio()
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={shell.title} onChange={(e) => setShell({ ...shell, title: e.target.value })} />
+      <p className="hint">Karıştırma koreografisi seed'e göre deterministiktir; hız ve swap sayısı tur zorluğunu belirler.</p>
+      {shell.rounds.map((r, ri) => (
+        <div className="q-item" key={r.id}>
+          <div className="head">
+            <span className="num">Tur {ri + 1}</span>
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={shell.rounds.length <= 1} onClick={() => setShell({ ...shell, rounds: shell.rounds.filter((x) => x.id !== r.id) })}>
+              Sil
+            </button>
+          </div>
+          <input type="text" value={r.label} onChange={(e) => setShell({ ...shell, rounds: shell.rounds.map((x) => (x.id === r.id ? { ...x, label: e.target.value } : x)) })} />
+          <div className="row" style={{ marginTop: 6 }}>
+            <select style={{ flex: 1 }} value={r.speed} onChange={(e) => setShell({ ...shell, rounds: shell.rounds.map((x) => (x.id === r.id ? { ...x, speed: e.target.value as ShellSpeed } : x)) })}>
+              <option value="slow">Yavaş</option>
+              <option value="medium">Orta</option>
+              <option value="fast">Çok hızlı</option>
+            </select>
+            <input type="number" style={{ width: 70 }} min={1} max={12} title="Swap sayısı" value={r.swaps} onChange={(e) => setShell({ ...shell, rounds: shell.rounds.map((x) => (x.id === r.id ? { ...x, swaps: Number(e.target.value) || 1 } : x)) })} />
+            <input type="number" style={{ width: 70 }} min={1} max={99999} title="Seed" value={r.seed} onChange={(e) => setShell({ ...shell, rounds: shell.rounds.map((x) => (x.id === r.id ? { ...x, seed: Number(e.target.value) || 1 } : x)) })} />
+          </div>
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={shell.rounds.length >= 3}
+        onClick={() => setShell({ ...shell, rounds: [...shell.rounds, { id: uid(), label: `${shell.rounds.length + 1}. TUR`, speed: 'medium', swaps: 4, seed: Math.floor(Math.random() * 900) + 10 }] })}
+      >
+        + Tur Ekle (max 3)
+      </button>
+    </>
+  )
+}
+
+/* ------------------------------ Clue ------------------------------- */
+
+const ClueEditor: React.FC = () => {
+  const { clue, setClue, notify } = useStudio()
+  const [busy, setBusy] = useState<string | null>(null)
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={clue.title} onChange={(e) => setClue({ ...clue, title: e.target.value })} />
+      {clue.items.map((k, ki) => (
+        <div className="q-item" key={k.id}>
+          <div className="head">
+            <span className="num">Kupür {ki + 1}</span>
+            <select
+              style={{ width: 130 }}
+              value={k.effect}
+              onChange={(e) => setClue({ ...clue, items: clue.items.map((x) => (x.id === k.id ? { ...x, effect: e.target.value as ClueEffect } : x)) })}
+            >
+              <option value="halftone">Nokta baskı</option>
+              <option value="pixel">Pikselli</option>
+              <option value="zoom">Yakın kesit</option>
+            </select>
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={clue.items.length <= 1} onClick={() => setClue({ ...clue, items: clue.items.filter((x) => x.id !== k.id) })}>
+              Sil
+            </button>
+          </div>
+          <input type="text" placeholder="Tek satırlık ipucu" value={k.hint} onChange={(e) => setClue({ ...clue, items: clue.items.map((x) => (x.id === k.id ? { ...x, hint: e.target.value } : x)) })} />
+          <div style={{ height: 6 }} />
+          <input type="text" placeholder="ÜNLÜNÜN ADI" style={{ textTransform: 'uppercase', fontWeight: 700 }} value={k.name} onChange={(e) => setClue({ ...clue, items: clue.items.map((x) => (x.id === k.id ? { ...x, name: e.target.value } : x)) })} />
+          <div className="row" style={{ marginTop: 8 }}>
+            <button
+              className="btn small"
+              disabled={busy === k.id}
+              onClick={async () => {
+                setBusy(k.id)
+                const res = await window.studio.photo.importFile()
+                setBusy(null)
+                if (res.ok && res.file) {
+                  setClue({ ...clue, items: clue.items.map((x) => (x.id === k.id ? { ...x, photo: res.file! } : x)) })
+                  notify('Fotoğraf kupüre yerleştirildi.')
+                }
+              }}
+            >
+              {busy === k.id ? '…' : k.photo ? 'Fotoğrafı Değiştir' : 'Fotoğraf Yükle'}
+            </button>
+            <span className="hint" style={{ margin: 0, flex: 1 }}>{k.photo || 'Fotoğraf yok — yer tutucu desen kullanılır'}</span>
+          </div>
+          {k.photo ? (
+            <img className="photo-thumb" style={{ marginTop: 8 }} src={`${window.__ASSET_BASE__ ?? './'}${k.photo}`} alt="kupür" />
+          ) : null}
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={clue.items.length >= 5}
+        onClick={() => setClue({ ...clue, items: [...clue.items, { id: uid(), hint: 'Yeni ipucu', name: 'AD SOYAD', effect: 'halftone', photo: '' }] })}
+      >
+        + Kupür Ekle
+      </button>
+    </>
   )
 }

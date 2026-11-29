@@ -18,7 +18,13 @@ export const COLORS = {
   /** İkincil gri (yardımcı metin) */
   inkSoft: '#5A574E',
   /** Doğru cevap vurgusu için kullanılan sıcak vurgu */
-  highlight: '#F4D35E'
+  highlight: '#F4D35E',
+  /** Doğru cevap / kazanan vurgusu — canlı yeşil */
+  green: '#22C55E',
+  /** Yeşilin editoryal koyu tonu */
+  greenDeep: '#16A34A',
+  /** Yeşil vurgunun açık zemini */
+  greenSoft: '#DCFCE7'
 } as const
 
 export const FONTS = {

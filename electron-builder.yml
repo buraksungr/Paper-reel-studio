@@ -38,6 +38,11 @@ extraResources:
     to: chromium
     filter:
       - '**/*'
+  # Çalışma zamanı pencere/görev çubuğu ikonu
+  - from: build/icon.ico
+    to: icon.ico
+  - from: build/icon.png
+    to: icon.png
 
 win:
   target:
@@ -45,8 +50,13 @@ win:
       arch:
         - x64
   requestedExecutionLevel: asInvoker
+  # Özel uygulama ikonu (varsayılan Electron ikonu KULLANILMAZ)
+  icon: build/icon.ico
 
 nsis:
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

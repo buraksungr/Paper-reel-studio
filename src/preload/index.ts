@@ -75,6 +75,9 @@ const api = {
     importFile: (): Promise<{ ok: boolean; file?: string; durationSeconds?: number }> =>
       ipcRenderer.invoke('audio:import')
   },
+  photo: {
+    importFile: (): Promise<{ ok: boolean; file?: string }> => ipcRenderer.invoke('photo:import')
+  },
   render: {
     start: (job: RenderJobPayload): Promise<{ ok: boolean; outputPath?: string; error?: string; warnings?: string[] }> =>
       ipcRenderer.invoke('render:start', job),

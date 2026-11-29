@@ -1,26 +1,67 @@
 import React from 'react'
 import { Composition } from 'remotion'
-import type { CrosswordProjectContent, QuizProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import type {
+  ClueProjectContent,
+  CrosswordProjectContent,
+  DuelProjectContent,
+  OrderProjectContent,
+  QuizProjectContent,
+  RenderSettings,
+  ShellProjectContent,
+  ThemeSettings,
+  VoiceSettings
+} from '@shared/types'
 
-interface QuizCompositionProps {
+interface BaseCompositionProps {
+  theme: ThemeSettings
+  render: RenderSettings
+  voice: VoiceSettings
+  [key: string]: unknown
+}
+
+interface QuizCompositionProps extends BaseCompositionProps {
   content: QuizProjectContent
-  theme: ThemeSettings
-  render: RenderSettings
-  voice: VoiceSettings
-  [key: string]: unknown
+}
+interface CrosswordCompositionProps extends BaseCompositionProps {
+  content: CrosswordProjectContent
+}
+interface DuelCompositionProps extends BaseCompositionProps {
+  content: DuelProjectContent
+}
+interface OrderCompositionProps extends BaseCompositionProps {
+  content: OrderProjectContent
+}
+interface ShellCompositionProps extends BaseCompositionProps {
+  content: ShellProjectContent
+}
+interface ClueCompositionProps extends BaseCompositionProps {
+  content: ClueProjectContent
 }
 
-interface CrosswordCompositionProps {
-  content: CrosswordProjectContent
-  theme: ThemeSettings
-  render: RenderSettings
-  voice: VoiceSettings
-  [key: string]: unknown
-}
 import { QuizVideo } from './QuizVideo'
 import { CrosswordVideo } from './CrosswordVideo'
-import { SAMPLE_CROSSWORD, SAMPLE_QUIZ, DEFAULT_SETTINGS } from '@shared/demo'
-import { buildCrosswordTimeline, buildQuizTimeline } from '@shared/timeline'
+import { DuelVideo } from './DuelVideo'
+import { OrderVideo } from './OrderVideo'
+import { ShellVideo } from './ShellVideo'
+import { ClueVideo } from './ClueVideo'
+import {
+  SAMPLE_CLUE,
+  SAMPLE_CROSSWORD,
+  SAMPLE_DUEL,
+  SAMPLE_ORDER,
+  SAMPLE_QUIZ,
+  SAMPLE_SHELL,
+  DEFAULT_SETTINGS
+} from '@shared/demo'
+import {
+  buildClueTimeline,
+  buildCrosswordTimeline,
+  buildDuelTimeline,
+  buildOrderTimeline,
+  buildQuizTimeline,
+  buildShellTimeline
+} from '@shared/timeline'
+import { prepareCrossword } from '@shared/puzzle'
 import { VIDEO } from '@shared/theme'
 
 const baseProps = {
@@ -29,34 +70,89 @@ const baseProps = {
   voice: DEFAULT_SETTINGS.voice
 }
 
+const crossPrepared = prepareCrossword(SAMPLE_CROSSWORD)
+const crossSample = { ...SAMPLE_CROSSWORD, clues: crossPrepared.clues }
+
 export const RemotionRoot: React.FC = () => {
-  const quizTimeline = buildQuizTimeline(SAMPLE_QUIZ, { render: DEFAULT_SETTINGS.render })
-  const crossTimeline = buildCrosswordTimeline(SAMPLE_CROSSWORD, { render: DEFAULT_SETTINGS.render })
   return (
     <>
       <Composition
         id="QuizReel"
         component={QuizVideo as unknown as React.ComponentType<QuizCompositionProps>}
-        durationInFrames={quizTimeline.totalFrames}
+        durationInFrames={buildQuizTimeline(SAMPLE_QUIZ, { render: DEFAULT_SETTINGS.render }).totalFrames}
         fps={VIDEO.fps}
         width={VIDEO.width}
         height={VIDEO.height}
         defaultProps={{ ...baseProps, content: SAMPLE_QUIZ } satisfies QuizCompositionProps}
         calculateMetadata={({ props }) => {
-          const t = buildQuizTimeline(props.content as QuizProjectContent, { render: props.render as RenderSettings })
+          const t = buildQuizTimeline(props.content, { render: props.render })
           return { durationInFrames: t.totalFrames, fps: t.fps, props }
         }}
       />
       <Composition
         id="CrosswordReel"
         component={CrosswordVideo as unknown as React.ComponentType<CrosswordCompositionProps>}
-        durationInFrames={crossTimeline.totalFrames}
+        durationInFrames={buildCrosswordTimeline(crossSample, { render: DEFAULT_SETTINGS.render }).totalFrames}
         fps={VIDEO.fps}
         width={VIDEO.width}
         height={VIDEO.height}
-        defaultProps={{ ...baseProps, content: SAMPLE_CROSSWORD } satisfies CrosswordCompositionProps}
+        defaultProps={{ ...baseProps, content: crossSample } satisfies CrosswordCompositionProps}
         calculateMetadata={({ props }) => {
-          const t = buildCrosswordTimeline(props.content as CrosswordProjectContent, { render: props.render as RenderSettings })
+          const prepared = prepareCrossword(props.content)
+          const content = { ...props.content, clues: prepared.clues }
+          const t = buildCrosswordTimeline(content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props: { ...props, content } }
+        }}
+      />
+      <Composition
+        id="DuelReel"
+        component={DuelVideo as unknown as React.ComponentType<DuelCompositionProps>}
+        durationInFrames={buildDuelTimeline(SAMPLE_DUEL, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_DUEL } satisfies DuelCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildDuelTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="OrderReel"
+        component={OrderVideo as unknown as React.ComponentType<OrderCompositionProps>}
+        durationInFrames={buildOrderTimeline(SAMPLE_ORDER, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_ORDER } satisfies OrderCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildOrderTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="ShellReel"
+        component={ShellVideo as unknown as React.ComponentType<ShellCompositionProps>}
+        durationInFrames={buildShellTimeline(SAMPLE_SHELL, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_SHELL } satisfies ShellCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildShellTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="ClueReel"
+        component={ClueVideo as unknown as React.ComponentType<ClueCompositionProps>}
+        durationInFrames={buildClueTimeline(SAMPLE_CLUE, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_CLUE } satisfies ClueCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildClueTimeline(props.content, { render: props.render })
           return { durationInFrames: t.totalFrames, fps: t.fps, props }
         }}
       />

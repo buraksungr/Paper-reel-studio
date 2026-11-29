@@ -9,8 +9,14 @@
 import { VIDEO } from './theme'
 import type {
   CrosswordContent,
+  DuelContent,
+  OrderContent,
   QuizContent,
   RenderSettings,
+  ShellContent,
+  ShellRound,
+  ShellSpeed,
+  ClueContent,
   SyncedAudio
 } from './types'
 
@@ -172,4 +178,140 @@ export function secondsPerItem(timeline: Timeline, index: number): number {
   const it = timeline.items[index]
   if (!it) return 0
   return (it.end - it.start) / timeline.fps
+}
+
+/* ------------------------------------------------------------------ */
+/* İkili Düello                                                        */
+/* ------------------------------------------------------------------ */
+
+export function buildDuelTimeline(content: DuelContent, options: TimelineOptions): Timeline {
+  const fps = Math.max(15, Math.min(60, Math.round(options.render.fps || VIDEO.fps)))
+  const introFrames = Math.round(options.render.introSeconds * fps)
+  const outroFrames = Math.round(2.6 * fps)
+  const revealBase = Math.round(options.render.revealSeconds * fps)
+  const countdown = Math.max(1, Math.round(options.render.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  content.items.forEach((item, index) => {
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `d${index + 1}-question`), fps)
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `d${index + 1}-answer`), fps)
+    const prompt = clampFrames(Math.max(qAudio + Math.round(0.5 * fps), Math.round(2 * fps)), Math.round(1.4 * fps), Math.round(22 * fps))
+    const reveal = clampFrames(Math.max(revealBase, aAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
+    const start = cursor
+    const countdownStart = start + prompt
+    const revealStart = countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, revealStart, end })
+    cursor = end
+  })
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, items }
+}
+
+/* ------------------------------------------------------------------ */
+/* Kronolojik Sıralama                                                 */
+/* ------------------------------------------------------------------ */
+
+export function buildOrderTimeline(content: OrderContent, options: TimelineOptions): Timeline {
+  const fps = Math.max(15, Math.min(60, Math.round(options.render.fps || VIDEO.fps)))
+  const introFrames = Math.round(options.render.introSeconds * fps)
+  const outroFrames = Math.round(2.6 * fps)
+  const countdown = Math.max(1, Math.round(options.render.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  content.items.forEach((item, index) => {
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `o${index + 1}-question`), fps)
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `o${index + 1}-answer`), fps)
+    const prompt = clampFrames(Math.max(qAudio + Math.round(0.5 * fps), Math.round(2 * fps)), Math.round(1.4 * fps), Math.round(22 * fps))
+    // sıralama animasyonu (~1.6 sn) + değerlerin açılması + ses
+    const reveal = clampFrames(
+      Math.max(Math.round(options.render.revealSeconds * fps), Math.round(1.6 * fps) + aAudio + Math.round(0.6 * fps)),
+      Math.round(2.2 * fps),
+      Math.round(24 * fps)
+    )
+    const start = cursor
+    const countdownStart = start + prompt
+    const revealStart = countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, revealStart, end })
+    cursor = end
+  })
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, items }
+}
+
+/* ------------------------------------------------------------------ */
+/* Bardakta Top                                                        */
+/* ------------------------------------------------------------------ */
+
+export const SHELL_SWAP_SECONDS: Record<ShellSpeed, number> = {
+  slow: 0.95,
+  medium: 0.62,
+  fast: 0.4
+}
+
+export function shellShuffleSeconds(round: ShellRound): number {
+  const per = SHELL_SWAP_SECONDS[round.speed] ?? 0.62
+  return Math.max(1, round.swaps) * per + 0.4
+}
+
+export function buildShellTimeline(content: ShellContent, options: TimelineOptions): Timeline {
+  const fps = Math.max(15, Math.min(60, Math.round(options.render.fps || VIDEO.fps)))
+  const introFrames = Math.round(options.render.introSeconds * fps)
+  const outroFrames = Math.round(2.8 * fps)
+  const countdown = Math.max(1, Math.round(options.render.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  content.rounds.forEach((round, index) => {
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `s${index + 1}-question`), fps)
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `s${index + 1}-answer`), fps)
+    // tur girişi + bardakların kapanması + karıştırma
+    const shuffle = Math.round(shellShuffleSeconds(round) * fps)
+    const prompt = clampFrames(
+      Math.round(1.4 * fps) + shuffle + Math.max(0, qAudio + Math.round(0.3 * fps) - Math.round(1.4 * fps) - shuffle),
+      Math.round(1.6 * fps),
+      Math.round(30 * fps)
+    )
+    const reveal = clampFrames(Math.max(Math.round(2.6 * fps), aAudio + Math.round(0.8 * fps)), Math.round(2 * fps), Math.round(20 * fps))
+    const start = cursor
+    const countdownStart = start + prompt
+    const revealStart = countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, revealStart, end })
+    cursor = end
+  })
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, items }
+}
+
+/* ------------------------------------------------------------------ */
+/* Gazete Kupürü                                                       */
+/* ------------------------------------------------------------------ */
+
+export function buildClueTimeline(content: ClueContent, options: TimelineOptions): Timeline {
+  const fps = Math.max(15, Math.min(60, Math.round(options.render.fps || VIDEO.fps)))
+  const introFrames = Math.round(options.render.introSeconds * fps)
+  const outroFrames = Math.round(2.6 * fps)
+  const revealBase = Math.round(options.render.revealSeconds * fps)
+  const countdown = Math.max(1, Math.round(options.render.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  content.items.forEach((item, index) => {
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `k${index + 1}-question`), fps)
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `k${index + 1}-answer`), fps)
+    const prompt = clampFrames(Math.max(qAudio + Math.round(0.6 * fps), Math.round(2.2 * fps)), Math.round(1.6 * fps), Math.round(22 * fps))
+    const reveal = clampFrames(Math.max(revealBase, aAudio + Math.round(1 * fps)), Math.round(2 * fps), Math.round(22 * fps))
+    const start = cursor
+    const countdownStart = start + prompt
+    const revealStart = countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, revealStart, end })
+    cursor = end
+  })
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, items }
 }

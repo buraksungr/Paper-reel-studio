@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, ipcMain, protocol, net } from 'electron'
+import { app, BrowserWindow, shell, ipcMain, protocol, net, nativeImage } from 'electron'
 import { join, normalize } from 'node:path'
 import { existsSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -52,8 +52,23 @@ function hardenWindow(win: BrowserWindow) {
   })
 }
 
+/** Özel uygulama ikonu: pakette resources/icon.ico, geliştirmede build/icon.ico */
+function resolveAppIcon(): string | undefined {
+  const { existsSync } = require('node:fs') as typeof import('node:fs')
+  const candidates = [
+    join(process.resourcesPath ?? '', 'icon.ico'),
+    join(process.resourcesPath ?? '', 'icon.png'),
+    join(app.getAppPath(), 'build', 'icon.ico'),
+    join(process.cwd(), 'build', 'icon.ico'),
+    join(process.cwd(), 'build', 'icon.png')
+  ]
+  return candidates.find((c) => c && existsSync(c))
+}
+
 async function createWindow() {
+  const iconPath = resolveAppIcon()
   const win = new BrowserWindow({
+    icon: iconPath ? nativeImage.createFromPath(iconPath) : undefined,
     width: 1580,
     height: 980,
     minWidth: 1180,

@@ -6,9 +6,13 @@
 import { normalizeAnswer } from './puzzle'
 import type {
   AppSettings,
+  ClueContent,
   CrosswordClue,
   CrosswordContent,
+  DuelContent,
+  OrderContent,
   QuizContent,
+  ShellContent,
   ThemeSettings
 } from './types'
 import { COLORS, VIDEO } from './theme'
@@ -63,6 +67,88 @@ export const SAMPLE_CROSSWORD: CrosswordContent = {
     clue('c6', 'down', 'Kahvenin demlenmeden önceki hâli', 'TELVE'),
     clue('c7', 'across', 'Fincanı koyduğumuz küçük tabak', 'TABAK'),
     clue('c8', 'down', 'Kahveye atılan tatlandırıcı', 'ŞEKER')
+  ]
+}
+
+export const SAMPLE_DUEL: DuelContent = {
+  title: 'HANGİSİ DAHA FAZLA?',
+  items: [
+    {
+      id: 'd1',
+      question: 'Hangisinde daha fazla kafein var?',
+      compare: 'higher',
+      a: { label: 'Espresso (tek shot)', value: 63, display: '63 mg' },
+      b: { label: 'Filtre kahve (1 fincan)', value: 95, display: '95 mg' }
+    },
+    {
+      id: 'd2',
+      question: 'Hangisi daha eski bir içecek?',
+      compare: 'lower',
+      a: { label: 'Çay', value: -2700, display: 'MÖ 2700' },
+      b: { label: 'Kahve', value: 850, display: 'MS 850' }
+    },
+    {
+      id: 'd3',
+      question: 'Hangi ülke daha fazla kahve tüketiyor (kişi başı/yıl)?',
+      compare: 'higher',
+      a: { label: 'Finlandiya', value: 12, display: '12 kg' },
+      b: { label: 'Türkiye', value: 1.1, display: '1,1 kg' }
+    }
+  ]
+}
+
+export const SAMPLE_ORDER: OrderContent = {
+  title: 'ESKİDEN YENİYE SIRALA',
+  items: [
+    {
+      id: 'o1',
+      prompt: 'Bu kahve demleme yöntemlerini eskiden yeniye sırala',
+      entries: [
+        { id: 'e1', label: 'Türk kahvesi (cezve)', display: '1500’ler', rank: 1 },
+        { id: 'e2', label: 'Espresso makinesi', display: '1884', rank: 3 },
+        { id: 'e3', label: 'French press', display: '1929', rank: 4 },
+        { id: 'e4', label: 'Filtre kahve (kağıt)', display: '1908', rank: 2 }
+      ]
+    },
+    {
+      id: 'o2',
+      prompt: 'Kahve zincirlerini kuruluş yılına göre sırala',
+      entries: [
+        { id: 'e5', label: 'Kurukahveci Mehmet Efendi', display: '1871', rank: 1 },
+        { id: 'e6', label: 'Starbucks', display: '1971', rank: 3 },
+        { id: 'e7', label: 'Nescafé', display: '1938', rank: 2 },
+        { id: 'e8', label: 'Third wave akımı', display: '2002', rank: 4 }
+      ]
+    }
+  ]
+}
+
+export const SAMPLE_SHELL: ShellContent = {
+  title: 'TOP HANGİ BARDAKTA?',
+  rounds: [
+    { id: 'r1', label: '1. TUR — YAVAŞ', speed: 'slow', swaps: 3, seed: 7 },
+    { id: 'r2', label: '2. TUR — ORTA', speed: 'medium', swaps: 5, seed: 21 },
+    { id: 'r3', label: 'FİNAL — ÇOK HIZLI', speed: 'fast', swaps: 8, seed: 42 }
+  ]
+}
+
+export const SAMPLE_CLUE: ClueContent = {
+  title: 'ÜNLÜYÜ TANI',
+  items: [
+    {
+      id: 'k1',
+      hint: 'Modern Türkiye’nin kurucusu, Anıtkabir’de yatıyor.',
+      name: 'MUSTAFA KEMAL ATATÜRK',
+      effect: 'halftone',
+      photo: ''
+    },
+    {
+      id: 'k2',
+      hint: 'Kırmızıgül denince akla gelen ilk sahne ismi.',
+      name: 'BARIŞ MANÇO',
+      effect: 'pixel',
+      photo: ''
+    }
   ]
 }
 

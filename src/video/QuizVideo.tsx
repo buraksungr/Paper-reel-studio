@@ -166,6 +166,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
+        {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
       </Sequence>
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
@@ -337,7 +338,7 @@ const OptionCard: React.FC<{
           width: 116,
           minHeight: 128,
           boxSizing: 'border-box',
-          backgroundColor: correctNow ? COLORS.ink : COLORS.white,
+          backgroundColor: correctNow ? COLORS.greenDeep : COLORS.white,
           border: `6px solid ${COLORS.ink}`,
           display: 'flex',
           alignItems: 'center',
@@ -360,9 +361,9 @@ const OptionCard: React.FC<{
         style={{
           flex: 1,
           boxSizing: 'border-box',
-          backgroundColor: correctNow ? COLORS.ink : COLORS.white,
+          backgroundColor: correctNow ? COLORS.green : COLORS.white,
           border: `6px solid ${COLORS.ink}`,
-          boxShadow: correctNow ? 'none' : `9px 9px 0 ${COLORS.ink}`,
+          boxShadow: correctNow ? `9px 9px 0 ${COLORS.greenDeep}` : `9px 9px 0 ${COLORS.ink}`,
           display: 'flex',
           alignItems: 'center',
           padding: '24px 30px',
@@ -409,7 +410,12 @@ const RevealSfx: React.FC<{ revealStart: number; voice: VoiceSettings }> = ({ re
     return null
   }
   if (frame >= revealStart && frame < revealStart + 2) {
-    return <Sfx file="correct.wav" volume={voice.sfxVolume} />
+    return (
+      <>
+        <Sfx file="gong.wav" volume={voice.sfxVolume * 0.85} />
+        <Sfx file="correct.wav" volume={voice.sfxVolume} />
+      </>
+    )
   }
   return null
 }

@@ -1,6 +1,14 @@
 import type { StudioApi } from '../preload'
 import type { AppSettings, RenderProgressEvent, SettingsPatch } from '@shared/types'
-import { DEFAULT_SETTINGS, SAMPLE_CROSSWORD, SAMPLE_QUIZ } from '@shared/demo'
+import {
+  DEFAULT_SETTINGS,
+  SAMPLE_CLUE,
+  SAMPLE_CROSSWORD,
+  SAMPLE_DUEL,
+  SAMPLE_ORDER,
+  SAMPLE_QUIZ,
+  SAMPLE_SHELL
+} from '@shared/demo'
 
 /**
  * Tarayıcı önizlemesi (npm run dev:web) için Electron köprüsünün taklidi.
@@ -41,9 +49,21 @@ export function installMockStudio(): void {
               'Web önizlemesinde Gemini çağrısı yapılamaz. Gerçek uygulamada API anahtarı ile içerik üretilir; şimdilik örnek içerik yüklendi.'
           }
         }
-        return req.template === 'quiz'
-          ? { ok: true, content: { ...SAMPLE_QUIZ, title: `${req.topic.toUpperCase()} BİLGİSİ` } }
-          : { ok: true, content: { ...SAMPLE_CROSSWORD, title: req.topic.toUpperCase() } }
+        const title = req.topic.toUpperCase()
+        switch (req.template) {
+          case 'crossword':
+            return { ok: true, content: { ...SAMPLE_CROSSWORD, title } }
+          case 'duel':
+            return { ok: true, content: { ...SAMPLE_DUEL, title } }
+          case 'order':
+            return { ok: true, content: { ...SAMPLE_ORDER, title } }
+          case 'shell':
+            return { ok: true, content: { ...SAMPLE_SHELL, title } }
+          case 'clue':
+            return { ok: true, content: { ...SAMPLE_CLUE, title } }
+          default:
+            return { ok: true, content: { ...SAMPLE_QUIZ, title } }
+        }
       },
       hasKey: async () => Boolean(settings.apiKey)
     },
@@ -63,6 +83,9 @@ export function installMockStudio(): void {
           warnings: ['Web önizlemesinde seslendirme üretilmez (Electron uygulamasında çalışır).']
         }
       },
+      importFile: async () => ({ ok: false })
+    },
+    photo: {
       importFile: async () => ({ ok: false })
     },
     render: {

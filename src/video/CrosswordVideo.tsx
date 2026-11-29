@@ -85,6 +85,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
     return Infinity
   }
 
+  /** Daha önce çözülmüş kelimelerin kareleri (yumuşak yeşil) */
   const completedBefore = (row: number, col: number): boolean => {
     if (!activeClue) return false
     const activeOrder = clueOrder.indexOf(activeClue.id)
@@ -150,6 +151,8 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
             {grid.cells.map((cell) => {
               const appearAt = letterAppearFrame(cell.row, cell.col)
               const permanent = completedBefore(cell.row, cell.col)
+              const activeDone =
+                phase === 'reveal' && !!activeEntry && cell.entries.includes(activeEntry.id)
               const focus =
                 !!activeEntry &&
                 phase === 'countdown' &&
@@ -166,6 +169,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
                   appearFrame={appearAt}
                   focus={focus}
                   phase={phase}
+                  tone={activeDone ? 'green' : permanent ? 'greenSoft' : 'ink'}
                 />
               )
             })}
@@ -238,6 +242,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
         <>
           <Sequence from={activeItem.start} layout="none" durationInFrames={activeItem.countdownStart - activeItem.start}>
             <VoiceClip audio={content.audio?.[`c${activeItem.index + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
+            {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
           </Sequence>
           <Sequence from={activeItem.revealStart} layout="none" durationInFrames={activeItem.end - activeItem.revealStart}>
             <VoiceClip audio={content.audio?.[`c${activeItem.index + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
@@ -274,7 +279,8 @@ const GridCell: React.FC<{
   appearFrame: number
   focus: boolean
   phase: Phase
-}> = ({ row, col, size, letter, number, filled, appearFrame, focus, phase }) => {
+  tone: 'ink' | 'green' | 'greenSoft'
+}> = ({ row, col, size, letter, number, filled, appearFrame, focus, phase, tone }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = filled
@@ -296,7 +302,14 @@ const GridCell: React.FC<{
         width: size,
         height: size,
         boxSizing: 'border-box',
-        backgroundColor: focus && phase === 'countdown' ? '#FDF6E6' : COLORS.white,
+        backgroundColor:
+          tone === 'green'
+            ? COLORS.green
+            : tone === 'greenSoft'
+              ? COLORS.greenSoft
+              : focus && phase === 'countdown'
+                ? '#FDF6E6'
+                : COLORS.white,
         border: `4px solid ${COLORS.ink}`,
         display: 'flex',
         alignItems: 'center',
@@ -313,7 +326,7 @@ const GridCell: React.FC<{
             fontFamily: FONTS.sans,
             fontWeight: 800,
             fontSize: Math.max(9, Math.round(size * 0.2)),
-            color: COLORS.ink,
+            color: tone === 'green' ? COLORS.white : tone === 'greenSoft' ? COLORS.greenDeep : COLORS.ink,
             lineHeight: 1
           }}
         >
@@ -326,7 +339,7 @@ const GridCell: React.FC<{
             ...display,
             fontSize: Math.round(size * 0.64),
             lineHeight: 1,
-            color: COLORS.ink,
+            color: tone === 'green' ? COLORS.white : tone === 'greenSoft' ? COLORS.greenDeep : COLORS.ink,
             transform: `scale(${letterScale})`,
             opacity: letterOpacity,
             marginTop: size * 0.06
@@ -570,7 +583,7 @@ const RevealAudio: React.FC<{
     <>
       {frame >= revealStart && frame < revealStart + 1 ? (
         <>
-          <Sfx file="whoosh.wav" volume={voice.sfxVolume * 0.45} />
+          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.8} />
           <Sfx file="correct.wav" volume={voice.sfxVolume * 0.9} />
         </>
       ) : null}

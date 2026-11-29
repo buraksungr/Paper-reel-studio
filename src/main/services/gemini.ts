@@ -57,6 +57,99 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
+function duelPrompt(topic: string, count: number): string {
+  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "HANGİSİ DAHA?" ikili düello yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Düello sayısı: ${count}
+
+Kurallar:
+- Her düelloda iki seçenek ve sayısal bir karşılaştırma olur (miktar, yıl, süre, uzunluk vb.).
+- "compare": "higher" ise BÜYÜK değer kazanır, "lower" ise KÜÇÜK değer kazanır.
+- "value" alanı kesin sayı (yıl için negatif kullanılabilir, örn. MÖ 2700 => -2700).
+- "display" alanında videoda görünecek kısa gösterim: "95 mg", "12 kg", "MS 850", "MÖ 2700" gibi (en fazla 12 karakter).
+- Etiketler en fazla 26 karakter, soru en fazla 70 karakter, Türkçe.
+- "title": BÜYÜK HARF, en fazla 20 karakter.
+- Bilgiler doğrulanabilir ve genel kültür düzeyinde olmalı.
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "question": "Hangisinde daha fazla ...?", "compare": "higher",
+      "a": { "label": "Seçenek A", "value": 63, "display": "63 mg" },
+      "b": { "label": "Seçenek B", "value": 95, "display": "95 mg" } }
+  ]
+}`
+}
+
+function orderPrompt(topic: string, count: number): string {
+  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için KRONOLOJİK / BÜYÜKLÜK SIRALAMA yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Sıralama turu sayısı: ${count}
+
+Kurallar:
+- Her turda TAM 4 öğe olur; kullanıcı karışık görür, video doğru sırayı açar.
+- "rank": 1..4 doğru sıra (1 = en eski / en küçük, bağlama göre prompt'ta belirt).
+- "display": sağda açılacak kısa değer: yıl ("1938"), miktar ("12 kg") vb. (en fazla 12 karakter).
+- "label" en fazla 30 karakter, "prompt" en fazla 70 karakter, Türkçe.
+- "entries" dizisini KARIŞIK sırada ver (rank sırasıyla verme!).
+- "title": BÜYÜK HARF, en fazla 20 karakter.
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "prompt": "Eskiden yeniye sırala", "entries": [
+        { "label": "Öğe", "display": "1908", "rank": 2 } ] }
+  ]
+}`
+}
+
+function shellPrompt(topic: string, _count: number): string {
+  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "BARDAKTA TOP" dikkat yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+
+Kurallar:
+- TAM 3 tur üret: 1. tur yavaş (speed "slow", swaps 3), 2. tur orta (speed "medium", swaps 5), final hızlı (speed "fast", swaps 8).
+- "label": tur etiketi, BÜYÜK HARF (örn. "1. TUR — YAVAŞ").
+- "seed": her tur için 1..999 arasında farklı bir tam sayı (karıştırma koreografisini belirler).
+- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "TOP HANGİ BARDAKTA?").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "rounds": [
+    { "label": "1. TUR — YAVAŞ", "speed": "slow", "swaps": 3, "seed": 7 }
+  ]
+}`
+}
+
+function cluePrompt(topic: string, count: number): string {
+  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "GAZETE KUPÜRÜ: ÜNLÜYÜ TANI" yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}" (örn. "Türk sineması", "dünya müzik ikonları")
+Kişi sayısı: ${count}
+
+Kurallar:
+- Her öğe iyi bilinen bir ünlü (Türk veya dünya) olmalı; konu ile uyumlu.
+- "hint": TEK SATIR, en fazla 80 karakter, adı söylemeden tanıtan ipucu.
+- "name": AD SOYAD büyük harfle (en fazla 30 karakter).
+- "effect": "halftone" | "pixel" | "zoom" — öğeler arasında çeşitlendir.
+- "photo" alanını BOŞ string bırak (fotoğrafı kullanıcı yükleyecek).
+- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÜNLÜYÜ TANI").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "hint": "Tek satırlık ipucu", "name": "AD SOYAD", "effect": "halftone", "photo": "" }
+  ]
+}`
+}
+
 /* ------------------------------------------------------------------ */
 /* Gemini çağrısı                                                      */
 /* ------------------------------------------------------------------ */
@@ -197,6 +290,101 @@ function normalizeCrossword(obj: unknown): AnyProjectContent {
   }
 }
 
+function normalizeDuel(obj: unknown): AnyProjectContent {
+  const src = obj as { title?: unknown; items?: unknown }
+  const items = (Array.isArray(src.items) ? src.items : [])
+    .map((it, i) => {
+      const item = it as { question?: unknown; compare?: unknown; a?: unknown; b?: unknown }
+      const side = (v: unknown, fallback: string) => {
+        const o = (v ?? {}) as { label?: unknown; value?: unknown; display?: unknown }
+        return {
+          label: asString(o.label, fallback).trim(),
+          value: Number(o.value) || 0,
+          display: asString(o.display, String(Number(o.value) || 0)).trim()
+        }
+      }
+      return {
+        id: `d${i + 1}`,
+        question: asString(item.question).trim(),
+        compare: item.compare === 'lower' ? ('lower' as const) : ('higher' as const),
+        a: side(item.a, 'A'),
+        b: side(item.b, 'B')
+      }
+    })
+    .filter((it) => it.question.length > 0 && it.a.label.length > 0 && it.b.label.length > 0)
+  return { title: asString(src.title, 'HANGİSİ DAHA?').trim().toUpperCase(), items }
+}
+
+function normalizeOrder(obj: unknown): AnyProjectContent {
+  const src = obj as { title?: unknown; items?: unknown }
+  const items = (Array.isArray(src.items) ? src.items : [])
+    .map((it, i) => {
+      const item = it as { prompt?: unknown; entries?: unknown }
+      const entries = (Array.isArray(item.entries) ? item.entries : [])
+        .map((e, j) => {
+          const o = e as { label?: unknown; display?: unknown; rank?: unknown }
+          return {
+            id: `e${i + 1}-${j + 1}`,
+            label: asString(o.label).trim(),
+            display: asString(o.display).trim(),
+            rank: Math.max(1, Math.min(4, Math.round(Number(o.rank) || j + 1)))
+          }
+        })
+        .filter((e) => e.label.length > 0)
+      // rank tekilliği garantile
+      const seen = new Set<number>()
+      for (const e of entries) {
+        while (seen.has(e.rank)) e.rank = (e.rank % 4) + 1
+        seen.add(e.rank)
+      }
+      return { id: `o${i + 1}`, prompt: asString(item.prompt).trim(), entries }
+    })
+    .filter((it) => it.prompt.length > 0 && it.entries.length === 4)
+  return { title: asString(src.title, 'KRONOLOJİK SIRALA').trim().toUpperCase(), items }
+}
+
+function normalizeShell(obj: unknown): AnyProjectContent {
+  const src = obj as { title?: unknown; rounds?: unknown }
+  const speeds: Array<'slow' | 'medium' | 'fast'> = ['slow', 'medium', 'fast']
+  const rounds = (Array.isArray(src.rounds) ? src.rounds : [])
+    .slice(0, 3)
+    .map((r, i) => {
+      const o = r as { label?: unknown; speed?: unknown; swaps?: unknown; seed?: unknown }
+      const speed = speeds.includes(o.speed as 'slow') ? (o.speed as 'slow' | 'medium' | 'fast') : speeds[i] ?? 'medium'
+      return {
+        id: `r${i + 1}`,
+        label: asString(o.label, `${i + 1}. TUR`).trim().toUpperCase(),
+        speed,
+        swaps: Math.max(1, Math.min(12, Math.round(Number(o.swaps) || 3 + i * 2))),
+        seed: Math.max(1, Math.min(99999, Math.round(Number(o.seed) || (i + 1) * 17)))
+      }
+    })
+  const fallback = [
+    { id: 'r1', label: '1. TUR — YAVAŞ', speed: 'slow' as const, swaps: 3, seed: 7 },
+    { id: 'r2', label: '2. TUR — ORTA', speed: 'medium' as const, swaps: 5, seed: 21 },
+    { id: 'r3', label: 'FİNAL — ÇOK HIZLI', speed: 'fast' as const, swaps: 8, seed: 42 }
+  ]
+  return { title: asString(src.title, 'TOP HANGİ BARDAKTA?').trim().toUpperCase(), rounds: rounds.length ? rounds : fallback }
+}
+
+function normalizeClue(obj: unknown): AnyProjectContent {
+  const src = obj as { title?: unknown; items?: unknown }
+  const effects: Array<'halftone' | 'pixel' | 'zoom'> = ['halftone', 'pixel', 'zoom']
+  const items = (Array.isArray(src.items) ? src.items : [])
+    .map((it, i) => {
+      const o = it as { hint?: unknown; name?: unknown; effect?: unknown; photo?: unknown }
+      return {
+        id: `k${i + 1}`,
+        hint: asString(o.hint).trim(),
+        name: asString(o.name).trim().toUpperCase(),
+        effect: effects.includes(o.effect as 'halftone') ? (o.effect as 'halftone' | 'pixel' | 'zoom') : effects[i % 3],
+        photo: asString(o.photo, '')
+      }
+    })
+    .filter((it) => it.hint.length > 0 && it.name.length > 0)
+  return { title: asString(src.title, 'ÜNLÜYÜ TANI').trim().toUpperCase(), items }
+}
+
 export function registerContentHandlers(store: SettingsStore) {
   ipcMain.handle('content:generate', async (_e, req: GenerateContentRequest): Promise<GenerateContentResult> => {
     const settings = store.get()
@@ -205,16 +393,40 @@ export function registerContentHandlers(store: SettingsStore) {
     }
     const count = Math.max(1, Math.min(12, Math.round(req.count || 5)))
     const topic = (req.topic || '').trim() || 'genel kültür'
-    const prompt = req.template === 'quiz' ? quizPrompt(topic, count) : crosswordPrompt(topic, count)
+    const prompts: Record<string, (t: string, c: number) => string> = {
+      quiz: quizPrompt,
+      crossword: crosswordPrompt,
+      duel: duelPrompt,
+      order: orderPrompt,
+      shell: shellPrompt,
+      clue: cluePrompt
+    }
+    const prompt = (prompts[req.template] ?? quizPrompt)(topic, count)
     try {
       const raw = await callGemini(settings.apiKey, settings.geminiModel || 'gemini-2.5-flash', prompt)
       const parsed = extractJson(raw)
-      const content = req.template === 'quiz' ? normalizeQuiz(parsed) : normalizeCrossword(parsed)
-      if (req.template === 'quiz' && (content as { questions: unknown[] }).questions.length === 0) {
-        return { ok: false, error: 'Model geçerli soru üretemedi. Konuyu değiştirip tekrar deneyin.', raw }
+      const normalizers: Record<string, (o: unknown) => AnyProjectContent> = {
+        quiz: normalizeQuiz,
+        crossword: normalizeCrossword,
+        duel: normalizeDuel,
+        order: normalizeOrder,
+        shell: normalizeShell,
+        clue: normalizeClue
       }
-      if (req.template === 'crossword' && (content as { clues: unknown[] }).clues.length < 3) {
-        return { ok: false, error: 'Model yeterli kelime üretemedi. Konuyu değiştirip tekrar deneyin.', raw }
+      const content = (normalizers[req.template] ?? normalizeQuiz)(parsed)
+      const asRec = content as unknown as Record<string, unknown>
+      const len = (key: string) => (Array.isArray(asRec[key]) ? (asRec[key] as unknown[]).length : 0)
+      const minLen: Record<string, [string, number]> = {
+        quiz: ['questions', 1],
+        crossword: ['clues', 3],
+        duel: ['items', 1],
+        order: ['items', 1],
+        shell: ['rounds', 1],
+        clue: ['items', 1]
+      }
+      const [key, min] = minLen[req.template] ?? ['questions', 1]
+      if (len(key) < min) {
+        return { ok: false, error: 'Model yeterli içerik üretemedi. Konuyu değiştirip tekrar deneyin.', raw }
       }
       return { ok: true, content, raw }
     } catch (err) {

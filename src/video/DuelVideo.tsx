@@ -1,0 +1,307 @@
+import React from 'react'
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
+import { COLORS, SAFE_ZONE } from '@shared/theme'
+import type { DuelProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { buildDuelTimeline } from '@shared/timeline'
+import { PaperBackground, display, sans } from './styles'
+import { RedBadge } from './components/Badge'
+import { CountdownTicks, Sfx, VoiceClip } from './audio'
+import { wrapBalanced } from './helpers'
+import { Sequence } from 'remotion'
+
+export interface DuelVideoProps {
+  content: DuelProjectContent
+  theme: ThemeSettings
+  render: RenderSettings
+  voice: VoiceSettings
+}
+
+const PAD_X = 64
+
+export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, voice }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const timeline = buildDuelTimeline(content, { render })
+  const { introFrames, items } = timeline
+  const lastEnd = items[items.length - 1]?.end ?? introFrames
+
+  const inIntro = frame < introFrames
+  const inOutro = !inIntro && frame >= lastEnd
+  const activeIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
+  const item = activeIndex >= 0 ? items[activeIndex] : undefined
+  const duel = content.items[activeIndex] ?? content.items[0]
+
+  const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
+    ? 'idle'
+    : frame < item.countdownStart
+      ? 'prompt'
+      : frame < item.revealStart
+        ? 'countdown'
+        : 'reveal'
+
+  const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
+  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((item.revealStart - frame) / fps)) : 0
+
+  const winner: 'a' | 'b' | null = duel
+    ? duel.compare === 'higher'
+      ? duel.a.value >= duel.b.value
+        ? 'a'
+        : 'b'
+      : duel.a.value <= duel.b.value
+        ? 'a'
+        : 'b'
+    : null
+
+  if (inIntro) {
+    return (
+      <PaperBackground background={theme.background}>
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 26 }}>
+            <DuelMiniCard letter="A" />
+            <RedBadge label="" value="VS" size={150} rotate={-10} />
+            <DuelMiniCard letter="B" />
+          </div>
+          <div style={{ ...display, fontSize: 96, lineHeight: 0.98, textAlign: 'center' }}>
+            {wrapBalanced(content.title || 'HANGİSİ DAHA?', 13).map((l, i) => (
+              <div key={i}>{l}</div>
+            ))}
+          </div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>İKİLİ DÜELLO</div>
+        </AbsoluteFill>
+      </PaperBackground>
+    )
+  }
+
+  if (inOutro) {
+    return (
+      <PaperBackground background={theme.background}>
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
+          <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+          <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
+            {wrapBalanced(content.title, 15).map((l, i) => (
+              <div key={i}>{l}</div>
+            ))}
+          </div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
+            {content.items.length} DÜELLO BİTTİ
+          </div>
+        </AbsoluteFill>
+      </PaperBackground>
+    )
+  }
+
+  if (!item || !duel) return <PaperBackground background={theme.background} />
+
+  return (
+    <PaperBackground background={theme.background}>
+      <AbsoluteFill>
+        {/* üst künye */}
+        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{content.title || 'İKİLİ DÜELLO'}</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
+            {activeIndex + 1} / {content.items.length}
+          </div>
+        </div>
+
+        {/* soru */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 }}>
+          <QuestionPlate text={duel.question} />
+        </div>
+
+        {/* iki kart + VS */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: 640, height: 700 }}>
+          <div style={{ display: 'flex', gap: 34, height: '100%', position: 'relative' }}>
+            <DuelCard
+              side="A"
+              label={duel.a.label}
+              display={duel.a.display}
+              phase={phase}
+              revealStart={item.revealStart}
+              isWinner={winner === 'a'}
+              tint={phase === 'countdown' ? Math.sin(frame * 0.18) > 0.6 : false}
+            />
+            <DuelCard
+              side="B"
+              label={duel.b.label}
+              display={duel.b.display}
+              phase={phase}
+              revealStart={item.revealStart}
+              isWinner={winner === 'b'}
+              tint={phase === 'countdown' ? Math.sin(frame * 0.18) <= -0.6 : false}
+            />
+            <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
+              <RedBadge value="VS" size={150} rotate={-10} />
+            </div>
+          </div>
+        </div>
+
+        {/* alt bant */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom - 30, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
+            {phase === 'prompt' ? 'KARAR VER' : phase === 'countdown' ? 'GERİ SAYIM' : 'SONUÇ'}
+          </div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', color: COLORS.inkSoft }}>
+            {duel.compare === 'higher' ? 'BÜYÜK OLAN KAZANIR' : 'KÜÇÜK OLAN KAZANIR'}
+          </div>
+        </div>
+
+        {/* rozet */}
+        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+          <RedBadge
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            size={190}
+            rotate={-8}
+            pop={phase === 'countdown' && item ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
+          />
+        </div>
+      </AbsoluteFill>
+
+      <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
+        <VoiceClip audio={content.audio?.[`d${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
+        {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
+      </Sequence>
+      <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
+        <VoiceClip audio={content.audio?.[`d${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
+      </Sequence>
+      <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
+      {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? (
+        <>
+          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.85} />
+          <Sfx file="correct.wav" volume={voice.sfxVolume} />
+        </>
+      ) : null}
+    </PaperBackground>
+  )
+}
+
+const QuestionPlate: React.FC<{ text: string }> = ({ text }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const s = spring({ frame, fps, config: { damping: 20, mass: 0.7 } })
+  return (
+    <div
+      style={{
+        backgroundColor: COLORS.white,
+        border: `7px solid ${COLORS.ink}`,
+        boxShadow: `12px 12px 0 ${COLORS.ink}`,
+        padding: '34px 36px',
+        transform: `translateY(${interpolate(s, [0, 1], [26, 0])}px)`,
+        opacity: Math.max(0.001, s)
+      }}
+    >
+      <div style={{ ...display, fontSize: 52, lineHeight: 1.12 }}>
+        {wrapBalanced(text, 24).map((l, i) => (
+          <div key={i}>{l}</div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const DuelMiniCard: React.FC<{ letter: string }> = ({ letter }) => (
+  <div
+    style={{
+      width: 150,
+      height: 190,
+      backgroundColor: COLORS.white,
+      border: `6px solid ${COLORS.ink}`,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center'
+    }}
+  >
+    <span style={{ ...display, fontSize: 90 }}>{letter}</span>
+  </div>
+)
+
+const DuelCard: React.FC<{
+  side: 'A' | 'B'
+  label: string
+  display: string
+  phase: 'prompt' | 'countdown' | 'reveal' | 'idle'
+  revealStart: number
+  isWinner: boolean
+  tint: boolean
+}> = ({ side, label, display: displayText, phase, revealStart, isWinner, tint }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const s = spring({ frame, fps, delay: side === 'A' ? 3 : 9, config: { damping: 16, mass: 0.8 } })
+  const valueSpring = spring({ frame: frame - revealStart, fps, config: { damping: 12, mass: 0.6 } })
+  const win = phase === 'reveal' && isWinner
+  const lose = phase === 'reveal' && !isWinner
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        boxSizing: 'border-box',
+        backgroundColor: win ? COLORS.green : COLORS.white,
+        border: `7px solid ${COLORS.ink}`,
+        boxShadow: win ? `10px 10px 0 ${COLORS.greenDeep}` : `10px 10px 0 ${COLORS.ink}`,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 26,
+        padding: 30,
+        opacity: s * (lose ? 0.45 : 1),
+        transform: `translateY(${interpolate(s, [0, 1], [70, 0])}px)${win ? ` scale(${interpolate(valueSpring, [0, 1], [1, 1.03])})` : ''}`,
+        position: 'relative',
+        overflow: 'hidden'
+      }}
+    >
+      <div
+        style={{
+          position: 'absolute',
+          top: 18,
+          left: 20,
+          ...sans,
+          fontWeight: 800,
+          fontSize: 26,
+          letterSpacing: '0.1em',
+          color: win ? COLORS.white : COLORS.inkSoft,
+          border: `3px solid ${win ? COLORS.white : COLORS.ink}`,
+          padding: '2px 12px',
+          backgroundColor: tint && !win ? COLORS.highlight : 'transparent'
+        }}
+      >
+        {side}
+      </div>
+      <div
+        style={{
+          ...display,
+          fontSize: label.length > 22 ? 40 : 48,
+          lineHeight: 1.08,
+          textAlign: 'center',
+          color: win ? COLORS.white : COLORS.ink
+        }}
+      >
+        {wrapBalanced(label, 14).map((l, i) => (
+          <div key={i}>{l}</div>
+        ))}
+      </div>
+      <div
+        style={{
+          ...display,
+          fontSize: 92,
+          lineHeight: 1,
+          color: win ? COLORS.white : COLORS.ink,
+          opacity: phase === 'reveal' ? valueSpring : 0,
+          transform: `scale(${interpolate(valueSpring, [0, 1], [1.5, 1])})`,
+          borderTop: `5px solid ${win ? COLORS.white : COLORS.ink}`,
+          paddingTop: 18,
+          width: '100%',
+          textAlign: 'center'
+        }}
+      >
+        {phase === 'reveal' ? displayText : ''}
+      </div>
+      {win ? (
+        <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.2em', color: COLORS.white, opacity: valueSpring }}>
+          KAZANAN
+        </div>
+      ) : null}
+    </div>
+  )
+}

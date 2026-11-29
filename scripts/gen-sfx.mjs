@@ -126,6 +126,109 @@ function letter(gain = 0.34) {
   return out
 }
 
+/** Kalem/kağıt çizme (pencil scratch) — yazı yazılırken */
+function pencil(gain = 0.4) {
+  const len = 0.85
+  const n = Math.round(len * SR)
+  const out = new Float32Array(n)
+  let bp = 0
+  for (let i = 0; i < n; i++) {
+    const time = t(i)
+    const prog = i / n
+    // kalemin kağıt üzerindeki pürüzlü sürtünmesi: bant geçişli gürültü + hızlı AM
+    const nz = Math.random() * 2 - 1
+    const cut = 0.25 + 0.2 * Math.sin(2 * Math.PI * 7 * time) + 0.12 * Math.sin(2 * Math.PI * 13.7 * time)
+    bp += Math.max(0.02, cut) * (nz - bp)
+    const scratch = bp * (0.6 + 0.4 * Math.sin(2 * Math.PI * 31 * time + Math.sin(2 * Math.PI * 5.3 * time) * 3))
+    const grit = nz * 0.18 * Math.exp(-((prog * 9) % 1) * 3)
+    const stroke = Math.sin(Math.PI * Math.min(1, prog * 1.15)) ** 0.8
+    out[i] = (scratch * 0.8 + grit) * stroke * gain
+  }
+  return out
+}
+
+/** Süre doldu gongu (timer end) */
+function gong(gain = 0.62) {
+  const len = 1.15
+  const n = Math.round(len * SR)
+  const out = new Float32Array(n)
+  const partials = [
+    { f: 392, a: 0.5, d: 3.4 },
+    { f: 587.3, a: 0.3, d: 4.4 },
+    { f: 784, a: 0.2, d: 5.6 },
+    { f: 1174.7, a: 0.1, d: 7.5 },
+    { f: 196, a: 0.35, d: 2.6 }
+  ]
+  for (let i = 0; i < n; i++) {
+    const time = t(i)
+    let v = 0
+    for (const p of partials) v += Math.sin(2 * Math.PI * p.f * time + Math.sin(2 * Math.PI * p.f * 0.5 * time) * 0.4) * p.a * Math.exp(-time * p.d)
+    const strike = Math.exp(-time * 40) * (Math.random() * 2 - 1) * 0.3
+    out[i] = (v * 0.5 + strike) * Math.min(1, time / 0.004) * gain
+  }
+  return out
+}
+
+/** Bardak kayma/sürtünme (slide) */
+function slide(gain = 0.4) {
+  const len = 0.42
+  const n = Math.round(len * SR)
+  const out = new Float32Array(n)
+  let lp = 0
+  for (let i = 0; i < n; i++) {
+    const time = t(i)
+    const prog = i / n
+    const nz = Math.random() * 2 - 1
+    const cut = 0.08 + prog * 0.42
+    lp += cut * (nz - lp)
+    const tone = Math.sin(2 * Math.PI * (160 + prog * 240) * time) * 0.16
+    const envv = Math.sin(Math.PI * prog) ** 1.6
+    out[i] = (lp * 1.1 + tone) * envv * gain
+  }
+  return out
+}
+
+/** Kağıt hışırtısı (paper rustle) */
+function paper(gain = 0.42) {
+  const len = 0.7
+  const n = Math.round(len * SR)
+  const out = new Float32Array(n)
+  let hp = 0
+  let lp = 0
+  for (let i = 0; i < n; i++) {
+    const time = t(i)
+    const prog = i / n
+    const nz = Math.random() * 2 - 1
+    lp += 0.35 * (nz - lp)
+    hp = nz - lp
+    // hışırtı patlamaları
+    const burst = Math.max(0, Math.sin(2 * Math.PI * 4.2 * time + 1.1)) ** 6 + Math.max(0, Math.sin(2 * Math.PI * 6.7 * time)) ** 10 * 0.7
+    const envv = Math.sin(Math.PI * Math.min(1, prog * 1.05)) ** 1.2
+    out[i] = hp * (0.5 + burst) * envv * gain
+  }
+  return out
+}
+
+/** Fotoğraf deklanşörü (shutter) */
+function shutter(gain = 0.5) {
+  const len = 0.28
+  const n = Math.round(len * SR)
+  const out = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const time = t(i)
+    const click1 = Math.exp(-time * 260) * (Math.random() * 2 - 1) * 0.7 + Math.sin(2 * Math.PI * 2400 * time) * Math.exp(-time * 300) * 0.5
+    const t2 = Math.max(0, time - 0.11)
+    const click2 = Math.exp(-t2 * 220) * (Math.random() * 2 - 1) * 0.55 + Math.sin(2 * Math.PI * 1700 * t2) * Math.exp(-t2 * 260) * 0.4
+    out[i] = (click1 + click2) * gain
+  }
+  return out
+}
+
+writeWav('pencil.wav', pencil())
+writeWav('gong.wav', gong())
+writeWav('slide.wav', slide())
+writeWav('paper.wav', paper())
+writeWav('shutter.wav', shutter())
 writeWav('tick.wav', tick())
 writeWav('tick-final.wav', tick({ freq: 2100, len: 0.09, gain: 0.7, noise: 0.15 }))
 writeWav('correct.wav', correct())

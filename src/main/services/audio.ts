@@ -105,6 +105,98 @@ function whooshSfx(sampleRate = 44100): Float32Array {
   return out
 }
 
+/** Kalem/kağıt çizme sesi */
+function pencilSfx(sampleRate = 44100): Float32Array {
+  const len = 0.85
+  const n = Math.round(len * sampleRate)
+  const out = new Float32Array(n)
+  let bp = 0
+  for (let i = 0; i < n; i++) {
+    const time = i / sampleRate
+    const prog = i / n
+    const nz = Math.random() * 2 - 1
+    const cut = 0.25 + 0.2 * Math.sin(2 * Math.PI * 7 * time) + 0.12 * Math.sin(2 * Math.PI * 13.7 * time)
+    bp += Math.max(0.02, cut) * (nz - bp)
+    const scratch = bp * (0.6 + 0.4 * Math.sin(2 * Math.PI * 31 * time + Math.sin(2 * Math.PI * 5.3 * time) * 3))
+    const grit = nz * 0.18 * Math.exp(-((prog * 9) % 1) * 3)
+    const stroke = Math.sin(Math.PI * Math.min(1, prog * 1.15)) ** 0.8
+    out[i] = (scratch * 0.8 + grit) * stroke * 0.4
+  }
+  return out
+}
+
+/** Süre doldu gongu */
+function gongSfx(sampleRate = 44100): Float32Array {
+  const len = 1.15
+  const n = Math.round(len * sampleRate)
+  const out = new Float32Array(n)
+  const partials = [
+    { f: 392, a: 0.5, d: 3.4 },
+    { f: 587.3, a: 0.3, d: 4.4 },
+    { f: 784, a: 0.2, d: 5.6 },
+    { f: 1174.7, a: 0.1, d: 7.5 },
+    { f: 196, a: 0.35, d: 2.6 }
+  ]
+  for (let i = 0; i < n; i++) {
+    const time = i / sampleRate
+    let v = 0
+    for (const p of partials) v += Math.sin(2 * Math.PI * p.f * time + Math.sin(2 * Math.PI * p.f * 0.5 * time) * 0.4) * p.a * Math.exp(-time * p.d)
+    const strike = Math.exp(-time * 40) * (Math.random() * 2 - 1) * 0.3
+    out[i] = (v * 0.5 + strike) * Math.min(1, time / 0.004) * 0.62
+  }
+  return out
+}
+
+/** Bardak kayma/sürtünme */
+function slideSfx(sampleRate = 44100): Float32Array {
+  const len = 0.42
+  const n = Math.round(len * sampleRate)
+  const out = new Float32Array(n)
+  let lp = 0
+  for (let i = 0; i < n; i++) {
+    const time = i / sampleRate
+    const prog = i / n
+    const nz = Math.random() * 2 - 1
+    lp += (0.08 + prog * 0.42) * (nz - lp)
+    const tone = Math.sin(2 * Math.PI * (160 + prog * 240) * time) * 0.16
+    out[i] = (lp * 1.1 + tone) * Math.sin(Math.PI * prog) ** 1.6 * 0.4
+  }
+  return out
+}
+
+/** Kağıt hışırtısı */
+function paperSfx(sampleRate = 44100): Float32Array {
+  const len = 0.7
+  const n = Math.round(len * sampleRate)
+  const out = new Float32Array(n)
+  let lp = 0
+  for (let i = 0; i < n; i++) {
+    const time = i / sampleRate
+    const prog = i / n
+    const nz = Math.random() * 2 - 1
+    lp += 0.35 * (nz - lp)
+    const hp = nz - lp
+    const burst = Math.max(0, Math.sin(2 * Math.PI * 4.2 * time + 1.1)) ** 6 + Math.max(0, Math.sin(2 * Math.PI * 6.7 * time)) ** 10 * 0.7
+    out[i] = hp * (0.5 + burst) * Math.sin(Math.PI * Math.min(1, prog * 1.05)) ** 1.2 * 0.42
+  }
+  return out
+}
+
+/** Deklanşör */
+function shutterSfx(sampleRate = 44100): Float32Array {
+  const len = 0.28
+  const n = Math.round(len * sampleRate)
+  const out = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const time = i / sampleRate
+    const click1 = Math.exp(-time * 260) * (Math.random() * 2 - 1) * 0.7 + Math.sin(2 * Math.PI * 2400 * time) * Math.exp(-time * 300) * 0.5
+    const t2 = Math.max(0, time - 0.11)
+    const click2 = Math.exp(-t2 * 220) * (Math.random() * 2 - 1) * 0.55 + Math.sin(2 * Math.PI * 1700 * t2) * Math.exp(-t2 * 260) * 0.4
+    out[i] = (click1 + click2) * 0.5
+  }
+  return out
+}
+
 /** Bundle public/sfx altına eksik efekt dosyalarını yazar. */
 export function ensureSfx(): { dir: string; files: string[] } {
   const dir = join(getAudioDir(), '..', 'sfx')
@@ -114,7 +206,12 @@ export function ensureSfx(): { dir: string; files: string[] } {
     ['tick-final.wav', tickSfx(2100, 0.09)],
     ['correct.wav', correctSfx()],
     ['letter.wav', letterSfx()],
-    ['whoosh.wav', whooshSfx()]
+    ['whoosh.wav', whooshSfx()],
+    ['pencil.wav', pencilSfx()],
+    ['gong.wav', gongSfx()],
+    ['slide.wav', slideSfx()],
+    ['paper.wav', paperSfx()],
+    ['shutter.wav', shutterSfx()]
   ]
   const written: string[] = []
   for (const [name, samples] of files) {
@@ -160,6 +257,24 @@ export function registerAudioHandlers(store: SettingsStore) {
     copyFileSync(source, join(dir, fileName))
     const { probeDurationSeconds } = await import('./ttsCore')
     return { ok: true, file: `audio/${fileName}`, durationSeconds: await probeDurationSeconds(join(dir, fileName)) }
+  })
+
+  /** Fotoğraf yükleme: seçilen görseli bundle public/photos altına kopyalar */
+  ipcMain.handle('photo:import', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const pick = await dialog.showOpenDialog(win ?? undefined!, {
+      title: 'Gazete kupürü için fotoğraf seçin',
+      filters: [{ name: 'Görsel', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+      properties: ['openFile']
+    })
+    if (pick.canceled || !pick.filePaths[0]) return { ok: false }
+    const source = pick.filePaths[0]
+    const ext = source.split('.').pop()?.toLowerCase() === 'png' ? 'png' : 'jpg'
+    const fileName = `photo-${Date.now()}.${ext}`
+    const dir = join(getAudioDir(), '..', 'photos')
+    mkdirSync(dir, { recursive: true })
+    copyFileSync(source, join(dir, fileName))
+    return { ok: true, file: `photos/${fileName}` }
   })
 
   /**

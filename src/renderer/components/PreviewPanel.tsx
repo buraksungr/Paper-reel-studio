@@ -1,24 +1,53 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import { Player } from '@remotion/player'
-import { BACKGROUND_PRESETS, SAFE_ZONE, VIDEO } from '@shared/theme'
-import { buildCrosswordTimeline, buildQuizTimeline } from '@shared/timeline'
+import { SAFE_ZONE, VIDEO } from '@shared/theme'
+import {
+  buildClueTimeline,
+  buildCrosswordTimeline,
+  buildDuelTimeline,
+  buildOrderTimeline,
+  buildQuizTimeline,
+  buildShellTimeline
+} from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import { CrosswordVideo } from '@video/CrosswordVideo'
 import { QuizVideo } from '@video/QuizVideo'
-import { useStudio } from '../store'
+import { DuelVideo } from '@video/DuelVideo'
+import { OrderVideo } from '@video/OrderVideo'
+import { ShellVideo } from '@video/ShellVideo'
+import { ClueVideo } from '@video/ClueVideo'
+import { contentFor, useStudio } from '../store'
 
-const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v)
+type AnyComp = React.ComponentType<Record<string, unknown>>
+
+const COMPOSITIONS: Record<string, AnyComp> = {
+  quiz: QuizVideo as unknown as AnyComp,
+  crossword: CrosswordVideo as unknown as AnyComp,
+  duel: DuelVideo as unknown as AnyComp,
+  order: OrderVideo as unknown as AnyComp,
+  shell: ShellVideo as unknown as AnyComp,
+  clue: ClueVideo as unknown as AnyComp
+}
 
 export const PreviewPanel: React.FC = () => {
-  const { template, quiz, crossword, settings, safeZone, setSafeZone, patchSettings } = useStudio()
-  const [hexDraft, setHexDraft] = useState(settings.theme.background)
+  const state = useStudio()
+  const { template, settings, safeZone, setSafeZone } = state
 
-  const content = template === 'quiz' ? quiz : crossword
+  const content = contentFor(state)
+
   const timeline = useMemo(() => {
-    if (template === 'quiz') return buildQuizTimeline(quiz, { render: settings.render })
-    const prepared = prepareCrossword(crossword)
-    return buildCrosswordTimeline({ ...crossword, clues: prepared.clues }, { render: settings.render })
-  }, [template, quiz, crossword, settings.render])
+    const opts = { render: settings.render }
+    if (template === 'quiz') return buildQuizTimeline(state.quiz, opts)
+    if (template === 'crossword') {
+      const prepared = prepareCrossword(state.crossword)
+      return buildCrosswordTimeline({ ...state.crossword, clues: prepared.clues }, opts)
+    }
+    if (template === 'duel') return buildDuelTimeline(state.duel, opts)
+    if (template === 'order') return buildOrderTimeline(state.order, opts)
+    if (template === 'shell') return buildShellTimeline(state.shell, opts)
+    return buildClueTimeline(state.clue, opts)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [template, state.quiz, state.crossword, state.duel, state.order, state.shell, state.clue, settings.render])
 
   const inputProps = useMemo(
     () => ({ content, theme: settings.theme, render: settings.render, voice: settings.voice }),
@@ -30,61 +59,23 @@ export const PreviewPanel: React.FC = () => {
   return (
     <div className="center">
       <div className="preview-bar">
-        <button className={`btn small ${safeZone ? 'dark' : ''}`} onClick={() => setSafeZone(!safeZone)}>
-          Güvenli Alan: {safeZone ? 'AÇIK' : 'KAPALI'}
-        </button>
-        <span className="hint" style={{ margin: 0 }}>
+        <div className="segmented">
+          <button className={safeZone ? 'on' : ''} onClick={() => setSafeZone(true)}>
+            Güvenli Alan Açık
+          </button>
+          <button className={!safeZone ? 'on' : ''} onClick={() => setSafeZone(false)}>
+            Kapalı
+          </button>
+        </div>
+        <span className="hint" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
           {VIDEO.width}×{VIDEO.height} · {timeline.fps} fps · {seconds} sn
         </span>
-        <div style={{ flex: 1 }} />
-        <span className="label" style={{ margin: 0 }}>
-          Arka Plan
-        </span>
-        <div className="swatches">
-          {BACKGROUND_PRESETS.map((p) => (
-            <button
-              key={p.value}
-              title={p.name}
-              className={`swatch ${settings.theme.background.toLowerCase() === p.value.toLowerCase() ? 'active' : ''}`}
-              style={{ background: p.value }}
-              onClick={() => {
-                patchSettings({ theme: { background: p.value } })
-                setHexDraft(p.value)
-              }}
-            />
-          ))}
-          <input
-            type="color"
-            value={isHex(settings.theme.background) ? settings.theme.background : '#F5F3E8'}
-            onChange={(e) => {
-              patchSettings({ theme: { background: e.target.value.toUpperCase() } })
-              setHexDraft(e.target.value.toUpperCase())
-            }}
-            title="Özel renk seç"
-          />
-          <input
-            className="hex-input"
-            type="text"
-            value={hexDraft}
-            onChange={(e) => {
-              const v = e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}`
-              setHexDraft(v)
-              if (isHex(v)) patchSettings({ theme: { background: v.toUpperCase() } })
-            }}
-            placeholder="#F5F3E8"
-            spellCheck={false}
-          />
-        </div>
       </div>
 
       <div className="preview-shell">
         <div className="preview-frame">
           <Player
-            component={
-              (template === 'quiz'
-                ? QuizVideo
-                : CrosswordVideo) as unknown as React.ComponentType<Record<string, unknown>>
-            }
+            component={COMPOSITIONS[template]}
             inputProps={inputProps}
             durationInFrames={timeline.totalFrames}
             fps={timeline.fps}
@@ -112,8 +103,8 @@ export const PreviewPanel: React.FC = () => {
         </div>
       </div>
       <p className="hint" style={{ margin: 0 }}>
-        Kesikli kırmızı çerçeve, Reels arayüzünün (beğeni/yorum/paylaş sütunu ve alt açıklama alanı) kapattığı
-        bölgedir. Önemli metin ve rozetleri bu alanın içinde tutun.
+        Kesikli kırmızı çerçeve Reels arayüzünün kapattığı bölgedir; önemli metin ve rozetleri içinde tutun. Önizleme ile
+        dışa aktarılan MP4 aynı zaman çizelgesini kullanır.
       </p>
     </div>
   )

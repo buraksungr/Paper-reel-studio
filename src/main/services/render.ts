@@ -13,8 +13,39 @@ import type {
   ThemeSettings,
   VoiceSettings
 } from '@shared/types'
-import { buildCrosswordTimeline, buildQuizTimeline } from '@shared/timeline'
+import {
+  buildClueTimeline,
+  buildCrosswordTimeline,
+  buildDuelTimeline,
+  buildOrderTimeline,
+  buildQuizTimeline,
+  buildShellTimeline
+} from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
+import type {
+  ClueProjectContent,
+  DuelProjectContent,
+  OrderProjectContent,
+  ShellProjectContent
+} from '@shared/types'
+
+export const COMPOSITION_IDS: Record<TemplateId, string> = {
+  quiz: 'QuizReel',
+  crossword: 'CrosswordReel',
+  duel: 'DuelReel',
+  order: 'OrderReel',
+  shell: 'ShellReel',
+  clue: 'ClueReel'
+}
+
+const FILE_PREFIX: Record<TemplateId, string> = {
+  quiz: 'Yarisma',
+  crossword: 'Bulmaca',
+  duel: 'Duello',
+  order: 'Siralama',
+  shell: 'Bardakta-Top',
+  clue: 'Unluyu-Tani'
+}
 import { binariesInfo } from './binaries'
 
 export interface RenderJob {
@@ -126,15 +157,30 @@ function sanitizeFileName(name: string): string {
 }
 
 function totalFramesFor(job: RenderJob): { total: number; fps: number } {
-  if (job.template === 'quiz') {
-    const t = buildQuizTimeline(job.content as never, { render: job.render })
-    return { total: t.totalFrames, fps: t.fps }
+  const opts = { render: job.render }
+  switch (job.template) {
+    case 'quiz':
+      return pick(buildQuizTimeline(job.content as never, opts))
+    case 'crossword': {
+      const prepared = prepareCrossword(job.content as CrosswordProjectContent)
+      return pick(
+        buildCrosswordTimeline({ ...(job.content as CrosswordProjectContent), clues: prepared.clues }, opts)
+      )
+    }
+    case 'duel':
+      return pick(buildDuelTimeline(job.content as DuelProjectContent, opts))
+    case 'order':
+      return pick(buildOrderTimeline(job.content as OrderProjectContent, opts))
+    case 'shell':
+      return pick(buildShellTimeline(job.content as ShellProjectContent, opts))
+    case 'clue':
+      return pick(buildClueTimeline(job.content as ClueProjectContent, opts))
+    default:
+      return { total: 300, fps: job.render.fps }
   }
-  const prepared = prepareCrossword(job.content as CrosswordProjectContent)
-  const t = buildCrosswordTimeline(
-    { ...(job.content as CrosswordProjectContent), clues: prepared.clues },
-    { render: job.render }
-  )
+}
+
+function pick(t: { totalFrames: number; fps: number }): { total: number; fps: number } {
   return { total: t.totalFrames, fps: t.fps }
 }
 
@@ -191,7 +237,7 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
 
     const computed = totalFramesFor(job)
     const baseName = sanitizeFileName(
-      job.fileName || `${job.template === 'quiz' ? 'Yarisma' : 'Bulmaca'}-${(job.content as { title?: string }).title || 'Reel'}`
+      job.fileName || `${FILE_PREFIX[job.template]}-${(job.content as { title?: string }).title || 'Reel'}`
     )
     const stamp = new Date()
       .toISOString()
@@ -216,7 +262,7 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         voice: job.voice
       }
 
-      const compositionId = job.template === 'quiz' ? 'QuizReel' : 'CrosswordReel'
+      const compositionId = COMPOSITION_IDS[job.template]
       const chromiumOptions = {
         enableMultiProcessOnLinux: process.platform !== 'linux' ? true : undefined,
         gl: 'swangle' as const

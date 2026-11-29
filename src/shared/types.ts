@@ -69,7 +69,105 @@ export interface CrosswordContent {
 /* Genel proje                                                         */
 /* ------------------------------------------------------------------ */
 
-export type TemplateId = 'quiz' | 'crossword'
+/* ------------------------------------------------------------------ */
+/* İkili Düello                                                        */
+/* ------------------------------------------------------------------ */
+
+export interface DuelSide {
+  /** Kart üstü etiket, örn. "Fil" */
+  label: string
+  /** Karşılaştırma için sayısal değer */
+  value: number
+  /** Videoda açılacak gösterim, örn. "7 yıl" veya "1938" */
+  display: string
+}
+
+export interface DuelItem {
+  id: string
+  /** "Hangisi daha uzun yaşar?" */
+  question: string
+  /** higher: büyük değer kazanır, lower: küçük değer kazanır */
+  compare: 'higher' | 'lower'
+  a: DuelSide
+  b: DuelSide
+}
+
+export interface DuelContent {
+  title: string
+  items: DuelItem[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Kronolojik / Büyüklük Sıralaması                                    */
+/* ------------------------------------------------------------------ */
+
+export interface OrderEntry {
+  id: string
+  label: string
+  /** Sağ tarafta açılacak değer, örn. "1938" */
+  display: string
+  /** 1'den başlayan doğru sıra */
+  rank: number
+}
+
+export interface OrderItem {
+  id: string
+  /** "Eskiden yeniye sırala" */
+  prompt: string
+  /** Editördeki/görüntüdeki karışık sıra = dizi sırası */
+  entries: OrderEntry[]
+}
+
+export interface OrderContent {
+  title: string
+  items: OrderItem[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Bardakta Top                                                        */
+/* ------------------------------------------------------------------ */
+
+export type ShellSpeed = 'slow' | 'medium' | 'fast'
+
+export interface ShellRound {
+  id: string
+  /** "1. Tur — Yavaş" */
+  label: string
+  speed: ShellSpeed
+  /** Yer değiştirme (swap) sayısı */
+  swaps: number
+  /** Deterministik karıştırma tohumu */
+  seed: number
+}
+
+export interface ShellContent {
+  title: string
+  rounds: ShellRound[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Gazete Kupürü: Ünlüyü Tanı                                          */
+/* ------------------------------------------------------------------ */
+
+export type ClueEffect = 'halftone' | 'pixel' | 'zoom'
+
+export interface ClueItem {
+  id: string
+  /** Tek satırlık ipucu */
+  hint: string
+  /** Ünlünün adı */
+  name: string
+  effect: ClueEffect
+  /** public/ altındaki yol, örn. "photos/123.jpg" — kullanıcı yükler */
+  photo: string
+}
+
+export interface ClueContent {
+  title: string
+  items: ClueItem[]
+}
+
+export type TemplateId = 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'
 
 export interface VoiceSettings {
   enabled: boolean
@@ -121,7 +219,33 @@ export interface CrosswordProjectContent extends CrosswordContent {
   audio?: Record<string, SyncedAudio>
 }
 
-export type AnyProjectContent = QuizProjectContent | CrosswordProjectContent
+export interface DuelProjectContent extends DuelContent {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface OrderProjectContent extends OrderContent {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface ShellProjectContent extends ShellContent {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface ClueProjectContent extends ClueContent {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export type AnyProjectContent =
+  | QuizProjectContent
+  | CrosswordProjectContent
+  | DuelProjectContent
+  | OrderProjectContent
+  | ShellProjectContent
+  | ClueProjectContent
 
 /* ------------------------------------------------------------------ */
 /* Değerlendirme (bulmaca doğrulama)                                   */

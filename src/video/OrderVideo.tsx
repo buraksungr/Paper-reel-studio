@@ -1,0 +1,258 @@
+import React from 'react'
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence } from 'remotion'
+import { COLORS, SAFE_ZONE } from '@shared/theme'
+import type { OrderProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { buildOrderTimeline } from '@shared/timeline'
+import { PaperBackground, display, sans } from './styles'
+import { RedBadge } from './components/Badge'
+import { CountdownTicks, Sfx, VoiceClip } from './audio'
+import { wrapBalanced } from './helpers'
+
+export interface OrderVideoProps {
+  content: OrderProjectContent
+  theme: ThemeSettings
+  render: RenderSettings
+  voice: VoiceSettings
+}
+
+const PAD_X = 64
+const ROW_H = 168
+const ROW_GAP = 26
+const LIST_TOP = 660
+
+export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const timeline = buildOrderTimeline(content, { render })
+  const { introFrames, items } = timeline
+  const lastEnd = items[items.length - 1]?.end ?? introFrames
+
+  const inIntro = frame < introFrames
+  const inOutro = !inIntro && frame >= lastEnd
+  const activeIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
+  const item = activeIndex >= 0 ? items[activeIndex] : undefined
+  const order = content.items[activeIndex] ?? content.items[0]
+
+  const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
+    ? 'idle'
+    : frame < item.countdownStart
+      ? 'prompt'
+      : frame < item.revealStart
+        ? 'countdown'
+        : 'reveal'
+
+  const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
+  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((item.revealStart - frame) / fps)) : 0
+
+  if (inIntro) {
+    return (
+      <PaperBackground background={theme.background}>
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 44, padding: 90, boxSizing: 'border-box' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} style={{ width: 420 - i * 30, height: 74, backgroundColor: COLORS.white, border: `6px solid ${COLORS.ink}`, marginLeft: i * 24 }} />
+            ))}
+          </div>
+          <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
+            {wrapBalanced(content.title || 'SIRALAMA', 13).map((l, i) => (
+              <div key={i}>{l}</div>
+            ))}
+          </div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>KRONOLOJİK SIRALA</div>
+        </AbsoluteFill>
+      </PaperBackground>
+    )
+  }
+
+  if (inOutro) {
+    return (
+      <PaperBackground background={theme.background}>
+        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
+          <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+          <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
+            {wrapBalanced(content.title, 15).map((l, i) => (
+              <div key={i}>{l}</div>
+            ))}
+          </div>
+        </AbsoluteFill>
+      </PaperBackground>
+    )
+  }
+
+  if (!item || !order) return <PaperBackground background={theme.background} />
+
+  return (
+    <PaperBackground background={theme.background}>
+      <AbsoluteFill>
+        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'KRONOLOJİK SIRALA'}</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
+            {activeIndex + 1} / {content.items.length}
+          </div>
+        </div>
+
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 }}>
+          <PromptPlate text={order.prompt} />
+        </div>
+
+        {/* satırlar */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: LIST_TOP, height: ROW_H * 4 + ROW_GAP * 3 }}>
+          {order.entries.map((entry, displayIndex) => (
+            <OrderRow
+              key={entry.id}
+              label={entry.label}
+              valueText={entry.display}
+              rank={entry.rank}
+              displayIndex={displayIndex}
+              itemStart={item.start}
+              revealStart={item.revealStart}
+              phase={phase}
+            />
+          ))}
+        </div>
+
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom - 30, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
+            {phase === 'reveal' ? 'DOĞRU SIRALAMA' : 'KARIŞIK SIRA'}
+          </div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', color: COLORS.inkSoft }}>1 → {order.entries.length}</div>
+        </div>
+
+        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+          <RedBadge
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            size={190}
+            rotate={-8}
+            pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
+          />
+        </div>
+      </AbsoluteFill>
+
+      <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
+        <VoiceClip audio={content.audio?.[`o${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
+        {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
+      </Sequence>
+      {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? <Sfx file="whoosh.wav" volume={voice.sfxVolume * 0.7} /> : null}
+      {voice.sfxEnabled && frame >= item.revealStart + Math.round(1.5 * fps) && frame < item.revealStart + Math.round(1.5 * fps) + 2 ? (
+        <>
+          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.8} />
+          <Sfx file="correct.wav" volume={voice.sfxVolume} />
+        </>
+      ) : null}
+      <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
+        <VoiceClip audio={content.audio?.[`o${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
+      </Sequence>
+      <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
+    </PaperBackground>
+  )
+}
+
+const PromptPlate: React.FC<{ text: string }> = ({ text }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const s = spring({ frame, fps, config: { damping: 20, mass: 0.7 } })
+  return (
+    <div style={{ backgroundColor: COLORS.white, border: `7px solid ${COLORS.ink}`, boxShadow: `12px 12px 0 ${COLORS.ink}`, padding: '30px 34px', opacity: Math.max(0.001, s), transform: `translateY(${interpolate(s, [0, 1], [24, 0])}px)` }}>
+      <div style={{ ...display, fontSize: 48, lineHeight: 1.12 }}>
+        {wrapBalanced(text, 26).map((l, i) => (
+          <div key={i}>{l}</div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const OrderRow: React.FC<{
+  label: string
+  valueText: string
+  rank: number
+  displayIndex: number
+  itemStart: number
+  revealStart: number
+  phase: 'prompt' | 'countdown' | 'reveal' | 'idle'
+}> = ({ label, valueText, rank, displayIndex, itemStart, revealStart, phase }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const enter = spring({ frame: frame - itemStart, fps, delay: 4 + displayIndex * 5, config: { damping: 16, mass: 0.75 } })
+
+  // reveal: satır doğru sırasına kayar
+  const targetIndex = rank - 1
+  const moveDelay = targetIndex * 4
+  const move = spring({ frame: frame - revealStart, fps, delay: moveDelay, config: { damping: 18, mass: 1, stiffness: 120 } })
+  const y =
+    phase === 'reveal'
+      ? interpolate(move, [0, 1], [displayIndex * (ROW_H + ROW_GAP), targetIndex * (ROW_H + ROW_GAP)])
+      : displayIndex * (ROW_H + ROW_GAP)
+
+  const settled = phase === 'reveal' && move > 0.85
+  const valueIn = spring({ frame: frame - revealStart, fps, delay: moveDelay + 12, config: { damping: 14 } })
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        height: ROW_H,
+        transform: `translateY(${y}px) translateX(${interpolate(enter, [0, 1], [70, 0])}px)`,
+        opacity: enter,
+        display: 'flex',
+        gap: 22,
+        alignItems: 'stretch'
+      }}
+    >
+      {/* sol numara kutusu */}
+      <div
+        style={{
+          width: 132,
+          boxSizing: 'border-box',
+          backgroundColor: settled ? COLORS.green : COLORS.white,
+          border: `6px solid ${COLORS.ink}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}
+      >
+        <span style={{ ...display, fontSize: 74, lineHeight: 1, color: settled ? COLORS.white : COLORS.ink }}>
+          {phase === 'reveal' ? rank : '?'}
+        </span>
+      </div>
+      {/* etiket */}
+      <div
+        style={{
+          flex: 1,
+          boxSizing: 'border-box',
+          backgroundColor: settled ? COLORS.greenSoft : COLORS.white,
+          border: `6px solid ${COLORS.ink}`,
+          boxShadow: settled ? `8px 8px 0 ${COLORS.greenDeep}` : `8px 8px 0 ${COLORS.ink}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0 30px',
+          gap: 20
+        }}
+      >
+        <span style={{ ...display, fontSize: label.length > 26 ? 34 : 42, lineHeight: 1.1, color: settled ? COLORS.greenDeep : COLORS.ink }}>
+          {label}
+        </span>
+        <span
+          style={{
+            ...display,
+            fontSize: 52,
+            lineHeight: 1,
+            color: settled ? COLORS.greenDeep : COLORS.ink,
+            opacity: phase === 'reveal' ? valueIn : 0,
+            transform: `translateY(${interpolate(valueIn, [0, 1], [26, 0])}px)`,
+            borderLeft: `4px solid ${settled ? COLORS.greenDeep : COLORS.ink}`,
+            paddingLeft: 22,
+            whiteSpace: 'nowrap'
+          }}
+        >
+          {phase === 'reveal' ? valueText : ''}
+        </span>
+      </div>
+    </div>
+  )
+}

@@ -1,14 +1,30 @@
 import { create } from 'zustand'
 import type {
   AppSettings,
+  AnyProjectContent,
+  ClueProjectContent,
   CrosswordProjectContent,
+  DuelProjectContent,
+  OrderProjectContent,
   QuizProjectContent,
   RenderProgressEvent,
   SettingsPatch,
+  ShellProjectContent,
   TemplateId
 } from '@shared/types'
-import { DEFAULT_SETTINGS, SAMPLE_CROSSWORD, SAMPLE_QUIZ } from '@shared/demo'
+import {
+  DEFAULT_SETTINGS,
+  SAMPLE_CLUE,
+  SAMPLE_CROSSWORD,
+  SAMPLE_DUEL,
+  SAMPLE_ORDER,
+  SAMPLE_QUIZ,
+  SAMPLE_SHELL
+} from '@shared/demo'
 import { prepareCrossword } from '@shared/puzzle'
+import { shellBallStart, shellMoves } from '@shared/shell'
+
+export type ThemeMode = 'light' | 'dark'
 
 export interface RenderUiState {
   active: boolean
@@ -28,10 +44,14 @@ interface StudioState {
   loaded: boolean
   settings: AppSettings
   template: TemplateId
+  themeMode: ThemeMode
   quiz: QuizProjectContent
   crossword: CrosswordProjectContent
+  duel: DuelProjectContent
+  order: OrderProjectContent
+  shell: ShellProjectContent
+  clue: ClueProjectContent
   safeZone: boolean
-  settingsOpen: boolean
   generating: boolean
   generateError: string | null
   synth: SynthUiState
@@ -41,11 +61,15 @@ interface StudioState {
 
   init: () => Promise<void>
   setTemplate: (t: TemplateId) => void
+  setThemeMode: (m: ThemeMode) => void
   patchSettings: (patch: SettingsPatch) => void
   setQuiz: (q: QuizProjectContent) => void
   setCrossword: (c: CrosswordProjectContent) => void
+  setDuel: (d: DuelProjectContent) => void
+  setOrder: (o: OrderProjectContent) => void
+  setShell: (s: ShellProjectContent) => void
+  setClue: (c: ClueProjectContent) => void
   setSafeZone: (v: boolean) => void
-  setSettingsOpen: (v: boolean) => void
   setOutputDir: (dir: string | null) => void
   notify: (msg: string | null) => void
   generate: (topic: string, count: number) => Promise<void>
@@ -57,14 +81,106 @@ interface StudioState {
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
+const THEME_KEY = 'prs:theme-mode'
+
+function readThemeMode(): ThemeMode {
+  try {
+    const v = localStorage.getItem(THEME_KEY)
+    if (v === 'dark' || v === 'light') return v
+  } catch {
+    /* yoksay */
+  }
+  return 'light'
+}
+
+export function contentFor(state: Pick<StudioState, 'template' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>): AnyProjectContent {
+  switch (state.template) {
+    case 'quiz':
+      return state.quiz
+    case 'crossword':
+      return state.crossword
+    case 'duel':
+      return state.duel
+    case 'order':
+      return state.order
+    case 'shell':
+      return state.shell
+    case 'clue':
+      return state.clue
+    default:
+      return state.quiz
+  }
+}
+
+/** Şablon başına seslendirme metinleri (altyazısız; TTS + SFX miksajı için) */
+export function voiceItemsFor(state: Pick<StudioState, 'template' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>): Array<{ key: string; kind: 'question' | 'answer'; text: string }> {
+  const items: Array<{ key: string; kind: 'question' | 'answer'; text: string }> = []
+  if (state.template === 'quiz') {
+    state.quiz.questions.forEach((q, i) => {
+      const key = `q${i + 1}`
+      items.push({ key, kind: 'question', text: q.question })
+      const correct = q.options.find((o) => o.correct)
+      items.push({ key, kind: 'answer', text: `Doğru cevap: ${correct?.text ?? ''}.${q.explanation ? ` ${q.explanation}` : ''}` })
+    })
+  } else if (state.template === 'crossword') {
+    const prepared = prepareCrossword(state.crossword)
+    prepared.clues.forEach((c, i) => {
+      const key = `c${i + 1}`
+      items.push({ key, kind: 'question', text: c.clue })
+      items.push({ key, kind: 'answer', text: `Cevap: ${c.answer}.` })
+    })
+  } else if (state.template === 'duel') {
+    state.duel.items.forEach((d, i) => {
+      const key = `d${i + 1}`
+      const winner = d.compare === 'higher' ? (d.a.value >= d.b.value ? d.a : d.b) : d.a.value <= d.b.value ? d.a : d.b
+      items.push({ key, kind: 'question', text: d.question })
+      items.push({ key, kind: 'answer', text: `Cevap: ${winner.label}, ${winner.display}.` })
+    })
+  } else if (state.template === 'order') {
+    state.order.items.forEach((o, i) => {
+      const key = `o${i + 1}`
+      const sorted = [...o.entries].sort((a, b) => a.rank - b.rank)
+      items.push({ key, kind: 'question', text: o.prompt })
+      items.push({
+        key,
+        kind: 'answer',
+        text: `Doğru sıra: ${sorted.map((e, j) => `${j + 1}: ${e.label}, ${e.display}`).join('. ')}.`
+      })
+    })
+  } else if (state.template === 'shell') {
+    state.shell.rounds.forEach((r, i) => {
+      const key = `s${i + 1}`
+      const moves = shellMoves(r)
+      let ball = shellBallStart(r)
+      for (const m of moves) {
+        if (ball === m.a) ball = m.b
+        else if (ball === m.b) ball = m.a
+      }
+      items.push({ key, kind: 'question', text: `${r.label}. Topu gözden kaçırma, topu takip et.` })
+      items.push({ key, kind: 'answer', text: `Top ${ball + 1} numaralı bardaktaydı.` })
+    })
+  } else {
+    state.clue.items.forEach((k, i) => {
+      const key = `k${i + 1}`
+      items.push({ key, kind: 'question', text: k.hint })
+      items.push({ key, kind: 'answer', text: `Cevap: ${k.name}.` })
+    })
+  }
+  return items.filter((it) => it.text.trim().length > 0)
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   loaded: false,
   settings: clone(DEFAULT_SETTINGS),
   template: 'quiz',
+  themeMode: readThemeMode(),
   quiz: { ...clone(SAMPLE_QUIZ), audio: {} },
   crossword: { ...clone(SAMPLE_CROSSWORD), audio: {} },
+  duel: { ...clone(SAMPLE_DUEL), audio: {} },
+  order: { ...clone(SAMPLE_ORDER), audio: {} },
+  shell: { ...clone(SAMPLE_SHELL), audio: {} },
+  clue: { ...clone(SAMPLE_CLUE), audio: {} },
   safeZone: true,
-  settingsOpen: false,
   generating: false,
   generateError: null,
   synth: { status: 'idle', message: '' },
@@ -75,23 +191,34 @@ export const useStudio = create<StudioState>((set, get) => ({
   init: async () => {
     try {
       const s = await window.studio.settings.get()
-      const dir = s.lastExportDir ?? null
-      set({ settings: s, loaded: true, outputDir: dir })
+      set({ settings: s, loaded: true, outputDir: s.lastExportDir ?? null })
     } catch {
       set({ loaded: true })
     }
+    document.documentElement.dataset.theme = get().themeMode
     window.studio.render.onProgress((ev) => get().applyProgress(ev))
   },
 
-  setTemplate: (t) => set({ template: t }),
+  setTemplate: (template) => set({ template }),
+
+  setThemeMode: (themeMode) => {
+    try {
+      localStorage.setItem(THEME_KEY, themeMode)
+    } catch {
+      /* yoksay */
+    }
+    document.documentElement.dataset.theme = themeMode
+    set({ themeMode })
+  },
 
   patchSettings: (patch) => {
-    const next = {
-      ...get().settings,
+    const cur = get().settings
+    const next: AppSettings = {
+      ...cur,
       ...patch,
-      theme: { ...get().settings.theme, ...(patch.theme ?? {}) },
-      voice: { ...get().settings.voice, ...(patch.voice ?? {}) },
-      render: { ...get().settings.render, ...(patch.render ?? {}) }
+      theme: { ...cur.theme, ...(patch.theme ?? {}) },
+      voice: { ...cur.voice, ...(patch.voice ?? {}) },
+      render: { ...cur.render, ...(patch.render ?? {}) }
     }
     set({ settings: next })
     window.studio.settings.patch(patch).catch(() => undefined)
@@ -99,64 +226,43 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   setQuiz: (quiz) => set({ quiz }),
   setCrossword: (crossword) => set({ crossword }),
+  setDuel: (duel) => set({ duel }),
+  setOrder: (order) => set({ order }),
+  setShell: (shell) => set({ shell }),
+  setClue: (clue) => set({ clue }),
   setSafeZone: (safeZone) => set({ safeZone }),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setOutputDir: (outputDir) => set({ outputDir }),
   notify: (toast) => set({ toast }),
 
   generate: async (topic, count) => {
-    const { template, settings } = get()
+    const { template } = get()
     set({ generating: true, generateError: null })
     try {
-      const res = await window.studio.content.generate({
-        template,
-        topic,
-        count,
-        language: 'tr'
-      })
+      const res = await window.studio.content.generate({ template, topic, count, language: 'tr' })
       if (!res.ok || !res.content) {
         set({ generating: false, generateError: res.error ?? 'İçerik üretilemedi.' })
         return
       }
-      if (template === 'quiz') {
-        set({ quiz: { ...(res.content as QuizProjectContent), audio: {} }, generating: false })
-      } else {
-        set({ crossword: { ...(res.content as CrosswordProjectContent), audio: {} }, generating: false })
-      }
-      set({ toast: 'İçerik üretildi ve editöre dolduruldu.' })
-      if (settings.voice.enabled) {
-        await get().synthesize()
-      }
+      const c = res.content
+      if (template === 'quiz') set({ quiz: { ...(c as QuizProjectContent), audio: {} } })
+      else if (template === 'crossword') set({ crossword: { ...(c as CrosswordProjectContent), audio: {} } })
+      else if (template === 'duel') set({ duel: { ...(c as DuelProjectContent), audio: {} } })
+      else if (template === 'order') set({ order: { ...(c as OrderProjectContent), audio: {} } })
+      else if (template === 'shell') set({ shell: { ...(c as ShellProjectContent), audio: {} } })
+      else set({ clue: { ...(c as ClueProjectContent), audio: {} } })
+      set({ generating: false, toast: 'İçerik üretildi ve editöre dolduruldu.' })
+      if (get().settings.voice.enabled) await get().synthesize()
     } catch (err) {
       set({ generating: false, generateError: err instanceof Error ? err.message : String(err) })
     }
   },
 
   synthesize: async () => {
-    const { template, quiz, crossword, settings } = get()
-    const items: Array<{ key: string; kind: 'question' | 'answer'; text: string }> = []
-    if (template === 'quiz') {
-      quiz.questions.forEach((q, i) => {
-        const key = `q${i + 1}`
-        items.push({ key, kind: 'question', text: q.question })
-        const correct = q.options.find((o) => o.correct)
-        items.push({
-          key,
-          kind: 'answer',
-          text: `Doğru cevap: ${correct?.text ?? ''}.${q.explanation ? ` ${q.explanation}` : ''}`
-        })
-      })
-    } else {
-      const prepared = prepareCrossword(crossword)
-      prepared.clues.forEach((c, i) => {
-        const key = `c${i + 1}`
-        items.push({ key, kind: 'question', text: c.clue })
-        items.push({ key, kind: 'answer', text: `Cevap: ${c.answer}.` })
-      })
-    }
-    const readable = items.filter((it) => it.text.trim().length > 0)
-    if (readable.length === 0) return
-    set({ synth: { status: 'working', message: `Seslendirme üretiliyor (0/${readable.length})…` } })
+    const state = get()
+    const items = voiceItemsFor(state)
+    if (items.length === 0) return
+    const { settings } = state
+    set({ synth: { status: 'working', message: `Seslendirme üretiliyor (0/${items.length})…` } })
     try {
       const pack = await window.studio.audio.synthPack({
         engine: settings.voice.engine,
@@ -165,17 +271,19 @@ export const useStudio = create<StudioState>((set, get) => ({
         volume: settings.voice.volume,
         apiKey: settings.apiKey || undefined,
         model: settings.geminiModel,
-        items: readable
+        items
       })
       const map: Record<string, { kind: 'question' | 'answer'; file: string; durationSeconds: number }> = {}
       for (const f of pack.files) {
         if (f.file) map[f.key] = { kind: f.kind, file: f.file, durationSeconds: f.durationSeconds }
       }
-      if (template === 'quiz') {
-        set({ quiz: { ...get().quiz, audio: map } })
-      } else {
-        set({ crossword: { ...get().crossword, audio: map } })
-      }
+      const t = get().template
+      if (t === 'quiz') set({ quiz: { ...get().quiz, audio: map } })
+      else if (t === 'crossword') set({ crossword: { ...get().crossword, audio: map } })
+      else if (t === 'duel') set({ duel: { ...get().duel, audio: map } })
+      else if (t === 'order') set({ order: { ...get().order, audio: map } })
+      else if (t === 'shell') set({ shell: { ...get().shell, audio: map } })
+      else set({ clue: { ...get().clue, audio: map } })
       const made = pack.files.filter((f) => f.file).length
       set({
         synth: {
@@ -204,18 +312,15 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
 
   startExport: async () => {
-    const { template, quiz, crossword, settings, outputDir } = get()
-    set({
-      render: { active: true, percent: 0, phase: 'preparing', message: 'Hazırlanıyor…', outputPath: null, error: null }
-    })
-    const content = template === 'quiz' ? clone(quiz) : clone(crossword)
+    const state = get()
+    set({ render: { active: true, percent: 0, phase: 'preparing', message: 'Hazırlanıyor…', outputPath: null, error: null } })
     const res = await window.studio.render.start({
-      template,
-      content,
-      theme: settings.theme,
-      render: settings.render,
-      voice: settings.voice,
-      outputDir: outputDir ?? undefined
+      template: state.template,
+      content: clone(contentFor(state)),
+      theme: state.settings.theme,
+      render: state.settings.render,
+      voice: state.settings.voice,
+      outputDir: state.outputDir ?? undefined
     })
     if (!res.ok) {
       set({

@@ -3,10 +3,18 @@ import { useStudio } from './store'
 import { LeftPanel } from './components/LeftPanel'
 import { PreviewPanel } from './components/PreviewPanel'
 import { RightPanel } from './components/RightPanel'
-import { SettingsModal } from './components/SettingsModal'
+
+const TEMPLATE_NAMES: Record<string, string> = {
+  quiz: 'Çoktan Seçmeli Yarışma',
+  crossword: 'Kare Bulmaca',
+  duel: 'İkili Düello',
+  order: 'Kronolojik Sıralama',
+  shell: 'Bardakta Top',
+  clue: 'Gazete Kupürü'
+}
 
 export const App: React.FC = () => {
-  const { init, loaded, setSettingsOpen, settings, toast, notify } = useStudio()
+  const { init, loaded, themeMode, setThemeMode, template, toast, notify } = useStudio()
 
   useEffect(() => {
     void init()
@@ -20,9 +28,13 @@ export const App: React.FC = () => {
 
   if (!loaded) {
     return (
-      <div className="app" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div className="logo-badge">PR</div>
-        <h1 style={{ fontFamily: 'Fraunces, Georgia, serif', fontWeight: 900 }}>Paper Reel Studio</h1>
+      <div className="app" style={{ alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+        <div className="topbar logo" style={{ width: 44, height: 44 }}>
+          <span className="grid2">
+            <i /> <i /> <i /> <i />
+          </span>
+        </div>
+        <h1 style={{ fontSize: 16 }}>Paper Reel Studio</h1>
         <p className="hint">Yükleniyor…</p>
       </div>
     )
@@ -31,46 +43,32 @@ export const App: React.FC = () => {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="logo-badge">PR</div>
+        <div className="logo">
+          <span className="grid2">
+            <i /> <i /> <i /> <i />
+          </span>
+          <span className="play" />
+        </div>
         <div>
           <h1>Paper Reel Studio</h1>
-          <span className="sub">9:16 Yarışma & Bulmaca Reels Üreticisi</span>
         </div>
+        <span className="sub">{TEMPLATE_NAMES[template]}</span>
         <div className="spacer" />
-        <span className="sub" style={{ marginRight: 6 }}>
-          Zemin: {settings.theme.background}
-        </span>
-        <button className="btn" onClick={() => setSettingsOpen(true)}>
-          ⚙ Ayarlar
-        </button>
+        <div className="segmented" role="group" aria-label="Görünüm modu">
+          <button className={themeMode === 'light' ? 'on' : ''} onClick={() => setThemeMode('light')}>
+            ☀ Açık
+          </button>
+          <button className={themeMode === 'dark' ? 'on' : ''} onClick={() => setThemeMode('dark')}>
+            ☾ Koyu
+          </button>
+        </div>
       </header>
       <div className="body">
         <LeftPanel />
         <PreviewPanel />
         <RightPanel />
       </div>
-      <SettingsModal />
-      {toast ? (
-        <div
-          style={{
-            position: 'fixed',
-            left: '50%',
-            bottom: 22,
-            transform: 'translateX(-50%) rotate(-1deg)',
-            background: '#1E1E1E',
-            color: '#fff',
-            padding: '10px 18px',
-            fontFamily: "'DM Sans', sans-serif",
-            fontWeight: 700,
-            fontSize: 13,
-            border: '3px solid #F5F3E8',
-            zIndex: 200,
-            maxWidth: '70vw'
-          }}
-        >
-          {toast}
-        </div>
-      ) : null}
+      {toast ? <div className="toast">{toast}</div> : null}
     </div>
   )
 }
