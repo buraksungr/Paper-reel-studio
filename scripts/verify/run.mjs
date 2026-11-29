@@ -10,7 +10,6 @@
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).
  */
-import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -18,31 +17,11 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..', '..')
-const outDir = path.join(root, '.verify')
+const outDir = process.env.VERIFY_DIR ?? path.join(root, '.verify')
+
+// Paketleri üret (ayrı çalıştırılabilir: node scripts/verify/build.mjs)
+await import('./build.mjs')
 fs.mkdirSync(outDir, { recursive: true })
-const stub = path.join(here, 'electron-stub.mjs')
-
-const bundles = [
-  { entry: 'entries/builders.ts', out: 'builders.mjs', format: 'esm', stub: false },
-  { entry: 'entries/tts.ts', out: 'tts.mjs', format: 'esm', stub: true },
-  { entry: 'entries/vo.ts', out: 'vo.mjs', format: 'esm', stub: true },
-  { entry: 'entries/media.ts', out: 'media.cjs', format: 'cjs', stub: true }
-]
-
-for (const b of bundles) {
-  await build({
-    entryPoints: [path.join(here, b.entry)],
-    bundle: true,
-    platform: 'node',
-    format: b.format,
-    target: 'node20',
-    outfile: path.join(outDir, b.out),
-    alias: b.stub ? { electron: stub } : undefined,
-    external: ['@remotion/renderer', 'ffprobe-static', 'ffmpeg-static', 'msedge-tts'],
-    logLevel: 'error'
-  })
-}
-console.log('verify: bundles ready →', path.relative(root, outDir))
 
 const tests = ['builders.test.mjs', 'tts.test.mjs', 'vo-cta.test.mjs', 'render-phases.test.mjs']
 let failed = 0

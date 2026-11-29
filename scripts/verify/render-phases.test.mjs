@@ -28,8 +28,18 @@ const ok = (cond, label, extra = '') => {
   } else console.log('✓', label, extra ? `→ ${extra}` : '')
 }
 
-const bins = binariesInfo()
+let bins = {}
+try {
+  bins = binariesInfo() ?? {}
+} catch (e) {
+  console.log('SKIP render-phases: ffmpeg/ffprobe ikilileri çözülemedi →', e.message)
+  process.exit(0)
+}
 console.log('binaries:', JSON.stringify(bins))
+if (!bins.ffmpegFound || !bins.ffprobeFound) {
+  console.log('SKIP render-phases: ffmpeg veya ffprobe bu ortamda yok (Windows kurulumunda mevcut)')
+  process.exit(0)
+}
 
 const run = (bin, args) =>
   new Promise((resolve) => {

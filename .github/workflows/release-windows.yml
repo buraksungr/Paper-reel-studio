@@ -37,8 +37,20 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Verify (offline gates)
-        run: npm run verify
+      - name: Verify bundles (esbuild)
+        run: node scripts/verify/build.mjs
+
+      - name: "Gate 1/4: timelines (6 builder + hostile inputs)"
+        run: node scripts/verify/builders.test.mjs
+
+      - name: "Gate 2/4: TTS voice mapping + clip validation"
+        run: node scripts/verify/tts.test.mjs
+
+      - name: "Gate 3/4: host VO lines + one-time CTA"
+        run: node scripts/verify/vo-cta.test.mjs
+
+      - name: "Gate 4/4: MP4 export phases (ffmpeg)"
+        run: node scripts/verify/render-phases.test.mjs
 
       - name: Ensure Remotion headless shell
         continue-on-error: true
