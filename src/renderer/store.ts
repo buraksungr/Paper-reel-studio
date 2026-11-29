@@ -23,7 +23,7 @@ import {
   SAMPLE_SHELL
 } from '@shared/demo'
 import { prepareCrossword } from '@shared/puzzle'
-import { shellBallStart, shellMoves } from '@shared/shell'
+import { makeShellContent, shellBallStart, shellMoves } from '@shared/shell'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -57,6 +57,7 @@ interface StudioState {
   lastGen: { topic: string; count: number } | null
   generating: boolean
   generateError: string | null
+  genNotice: string | null
   synth: SynthUiState
   render: RenderUiState
   outputDir: string | null
@@ -74,6 +75,7 @@ interface StudioState {
   setClue: (c: ClueProjectContent) => void
   setSafeZone: (v: boolean) => void
   setDifficulty: (d: Difficulty) => void
+  generateShellLocal: (rounds: number, difficulty: Difficulty) => void
   regenerate: () => Promise<void>
   setOutputDir: (dir: string | null) => void
   notify: (msg: string | null) => void
@@ -190,6 +192,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   lastGen: null,
   generating: false,
   generateError: null,
+  genNotice: null,
   synth: { status: 'idle', message: '' },
   render: { active: false, percent: 0, phase: null, message: '', outputPath: null, error: null },
   outputDir: null,
@@ -204,6 +207,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     }
     document.documentElement.dataset.theme = get().themeMode
     window.studio.render.onProgress((ev) => get().applyProgress(ev))
+    window.studio.content.onNotice((msg) => set({ genNotice: msg }))
   },
 
   setTemplate: (template) => set({ template }),
@@ -239,6 +243,11 @@ export const useStudio = create<StudioState>((set, get) => ({
   setClue: (clue) => set({ clue }),
   setSafeZone: (safeZone) => set({ safeZone }),
   setDifficulty: (difficulty) => set({ difficulty }),
+  generateShellLocal: (rounds, difficulty) => {
+    const seedBase = Date.now() % 99991
+    const content = makeShellContent(rounds, difficulty, seedBase, get().shell.title)
+    set({ shell: { ...content, audio: {} }, toast: 'Yeni koreografi üretildi (yerel, API çağrısı yok).' })
+  },
   regenerate: async () => {
     const last = get().lastGen
     if (last) await get().generate(last.topic, last.count)
@@ -248,7 +257,7 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   generate: async (topic, count) => {
     const { template, difficulty } = get()
-    set({ generating: true, generateError: null, lastGen: { topic, count } })
+    set({ generating: true, generateError: null, genNotice: null, lastGen: { topic, count } })
     try {
       const res = await window.studio.content.generate({
         template,
@@ -259,7 +268,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         nonce: Date.now() % 1000000
       })
       if (!res.ok || !res.content) {
-        set({ generating: false, generateError: res.error ?? 'İçerik üretilemedi.' })
+        set({ generateError: res.error ?? 'İçerik üretilemedi.' })
         return
       }
       const c = res.content
@@ -269,10 +278,13 @@ export const useStudio = create<StudioState>((set, get) => ({
       else if (template === 'order') set({ order: { ...(c as OrderProjectContent), audio: {} } })
       else if (template === 'shell') set({ shell: { ...(c as ShellProjectContent), audio: {} } })
       else set({ clue: { ...(c as ClueProjectContent), audio: {} } })
-      set({ generating: false, toast: 'İçerik üretildi ve editöre dolduruldu.' })
+      set({ toast: 'İçerik üretildi ve editöre dolduruldu.' })
       if (get().settings.voice.enabled) await get().synthesize()
     } catch (err) {
-      set({ generating: false, generateError: err instanceof Error ? err.message : String(err) })
+      set({ generateError: err instanceof Error ? err.message : String(err) })
+    } finally {
+      // buton ASLA "Üretiliyor…" durumunda takılı kalmaz
+      set({ generating: false, genNotice: null })
     }
   },
 

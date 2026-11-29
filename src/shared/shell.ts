@@ -82,3 +82,60 @@ export function shellStateAt(
 export function shellBallStart(round: ShellRound): number {
   return Math.floor(mulberry32(round.seed * 31 + 7)() * 3)
 }
+
+/* ------------------------------------------------------------------ */
+/* Yerel koreografi üretimi (Gemini gerektirmez)                       */
+/* ------------------------------------------------------------------ */
+
+import type { Difficulty, ShellProjectContent } from './types'
+
+/** Zorluk → tur başına hız ve swap planı (1–3 tur). */
+export const SHELL_DIFFICULTY_PLAN: Record<Difficulty | string, Array<{ speed: ShellSpeed; swaps: number }>> = {
+  easy: [
+    { speed: 'slow', swaps: 3 },
+    { speed: 'slow', swaps: 4 },
+    { speed: 'medium', swaps: 5 }
+  ],
+  medium: [
+    { speed: 'slow', swaps: 3 },
+    { speed: 'medium', swaps: 5 },
+    { speed: 'fast', swaps: 6 }
+  ],
+  hard: [
+    { speed: 'medium', swaps: 4 },
+    { speed: 'fast', swaps: 6 },
+    { speed: 'fast', swaps: 8 }
+  ],
+  ultra: [
+    { speed: 'fast', swaps: 6 },
+    { speed: 'fast', swaps: 8 },
+    { speed: 'fast', swaps: 10 }
+  ]
+}
+
+/**
+ * Yeni seed ile anında deterministik koreografi üretir.
+ * API çağrısı YOKTUR; aynı seed her zaman aynı hareketleri verir.
+ */
+export function makeShellContent(
+  rounds: number,
+  difficulty: Difficulty | string,
+  seedBase: number,
+  title?: string
+): ShellProjectContent {
+  const plan = SHELL_DIFFICULTY_PLAN[difficulty] ?? SHELL_DIFFICULTY_PLAN.medium
+  const n = Math.min(3, Math.max(1, Math.round(rounds) || 1))
+  return {
+    title: (title || 'TOP HANGİ BARDAKTA?').trim(),
+    rounds: Array.from({ length: n }, (_, i) => {
+      const p = plan[i] ?? plan[plan.length - 1]
+      return {
+        id: `r${seedBase}-${i}`,
+        label: `${i + 1}. TUR`,
+        speed: p.speed,
+        swaps: p.swaps,
+        seed: ((seedBase + i * 977) % 99991) + 1
+      }
+    })
+  }
+}

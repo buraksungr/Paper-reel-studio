@@ -65,7 +65,8 @@ export function installMockStudio(): void {
             return { ok: true, content: { ...SAMPLE_QUIZ, title } }
         }
       },
-      hasKey: async () => Boolean(settings.apiKey)
+      hasKey: async () => Boolean(settings.apiKey),
+      onNotice: () => () => undefined
     },
     tts: {
       generate: async () => ({ ok: false, error: 'Web önizlemede TTS yok.' }),

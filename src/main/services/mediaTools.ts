@@ -1,0 +1,171 @@
+/**
+ * FFmpeg/FFprobe yardımcıları — Electron bağımlılığı yoktur; böylece hem
+ * main process hem de teşhis scriptleri aynı doğrulama hattını kullanır.
+ *
+ * Tasarım ilkeleri:
+ * - Ham stdin pipe YOKTUR: tüm işlemler geçici dosyalar üzerinden yapılır,
+ *   böylece "The writable stream closed before it accepted all data." gibi
+ *   Node stream hataları üretilemez.
+ * - Her ffmpeg çağrısının stderr'i ayrı toplanır; hata durumunda kullanıcının
+ *   gördüğü mesaj FFmpeg'in kendi logunun son 15 satırıdır.
+ */
+import { spawn } from 'node:child_process'
+import { existsSync, renameSync, statSync } from 'node:fs'
+import { resolveFfmpeg, resolveFfprobe } from './binaries'
+
+/** Son ffmpeg çağrısının stderr kuyruğu (hata mesajında gösterilir). */
+let lastFfmpegStderr = ''
+
+export function ffmpegStderrTail(lines = 15): string {
+  return lastFfmpegStderr
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 2)
+    .slice(-lines)
+    .join('\n')
+}
+
+export interface FfmpegRun {
+  code: number
+  stderr: string
+}
+
+/** ffmpeg'i dosya-girdi/çıktı ile çalıştırır (pipe yok). */
+export function runFfmpeg(args: string[]): Promise<FfmpegRun> {
+  return new Promise((resolvePromise) => {
+    const ffmpeg = resolveFfmpeg()
+    const child = spawn(ffmpeg, ['-hide_banner', '-y', ...args], { windowsHide: true })
+    let stderr = ''
+    child.stdout.on('data', () => undefined)
+    child.stderr.on('data', (d) => {
+      stderr += d.toString()
+      lastFfmpegStderr = stderr
+    })
+    child.on('error', (err) => {
+      lastFfmpegStderr = `${stderr}\nffmpeg başlatılamadı (${ffmpeg}): ${err.message}`
+      resolvePromise({ code: -1, stderr: lastFfmpegStderr })
+    })
+    child.on('close', (code) => {
+      lastFfmpegStderr = stderr
+      resolvePromise({ code: code ?? -1, stderr })
+    })
+  })
+}
+
+export interface ProbeResult {
+  ok: boolean
+  duration: number
+  width: number
+  height: number
+  videoCodec: string
+  audioCodec: string | null
+  sampleRate: number
+  channels: number
+  stderr: string
+}
+
+/** Render çıktısını ffprobe ile doğrular (gerçek oynatılabilir MP4 mü?) */
+export function probeMedia(file: string): Promise<ProbeResult> {
+  return new Promise((resolvePromise) => {
+    const ffprobe = resolveFfprobe()
+    const child = spawn(
+      ffprobe,
+      ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels', '-of', 'json', file],
+      { windowsHide: true }
+    )
+    let out = ''
+    let stderr = ''
+    child.stdout.on('data', (d) => (out += d.toString()))
+    child.stderr.on('data', (d) => (stderr += d.toString()))
+    child.on('error', () =>
+      resolvePromise({ ok: false, duration: 0, width: 0, height: 0, videoCodec: '', audioCodec: null, sampleRate: 0, channels: 0, stderr: `ffprobe başlatılamadı: ${ffprobe}` })
+    )
+    child.on('close', (code) => {
+      try {
+        const json = JSON.parse(out) as {
+          format?: { duration?: string }
+          streams?: Array<{ codec_type?: string; codec_name?: string; width?: number; height?: number; sample_rate?: string; channels?: number }>
+        }
+        const video = (json.streams ?? []).find((st) => st.codec_type === 'video')
+        const audio = (json.streams ?? []).find((st) => st.codec_type === 'audio')
+        const duration = Number.parseFloat(json.format?.duration ?? '0') || 0
+        const ok = code === 0 && Boolean(video) && duration > 0.5 && (video?.width ?? 0) === 1080 && (video?.height ?? 0) === 1920
+        resolvePromise({
+          ok,
+          duration,
+          width: video?.width ?? 0,
+          height: video?.height ?? 0,
+          videoCodec: video?.codec_name ?? '',
+          audioCodec: audio?.codec_name ?? null,
+          sampleRate: Number.parseInt(audio?.sample_rate ?? '0', 10) || 0,
+          channels: audio?.channels ?? 0,
+          stderr: stderr.slice(-800)
+        })
+      } catch {
+        resolvePromise({ ok: false, duration: 0, width: 0, height: 0, videoCodec: '', audioCodec: null, sampleRate: 0, channels: 0, stderr: (stderr || out).slice(-800) })
+      }
+    })
+  })
+}
+
+/**
+ * Ses rayını tek tip formata normalize eder: 44100 Hz stereo AAC.
+ * Video akışı kopyalanır (yeniden kodlama yok). Geçici dosya üzerinden
+ * çalışır; başarıyla biterse hedefin yerine geçirilir.
+ */
+export async function remuxAudioUniform(file: string): Promise<{ ok: boolean; stderr: string }> {
+  const tmp = `${file}.uniform.mp4`
+  const run = await runFfmpeg(['-i', file, '-c:v', 'copy', '-c:a', 'aac', '-ar', '44100', '-ac', '2', '-b:a', '192k', tmp])
+  if (run.code === 0 && existsSync(tmp) && statSync(tmp).size > 1024) {
+    try {
+      renameSync(tmp, file)
+      return { ok: true, stderr: run.stderr }
+    } catch (err) {
+      return { ok: false, stderr: `Geçici dosya taşınamadı: ${err instanceof Error ? err.message : String(err)}` }
+    }
+  }
+  return { ok: false, stderr: run.stderr }
+}
+
+/** Ses rayı hiç yoksa sessiz stereo ray ekler (TTS'siz render güvenliği). */
+export async function addSilentAudio(file: string): Promise<{ ok: boolean; stderr: string }> {
+  const tmp = `${file}.silent.mp4`
+  const run = await runFfmpeg([
+    '-i', file,
+    '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
+    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', tmp
+  ])
+  if (run.code === 0 && existsSync(tmp) && statSync(tmp).size > 1024) {
+    try {
+      renameSync(tmp, file)
+      return { ok: true, stderr: run.stderr }
+    } catch (err) {
+      return { ok: false, stderr: `Geçici dosya taşınamadı: ${err instanceof Error ? err.message : String(err)}` }
+    }
+  }
+  return { ok: false, stderr: run.stderr }
+}
+
+/** Hata mesajından FFmpeg/stderr'in son anlamlı satırlarını süzer. */
+export function meaningfulErrorTail(message: string): string {
+  const lines = message
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 3 && /ffmpeg|error|failed|invalid|could not|no such|stderr|stream|encoder|muxer/i.test(l))
+  const tail = lines.slice(-4)
+  return tail.length ? tail.join(' | ') : message.split(/\r?\n/).slice(-2).join(' | ')
+}
+
+/**
+ * Dosya kilidi/flush gecikmelerine dayanıklı probe (Windows Defender vb.
+ * yeni yazılan mp4'leri kısa süre kilitleyebilir).
+ */
+export async function probeMediaRetry(file: string, attempts = 4, delayMs = 1200): Promise<ProbeResult> {
+  let last: ProbeResult | null = null
+  for (let i = 0; i < attempts; i++) {
+    last = await probeMedia(file)
+    if (last.ok) return last
+    await new Promise((r) => setTimeout(r, delayMs))
+  }
+  return last as ProbeResult
+}

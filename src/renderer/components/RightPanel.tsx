@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
 import type { ClueEffect, CrosswordClue, QuizQuestion, ShellSpeed } from '@shared/types'
 import { useStudio } from '../store'
@@ -14,45 +14,82 @@ const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 export const RightPanel: React.FC = () => {
-  const { template, settings, generating, generateError, generate, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
+  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
     useStudio()
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(4)
 
+  // Bardakta Top: tur sayısı kesinlikle 1–3 (diğer şablonlardan kalan değer kırpılır)
+  useEffect(() => {
+    if (template === 'shell') setCount((c) => Math.min(3, Math.max(1, c)))
+  }, [template])
+
+  const difficultySegmented = (
+    <div className="segmented" style={{ width: '100%' }}>
+      {DIFFICULTIES.map((d) => (
+        <button
+          key={d.id}
+          title={d.title}
+          className={difficulty === d.id ? 'on' : ''}
+          style={{ flex: 1, justifyContent: 'center' }}
+          onClick={() => setDifficulty(d.id)}
+        >
+          {d.label}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <div className="col">
       <div className="card">
-        <h2>Gemini ile İçerik Üret</h2>
-        <label className="label">Konu / Kategori</label>
-        <input type="text" value={topic} placeholder="örn. Türk Kahvesi Kültürü" onChange={(e) => setTopic(e.target.value)} />
-        <label className="label">{template === 'crossword' ? 'Kelime sayısı' : template === 'shell' ? 'Tur sayısı (max 3)' : 'Öğe sayısı'}</label>
-        <input type="number" min={1} max={12} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} />
-        <label className="label">Zorluk Seviyesi</label>
-        <div className="segmented" style={{ width: '100%' }}>
-          {DIFFICULTIES.map((d) => (
-            <button
-              key={d.id}
-              title={d.title}
-              className={difficulty === d.id ? 'on' : ''}
-              style={{ flex: 1, justifyContent: 'center' }}
-              onClick={() => setDifficulty(d.id)}
-            >
-              {d.label}
-            </button>
-          ))}
-        </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <button className="btn primary block" disabled={generating || !topic.trim()} onClick={() => generate(topic.trim(), count)}>
-            {generating ? 'Üretiliyor…' : 'Türkçe İçerik Üret'}
-          </button>
-        </div>
-        {lastGen ? (
-          <button className="btn block" style={{ marginTop: 6 }} disabled={generating} onClick={regenerate}>
-            ↻ Yeniden Üret (farklı sorular)
-          </button>
-        ) : null}
-        {!settings.apiKey ? <p className="hint">Gemini üretimi için soldaki Ayarlar bölümüne API anahtarı ekleyin.</p> : null}
-        {generateError ? <div className="err">{generateError}</div> : null}
+        {template === 'shell' ? (
+          <>
+            <h2>Koreografi Üret (Yerel)</h2>
+            <p className="hint">
+              Bardakta Top yerel, deterministik bir karıştırma oyunudur — Gemini/API çağrısı gerektirmez, tamamen ücretsizdir.
+            </p>
+            <label className="label">Tur Sayısı</label>
+            <input
+              type="number"
+              min={1}
+              max={3}
+              value={count}
+              onChange={(e) => setCount(Math.min(3, Math.max(1, Number(e.target.value) || 1)))}
+            />
+            <label className="label">Zorluk Seviyesi</label>
+            {difficultySegmented}
+            <p className="hint">Zorluk; tur hızını ve yer değiştirme sayısını yerel olarak ayarlar.</p>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn primary block" onClick={() => generateShellLocal(count, difficulty)}>
+                ⚡ Yeni Koreografi Üret
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2>Gemini ile İçerik Üret</h2>
+            <label className="label">Konu / Kategori</label>
+            <input type="text" value={topic} placeholder="örn. Türk Kahvesi Kültürü" onChange={(e) => setTopic(e.target.value)} />
+            <label className="label">{template === 'crossword' ? 'Kelime sayısı' : 'Öğe sayısı'}</label>
+            <input type="number" min={1} max={12} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} />
+            <label className="label">Zorluk Seviyesi</label>
+            {difficultySegmented}
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn primary block" disabled={generating || !topic.trim()} onClick={() => generate(topic.trim(), count)}>
+                {generating ? 'Üretiliyor…' : 'Türkçe İçerik Üret'}
+              </button>
+            </div>
+            {lastGen ? (
+              <button className="btn block" style={{ marginTop: 6 }} disabled={generating} onClick={regenerate}>
+                ↻ Yeniden Üret (farklı sorular)
+              </button>
+            ) : null}
+            {!settings.apiKey ? <p className="hint">Gemini üretimi için soldaki Ayarlar bölümüne API anahtarı ekleyin.</p> : null}
+            {genNotice ? <div className="ok-line">{genNotice}</div> : null}
+            {generateError ? <div className="err">{generateError}</div> : null}
+          </>
+        )}
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn small block" disabled={synth.status === 'working'} onClick={synthesize}>
             {synth.status === 'working' ? 'Seslendiriliyor…' : 'Seslendirmeyi Üret / Yenile (TR, altyazısız)'}

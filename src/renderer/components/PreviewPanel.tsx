@@ -86,6 +86,16 @@ export const PreviewPanel: React.FC = () => {
             loop
             doubleClickToFullscreen
             spaceKeyToPlayOrPause
+            errorFallback={({ error }) => (
+              <div className="player-error">
+                <div className="pe-title">⚠ Önizleme Hatası</div>
+                <div className="pe-msg">{error?.message ?? 'Bilinmeyen hata'}</div>
+                <pre className="pe-stack">{error?.stack ?? ''}</pre>
+                <div className="pe-hint">
+                  Bu panel artık sarı üçgen yerine gerçek hatayı gösterir. Mesajı kopyalayıp geliştiriciye iletebilirsiniz.
+                </div>
+              </div>
+            )}
           />
           {safeZone ? (
             <div

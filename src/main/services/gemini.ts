@@ -3,6 +3,7 @@ import type { SettingsStore } from '../store'
 import { GEMINI_TTS_MODELS } from '@shared/demo'
 import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
 import { normalizeAnswer } from '@shared/puzzle'
+import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
 
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -259,6 +260,86 @@ export async function listFreeFlashModel(apiKey: string): Promise<string | null>
   }
 }
 
+/** /v1beta/models listesinden generateContent destekleyen ücretsiz flash zinciri */
+export async function listFreeFlashModels(apiKey: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${API_ROOT}/models?pageSize=100&key=${encodeURIComponent(apiKey)}`)
+    if (!res.ok) return []
+    const json = (await res.json().catch(() => null)) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>
+    } | null
+    const ids = (json?.models ?? [])
+      .filter((m) => (m.supportedGenerationMethods ?? ['generateContent']).includes('generateContent'))
+      .map((m) => (m.name ?? '').replace(/^models\//, ''))
+      .filter((id) => id.includes('flash') && !/tts|live|image|video|audio|embedding/i.test(id))
+    const priority = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.5-flash-lite']
+    const rest = ids.filter((i) => !priority.includes(i)).sort().reverse()
+    return [...priority.filter((p) => ids.includes(p)), ...rest]
+  } catch {
+    return []
+  }
+}
+
+/** Model yoğun/kota hatası mı (503/429)? */
+export function isBusyError(err: unknown): boolean {
+  return err instanceof GeminiHttpError && (err.status === 503 || err.status === 429)
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export interface ResilientResult {
+  text: string
+  model: string
+  switched: boolean
+}
+
+/**
+ * 503/429'de 1.5sn + 3sn bekleyip yeniden dener; model yoğun/kullanımdan
+ * kalkmışsa aynı ücretsiz anahtarla /v1beta/models zincirindeki sonraki
+ * flash modele geçer. Kullanıcıya hata kutusu yerine durum bilgisi iletilir.
+ */
+export async function generateTextResilient(params: {
+  apiKey: string
+  primaryModel: string
+  prompt: string
+  onNotice?: (msg: string | null) => void
+}): Promise<ResilientResult> {
+  const { apiKey, prompt, onNotice } = params
+  const chain = [params.primaryModel]
+  for (const m of await listFreeFlashModels(apiKey)) {
+    if (!chain.includes(m)) chain.push(m)
+  }
+  const waits = [1500, 3000]
+  let lastErr: unknown = null
+  for (const model of chain) {
+    for (let attempt = 0; attempt <= waits.length; attempt++) {
+      try {
+        const text = await callGemini(apiKey, model, prompt)
+        onNotice?.(null)
+        return { text, model, switched: model !== params.primaryModel }
+      } catch (err) {
+        lastErr = err
+        if (isBusyError(err)) {
+          if (attempt < waits.length) {
+            onNotice?.(`Model yoğun (HTTP ${(err as GeminiHttpError).status}). ${waits[attempt] / 1000} sn sonra yeniden denenecek…`)
+            await sleep(waits[attempt])
+            continue
+          }
+          onNotice?.('Model yoğun, yedek ücretsiz modele geçiliyor...')
+          break
+        }
+        if (isModelUnavailable(err)) {
+          onNotice?.('Model kullanımda değil, yedek ücretsiz modele geçiliyor...')
+          break
+        }
+        throw err
+      }
+    }
+  }
+  onNotice?.(null)
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+}
+
 async function callGemini(apiKey: string, model: string, prompt: string): Promise<string> {
   const url = `${API_ROOT}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
   const body = {
@@ -274,11 +355,24 @@ async function callGemini(apiKey: string, model: string, prompt: string): Promis
       { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' }
     ]
   }
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 30000)
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    })
+  } catch (err) {
+    clearTimeout(timer)
+    if ((err as Error)?.name === 'AbortError') {
+      throw new GeminiHttpError(503, 'İstek zaman aşımına uğradı (30 sn). Model yoğun olabilir, birazdan yeniden denenecek.')
+    }
+    throw err
+  }
+  clearTimeout(timer)
   const json = (await res.json().catch(() => null)) as
     | { candidates?: GeminiCandidate[]; error?: { message?: string; status?: string } }
     | null
@@ -291,7 +385,10 @@ async function callGemini(apiKey: string, model: string, prompt: string): Promis
       throw new GeminiHttpError(403, `Erişim reddedildi (403). ${message}`)
     }
     if (res.status === 429) {
-      throw new GeminiHttpError(429, 'Kota aşıldı (429). Bir süre bekleyip tekrar deneyin.')
+      throw new GeminiHttpError(429, `Kota aşıldı (429). ${message}`)
+    }
+    if (res.status === 503) {
+      throw new GeminiHttpError(503, `Model yoğun (503). ${message}`)
     }
     throw new GeminiHttpError(res.status, `Gemini hatası: ${message}`)
   }
@@ -501,18 +598,17 @@ export function registerContentHandlers(store: SettingsStore) {
     const difficulty = req.difficulty ?? 'medium'
     const prompt = (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0)
     try {
-      let model = settings.geminiModel || 'gemini-3.8-flash'
-      let raw: string
-      try {
-        raw = await callGemini(settings.apiKey, model, prompt)
-      } catch (err) {
-        if (!isModelUnavailable(err)) throw err
-        const fallback = await listFreeFlashModel(settings.apiKey)
-        if (!fallback) throw err
-        model = fallback
-        store.patch({ geminiModel: fallback })
-        raw = await callGemini(settings.apiKey, model, prompt)
-      }
+      const resilient = await generateTextResilient({
+        apiKey: settings.apiKey,
+        primaryModel: settings.geminiModel || 'gemini-3.8-flash',
+        prompt,
+        onNotice: (msg) => {
+          if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
+        }
+      })
+      const raw = resilient.text
+      const model = resilient.model
+      if (resilient.switched) store.patch({ geminiModel: model })
       const parsed = extractJson(raw)
       const normalizers: Record<string, (o: unknown) => AnyProjectContent> = {
         quiz: normalizeQuiz,
@@ -539,28 +635,7 @@ export function registerContentHandlers(store: SettingsStore) {
       }
       // Bardakta Top: zorluk -> karıştırma hızı/hamle sayısı
       if (req.template === 'shell') {
-        const cfg: Record<string, Array<{ speed: 'slow' | 'medium' | 'fast'; swaps: number }>> = {
-          easy: [
-            { speed: 'slow', swaps: 3 },
-            { speed: 'slow', swaps: 4 },
-            { speed: 'medium', swaps: 5 }
-          ],
-          medium: [
-            { speed: 'slow', swaps: 3 },
-            { speed: 'medium', swaps: 5 },
-            { speed: 'fast', swaps: 6 }
-          ],
-          hard: [
-            { speed: 'medium', swaps: 4 },
-            { speed: 'fast', swaps: 6 },
-            { speed: 'fast', swaps: 8 }
-          ],
-          ultra: [
-            { speed: 'fast', swaps: 6 },
-            { speed: 'fast', swaps: 8 },
-            { speed: 'fast', swaps: 10 }
-          ]
-        }
+        const cfg = SHELL_DIFFICULTY_PLAN
         const rounds = (content as { rounds: Array<{ speed: 'slow' | 'medium' | 'fast'; swaps: number }> }).rounds
         const plan = cfg[difficulty] ?? cfg.medium
         rounds.forEach((r, i) => {

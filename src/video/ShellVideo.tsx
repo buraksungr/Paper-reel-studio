@@ -81,7 +81,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
         x = SLOT_X[slotOf[cup]]
       } else if (shuffleElapsed > t0) {
         // animasyon sürüyor (smoothstep ease-in-out)
-        const tt = Math.min(1, Math.max(0, (shuffleElapsed - t0) / m.dur))
+        const tt = m.dur > 0 ? Math.min(1, Math.max(0, (shuffleElapsed - t0) / m.dur)) : 1
         const p = tt * tt * (3 - 2 * tt)
         const fromSlot = slotOf[cup]
         const toSlot = cup === m.a ? slotOf[m.b] : cup === m.b ? slotOf[m.a] : slotOf[cup]

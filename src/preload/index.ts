@@ -61,7 +61,12 @@ const api = {
   content: {
     generate: (req: GenerateContentRequest): Promise<GenerateContentResult> =>
       ipcRenderer.invoke('content:generate', req),
-    hasKey: (): Promise<boolean> => ipcRenderer.invoke('content:hasKey')
+    hasKey: (): Promise<boolean> => ipcRenderer.invoke('content:hasKey'),
+    onNotice: (cb: (msg: string | null) => void): (() => void) => {
+      const listener = (_e: IpcRendererEvent, msg: string | null) => cb(msg)
+      ipcRenderer.on('gen:notice', listener)
+      return () => ipcRenderer.removeListener('gen:notice', listener)
+    }
   },
   tts: {
     generate: (req: VoiceRequest): Promise<GeneratedAudio> => ipcRenderer.invoke('tts:generate', req),

@@ -145,7 +145,7 @@ const NewspaperFrame: React.FC<{
 }> = ({ effect, photo, revealed, frame, fps }) => {
   const f = useCurrentFrame()
   const enter = spring({ frame: f, fps, config: { damping: 18, mass: 0.8 } })
-  const clear = revealed ? interpolate(frame, [0, Math.round(0.9 * fps)], [0, 1], { extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }) : 0
+  const clear = revealed ? interpolate(frame, [0, Math.max(1, Math.round(0.9 * fps))], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }) : 0
 
   return (
     <div
