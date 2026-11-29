@@ -106,7 +106,7 @@ export const TopStrip: React.FC<{ text: string; right?: string; accent?: string 
         fontSize: 34,
         letterSpacing: '0.16em',
         textTransform: 'uppercase',
-        color: COLORS.ink
+        color: 'currentColor'
       }}
     >
       {text}
@@ -119,7 +119,8 @@ export const TopStrip: React.FC<{ text: string; right?: string; accent?: string 
           fontSize: 30,
           letterSpacing: '0.1em',
           textTransform: 'uppercase',
-          color: accent ?? COLORS.inkSoft
+          color: accent ?? 'currentColor',
+          opacity: accent ? 1 : 0.65
         }}
       >
         {right}

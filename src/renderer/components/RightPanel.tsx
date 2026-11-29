@@ -2,11 +2,19 @@ import React, { useMemo, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
 import type { ClueEffect, CrosswordClue, QuizQuestion, ShellSpeed } from '@shared/types'
 import { useStudio } from '../store'
+import type { Difficulty } from '@shared/types'
+
+const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
+  { id: 'easy', label: 'Kolay', title: 'Herkesin bildiği temel, eğlenceli genel kültür' },
+  { id: 'medium', label: 'Orta', title: 'Kısa süre düşündüren dengeli sorular' },
+  { id: 'hard', label: 'Zor', title: 'Detay bilgi, güçlü çeldiriciler' },
+  { id: 'ultra', label: 'Ultra Zor', title: 'Uzman/niş seviye, en şaşırtıcı sorular' }
+]
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 export const RightPanel: React.FC = () => {
-  const { template, settings, generating, generateError, generate, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings } =
+  const { template, settings, generating, generateError, generate, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
     useStudio()
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(4)
@@ -19,11 +27,30 @@ export const RightPanel: React.FC = () => {
         <input type="text" value={topic} placeholder="örn. Türk Kahvesi Kültürü" onChange={(e) => setTopic(e.target.value)} />
         <label className="label">{template === 'crossword' ? 'Kelime sayısı' : template === 'shell' ? 'Tur sayısı (max 3)' : 'Öğe sayısı'}</label>
         <input type="number" min={1} max={12} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} />
+        <label className="label">Zorluk Seviyesi</label>
+        <div className="segmented" style={{ width: '100%' }}>
+          {DIFFICULTIES.map((d) => (
+            <button
+              key={d.id}
+              title={d.title}
+              className={difficulty === d.id ? 'on' : ''}
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => setDifficulty(d.id)}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn primary block" disabled={generating || !topic.trim()} onClick={() => generate(topic.trim(), count)}>
             {generating ? 'Üretiliyor…' : 'Türkçe İçerik Üret'}
           </button>
         </div>
+        {lastGen ? (
+          <button className="btn block" style={{ marginTop: 6 }} disabled={generating} onClick={regenerate}>
+            ↻ Yeniden Üret (farklı sorular)
+          </button>
+        ) : null}
         {!settings.apiKey ? <p className="hint">Gemini üretimi için soldaki Ayarlar bölümüne API anahtarı ekleyin.</p> : null}
         {generateError ? <div className="err">{generateError}</div> : null}
         <div className="row" style={{ marginTop: 8 }}>

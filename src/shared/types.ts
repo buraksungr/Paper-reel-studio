@@ -10,8 +10,10 @@
 /* ------------------------------------------------------------------ */
 
 export interface ThemeSettings {
-  /** Videonun ve editör arka planının zemini (değiştirilebilir tek renk). */
+  /** Videonun zemini (özelleştirilebilir). */
   background: string
+  /** Video yazı rengi (zemin üstündeki başlık/etiket/metinler). */
+  fontColor: string
 }
 
 /* ------------------------------------------------------------------ */
@@ -317,12 +319,18 @@ export interface SettingsPatch {
   render?: Partial<RenderSettings>
 }
 
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'ultra'
+
 export interface GenerateContentRequest {
   template: TemplateId
   topic: string
   /** kaç soru / kaç kelime */
   count: number
   language: string
+  /** Zorluk seviyesi (prompt'u şekillendirir) */
+  difficulty?: Difficulty
+  /** Her üretimde farklı içerik için nonce */
+  nonce?: number
 }
 
 export interface GenerateContentResult {

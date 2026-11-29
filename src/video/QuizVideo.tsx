@@ -61,7 +61,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   /* ---------------- giriş ---------------- */
   if (inIntro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <IntroCard title={content.title} />
         <Sfx file="whoosh.wav" volume={voice.sfxEnabled ? voice.sfxVolume : 0} />
       </PaperBackground>
@@ -71,7 +71,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   /* ---------------- kapanış ---------------- */
   if (inOutro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <OutroCard title={content.title} total={total} />
       </PaperBackground>
     )
@@ -85,7 +85,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   })
 
   return (
-    <PaperBackground background={theme.background}>
+    <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         {/* üst künye */}
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46 }}>
@@ -248,6 +248,7 @@ const OutroCard: React.FC<{ title: string; total: number }> = ({ title, total })
           fontWeight: 800,
           fontSize: 32,
           letterSpacing: '0.14em',
+          color: COLORS.ink,
           border: `5px solid ${COLORS.ink}`,
           backgroundColor: COLORS.white,
           padding: '18px 30px',
@@ -270,6 +271,7 @@ const QuestionCard: React.FC<{ text: string; index: number }> = ({ text, index }
     <div
       style={{
         backgroundColor: COLORS.white,
+        color: COLORS.ink,
         border: `7px solid ${COLORS.ink}`,
         padding: '44px 40px 40px',
         boxShadow: `12px 12px 0 ${COLORS.ink}`,

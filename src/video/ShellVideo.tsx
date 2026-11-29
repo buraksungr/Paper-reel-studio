@@ -107,11 +107,11 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
 
   if (inIntro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 46, padding: 90, boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', gap: 26 }}>
             {[1, 2, 3].map((n) => (
-              <div key={n} style={{ width: 160, height: 190, backgroundColor: COLORS.white, border: `7px solid ${COLORS.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div key={n} style={{ width: 160, height: 190, backgroundColor: COLORS.white, color: COLORS.ink, border: `7px solid ${COLORS.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <span style={{ ...display, fontSize: 92 }}>{n}</span>
               </div>
             ))}
@@ -130,7 +130,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
 
   if (inOutro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
@@ -138,7 +138,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
               <div key={i}>{l}</div>
             ))}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', color: COLORS.ink, border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
             {content.rounds.length} TUR BİTTİ
           </div>
         </AbsoluteFill>
@@ -152,7 +152,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   const revealLift = spring({ frame: frame - item.revealStart, fps, config: { damping: 14, mass: 0.8 } })
 
   return (
-    <PaperBackground background={theme.background}>
+    <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'BARDAKTA TOP'}</div>

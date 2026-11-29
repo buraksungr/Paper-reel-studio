@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { createServer, type Server } from 'node:http'
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { cpus } from 'node:os'
 import type { SettingsStore } from '../store'
@@ -46,7 +46,8 @@ const FILE_PREFIX: Record<TemplateId, string> = {
   shell: 'Bardakta-Top',
   clue: 'Unluyu-Tani'
 }
-import { binariesInfo } from './binaries'
+import { binariesInfo, resolveFfmpeg, resolveFfprobe } from './binaries'
+import { spawn } from 'node:child_process'
 
 export interface RenderJob {
   template: TemplateId
@@ -115,10 +116,36 @@ export function startBundleServer(): Promise<{ server: Server; url: string; dir:
         res.end('not found')
         return
       }
-      res.setHeader('Content-Type', MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream')
+      const mime = MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream'
       res.setHeader('Access-Control-Allow-Origin', '*')
       res.setHeader('Cache-Control', 'no-cache')
-      createReadStream(filePath).pipe(res)
+      res.setHeader('Accept-Ranges', 'bytes')
+      const total = statSync(filePath).size
+      const rangeHeader = req.headers.range
+      const rangeMatch = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader ?? '')
+      let stream: ReturnType<typeof createReadStream>
+      if (rangeMatch && (rangeMatch[1] || rangeMatch[2])) {
+        const start = rangeMatch[1] ? Number.parseInt(rangeMatch[1], 10) : Math.max(0, total - Number.parseInt(rangeMatch[2], 10))
+        const end = rangeMatch[1] && rangeMatch[2] ? Number.parseInt(rangeMatch[2], 10) : total - 1
+        const safeEnd = Math.min(end, total - 1)
+        res.statusCode = 206
+        res.setHeader('Content-Range', `bytes ${start}-${safeEnd}/${total}`)
+        res.setHeader('Content-Length', String(safeEnd - start + 1))
+        res.setHeader('Content-Type', mime)
+        stream = createReadStream(filePath, { start, end: safeEnd })
+      } else {
+        res.setHeader('Content-Length', String(total))
+        res.setHeader('Content-Type', mime)
+        stream = createReadStream(filePath)
+      }
+      // backpressure pipe() ile yönetilir; erken kapanma(EPIPE/abort) hataları yutulur
+      stream.on('error', () => {
+        stream.destroy()
+        if (!res.destroyed) res.destroy()
+      })
+      res.on('error', () => stream.destroy())
+      res.on('close', () => stream.destroy())
+      stream.pipe(res)
     } catch (err) {
       res.statusCode = 500
       res.end(String(err))
@@ -147,6 +174,128 @@ export function resolveBundleDir(): string {
     if (c && existsSync(join(c, 'index.html'))) return c
   }
   return candidates[0]
+}
+
+interface ProbeResult {
+  ok: boolean
+  duration: number
+  width: number
+  height: number
+  videoCodec: string
+  audioCodec: string | null
+  sampleRate: number
+  channels: number
+  stderr: string
+}
+
+/** Render çıktısını ffprobe ile doğrular (gerçek oynatılabilir MP4 mı?) */
+function probeMedia(file: string): Promise<ProbeResult> {
+  return new Promise((resolvePromise) => {
+    const ffprobe = resolveFfprobe()
+    const child = spawn(
+      ffprobe,
+      ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels', '-of', 'json', file],
+      { windowsHide: true }
+    )
+    let out = ''
+    let stderr = ''
+    child.stdout.on('data', (d) => (out += d.toString()))
+    child.stderr.on('data', (d) => (stderr += d.toString()))
+    child.on('error', () => resolvePromise({ ok: false, duration: 0, width: 0, height: 0, videoCodec: '', audioCodec: null, sampleRate: 0, channels: 0, stderr: `ffprobe başlatılamadı: ${ffprobe}` }))
+    child.on('close', (code) => {
+      try {
+        const json = JSON.parse(out) as {
+          format?: { duration?: string }
+          streams?: Array<{ codec_type?: string; codec_name?: string; width?: number; height?: number; sample_rate?: string; channels?: number }>
+        }
+        const video = (json.streams ?? []).find((st) => st.codec_type === 'video')
+        const audio = (json.streams ?? []).find((st) => st.codec_type === 'audio')
+        const duration = Number.parseFloat(json.format?.duration ?? '0') || 0
+        const ok = code === 0 && Boolean(video) && duration > 0.5 && (video?.width ?? 0) === 1080 && (video?.height ?? 0) === 1920
+        resolvePromise({
+          ok,
+          duration,
+          width: video?.width ?? 0,
+          height: video?.height ?? 0,
+          videoCodec: video?.codec_name ?? '',
+          audioCodec: audio?.codec_name ?? null,
+          sampleRate: Number.parseInt(audio?.sample_rate ?? '0', 10) || 0,
+          channels: audio?.channels ?? 0,
+          stderr: stderr.slice(-800)
+        })
+      } catch {
+        resolvePromise({ ok: false, duration: 0, width: 0, height: 0, videoCodec: '', audioCodec: null, sampleRate: 0, channels: 0, stderr: (stderr || out).slice(-800) })
+      }
+    })
+  })
+}
+
+/** Ses rayını tek tip formata normalize eder: 44100 Hz stereo AAC (video kopyalanır). */
+function remuxAudioUniform(file: string): Promise<string | null> {
+  return new Promise((resolvePromise) => {
+    const ffmpeg = resolveFfmpeg()
+    const tmp = `${file}.uniform.mp4`
+    const child = spawn(
+      ffmpeg,
+      ['-hide_banner', '-y', '-i', file, '-c:v', 'copy', '-c:a', 'aac', '-ar', '44100', '-ac', '2', '-b:a', '192k', tmp],
+      { windowsHide: true }
+    )
+    let stderr = ''
+    child.stderr.on('data', (d) => (stderr += d.toString()))
+    child.on('error', () => resolvePromise(null))
+    child.on('close', (code) => {
+      if (code === 0 && existsSync(tmp)) {
+        try {
+          renameSync(tmp, file)
+          resolvePromise(file)
+        } catch {
+          resolvePromise(null)
+        }
+      } else {
+        resolvePromise(null)
+      }
+    })
+  })
+}
+
+/** Ses rayı hiç yoksa sessiz stereo ray ekler (TTS'siz render güvenliği). */
+function addSilentAudio(file: string): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const ffmpeg = resolveFfmpeg()
+    const tmp = `${file}.silent.mp4`
+    const child = spawn(
+      ffmpeg,
+      [
+        '-hide_banner', '-y', '-i', file,
+        '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
+        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', tmp
+      ],
+      { windowsHide: true }
+    )
+    let stderr = ''
+    child.stderr.on('data', (d) => (stderr += d.toString()))
+    child.on('error', () => resolvePromise(false))
+    child.on('close', (code) => {
+      if (code === 0 && existsSync(tmp)) {
+        try {
+          renameSync(tmp, file)
+          resolvePromise(true)
+        } catch {
+          resolvePromise(false)
+        }
+      } else resolvePromise(false)
+    })
+  })
+}
+
+/** Hata mesajından FFmpeg/stderr'in son anlamlı satırlarını süzer. */
+function meaningfulErrorTail(message: string): string {
+  const lines = message
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 3 && /ffmpeg|error|failed|invalid|could not|no such|stderr|stream|encoder|muxer/i.test(l))
+  const tail = lines.slice(-4)
+  return tail.length ? tail.join(' | ') : message.split(/\r?\n/).slice(-2).join(' | ')
 }
 
 function sanitizeFileName(name: string): string {
@@ -321,11 +470,26 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
 
       server.close()
 
-      send({ phase: 'muxing', percent: 99, message: 'MP4 sonlandırılıyor…' })
-      const size = existsSync(outputPath) ? statSync(outputPath).size : 0
+      send({ phase: 'muxing', percent: 99, message: 'MP4 doğrulanıyor ve ses 44.1kHz stereo’ya normalize ediliyor…' })
+      let size = existsSync(outputPath) ? statSync(outputPath).size : 0
       if (size < 1024) {
         throw new Error('Render bitti ancak çıktı dosyası boş görünüyor.')
       }
+      // 1) Ses rayı tek tip değilse remux (TTS'siz render'da SFX zaten var)
+      let probe = await probeMedia(outputPath)
+      if (probe.ok && !probe.audioCodec) {
+        await addSilentAudio(outputPath)
+        probe = await probeMedia(outputPath)
+      } else if (probe.ok && (probe.sampleRate !== 44100 || probe.channels !== 2)) {
+        await remuxAudioUniform(outputPath)
+        probe = await probeMedia(outputPath)
+      }
+      if (!probe.ok) {
+        throw new Error(
+          `MP4 doğrulanamadı (ffprobe): ${probe.width}x${probe.height} ${probe.videoCodec} süre=${probe.duration.toFixed(1)}s. ${probe.stderr || 'Bilinmeyen ffprobe hatası.'}`
+        )
+      }
+      size = existsSync(outputPath) ? statSync(outputPath).size : 0
       send({
         phase: 'done',
         percent: 100,
@@ -335,11 +499,8 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
       return { ok: true, outputPath, warnings }
     } catch (err) {
       const aborted = job_.aborted
-      const message = aborted
-        ? 'Render iptal edildi.'
-        : err instanceof Error
-          ? err.message
-          : String(err)
+      const rawMessage = err instanceof Error ? err.message : String(err)
+      const message = aborted ? 'Render iptal edildi.' : `${rawMessage}\nFFmpeg/standart hata çıktısı: ${meaningfulErrorTail(rawMessage)}`
       send({ phase: aborted ? 'done' : 'error', percent: 100, message, error: aborted ? undefined : message })
       return { ok: false, error: message, warnings }
     } finally {

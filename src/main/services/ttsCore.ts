@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolveFfmpeg } from './binaries'
+import { GEMINI_TTS_MODELS } from '@shared/demo'
 
 /* ------------------------------ WAV ------------------------------- */
 
@@ -68,10 +69,31 @@ interface GeminiInlineData {
   mimeType?: string
 }
 
+/**
+ * Gemini TTS — güncel ücretsiz model zinciri.
+ * Model bulunamadı/kaldırıldı hatasında sıradaki modeli dener;
+ * kota/ağ hatalarında çağrı yapan katman edge-tts'e düşer.
+ */
 export async function geminiTts(params: VoiceParams): Promise<Buffer> {
   const apiKey = params.apiKey
   if (!apiKey) throw new Error('Gemini TTS için Google AI Studio API anahtarı gerekli.')
-  const model = params.model || 'gemini-2.5-flash-preview-tts'
+  const models = params.model ? [params.model, ...GEMINI_TTS_MODELS.filter((m) => m !== params.model)] : [...GEMINI_TTS_MODELS]
+  let lastErr: unknown = null
+  for (const model of models) {
+    try {
+      return await geminiTtsOnce(params, model)
+    } catch (err) {
+      lastErr = err
+      const msg = err instanceof Error ? err.message : String(err)
+      const unavailable = /no longer available|not found|does not exist|deprecated|retired|404/i.test(msg)
+      if (!unavailable) throw err
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Gemini TTS modeli bulunamadı.')
+}
+
+async function geminiTtsOnce(params: VoiceParams, model: string): Promise<Buffer> {
+  if (!params.apiKey) throw new Error('Gemini TTS için Google AI Studio API anahtarı gerekli.')
   const voice = params.voice || 'Kore'
   const rate = Math.max(0.6, Math.min(1.6, params.rate || 1))
   const speedHint =
@@ -87,7 +109,7 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`
+  )}:generateContent?key=${encodeURIComponent(params.apiKey)}`
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -184,9 +206,9 @@ export async function normalizeToWav(input: string, output: string): Promise<voi
     '-af',
     'highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=9',
     '-ar',
-    '24000',
+    '44100',
     '-ac',
-    '1',
+    '2',
     '-c:a',
     'pcm_s16le',
     output

@@ -1,27 +1,53 @@
-import { app, BrowserWindow, shell, ipcMain, protocol, net, nativeImage } from 'electron'
-import { join, normalize } from 'node:path'
-import { existsSync, statSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, shell, ipcMain, protocol, nativeImage } from 'electron'
+import { join, normalize, extname } from 'node:path'
+import { existsSync, statSync, readFileSync } from 'node:fs'
 import { resolveBundleDir } from './services/render'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'studio', privileges: { stream: true, supportFetchAPI: true, corsEnabled: true, standard: false } }
 ])
 
+const STUDIO_MIME: Record<string, string> = {
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.css': 'text/css',
+  '.js': 'text/javascript'
+}
+
 /**
  * studio://public/<yol> → <bundle>/public/<yol>
- * Renderer'ın font/sfx/audio dosyalarına paketlenmiş uygulamada erişimi.
+ * Tampon tabanlı protokol: iptal/seek durumunda "writable stream closed"
+ * hatası üreten akış yanıtı yerine tek parça tampon döner.
  */
 function registerStudioProtocol() {
-  protocol.handle('studio', (request) => {
-    const url = new URL(request.url)
-    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '')
-    const base = join(resolveBundleDir(), 'public')
-    const filePath = normalize(join(base, rel))
-    if (!filePath.startsWith(base) || !existsSync(filePath) || !statSync(filePath).isFile()) {
-      return new Response('not found', { status: 404 })
+  protocol.registerBufferProtocol('studio', (request, callback) => {
+    try {
+      const url = new URL(request.url)
+      const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+      const base = join(resolveBundleDir(), 'public')
+      const filePath = normalize(join(base, rel))
+      if (!filePath.startsWith(base) || !existsSync(filePath) || !statSync(filePath).isFile()) {
+        callback({ data: Buffer.from('not found'), mimeType: 'text/plain' })
+        return
+      }
+      callback({
+        data: readFileSync(filePath),
+        mimeType: STUDIO_MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream'
+      })
+    } catch {
+      callback({ data: Buffer.from('error'), mimeType: 'text/plain' })
     }
-    return net.fetch(pathToFileURL(filePath).toString())
   })
 }
 import { createSettingsStore } from './store'

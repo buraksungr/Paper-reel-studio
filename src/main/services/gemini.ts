@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import type { SettingsStore } from '../store'
+import { GEMINI_TTS_MODELS } from '@shared/demo'
 import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
 import { normalizeAnswer } from '@shared/puzzle'
 
@@ -9,11 +10,66 @@ const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
 /* Promptlar                                                           */
 /* ------------------------------------------------------------------ */
 
-function quizPrompt(topic: string, count: number): string {
+export const DIFFICULTY_LABELS: Record<string, string> = {
+  easy: 'Kolay',
+  medium: 'Orta',
+  hard: 'Zor',
+  ultra: 'Ultra Zor'
+}
+
+/** Zorluk seviyesine göre şablon bazlı prompt yönlendirmesi */
+function difficultyBlock(template: string, difficulty: string): string {
+  const d = difficulty || 'medium'
+  const head = `ZORLUK SEVİYESİ: ${DIFFICULTY_LABELS[d] ?? 'Orta'}`
+  switch (template) {
+    case 'quiz':
+      return `${head}
+- easy: Herkesin bildiği temel, eğlenceli genel kültür; çeldiriciler bariz yanlış olsun.
+- medium: Kısa süre düşündüren dengeli sorular; çeldiriciler makul ama ayırt edilebilir.
+- hard: Detay bilgi gerektiren sorular; çeldiriciler birbirine yakın ve güçlü olsun.
+- ultra: Uzman/niş seviye, çok şaşırtıcı sorular; çeldiriciler neredeyse doğru kadar güçlü.`
+    case 'crossword':
+      return `${head}
+- easy: 4-5 harfli çok bilinen kelimeler, dolaysız ipuçları.
+- medium: 5-6 harf, hafif dolaylı ipuçları.
+- hard: 6-8 harf, dolaylı ve çağrışımlı ipuçları.
+- ultra: 7-8 harfli niş kelimeler, çok dolaylı/bilmece gibi ipuçları.`
+    case 'duel':
+      return `${head}
+- easy: İki değer arasındaki fark bariz büyük olsun.
+- medium: Fark orta düzeyde.
+- hard: Değerler birbirine yakın olsun.
+- ultra: Değerler neredeyse aynı olsun (ör. birkaç yıl / onda bir fark), uzmanı bile zorlasın.`
+    case 'order':
+      return `${head}
+- easy: Tarihler/değerler on yıllarca-aralıklı.
+- medium: Aralıklar birkaç yıl-yıl ondalık.
+- hard: Ardışık yıllar / yakın değerler.
+- ultra: Neredeyse aynı dönem, birkaç ay-bir yıl farkla; sıra sezgiyle bulunamasın.`
+    case 'shell':
+      return `${head}
+- easy: 1. tur slow/3 swap, 2. tur slow/4, final medium/5.
+- medium: slow/3, medium/5, fast/6.
+- hard: medium/4, fast/6, fast/8.
+- ultra: fast/6, fast/8, fast/10 (seri aldatmacalı).`
+    case 'clue':
+      return `${head}
+- easy: Neredeyse doğrudan, tek hamlede tanınan ipucu.
+- medium: Dengeli, bir çağrışım gerektiren ipucu.
+- hard: Metaforlu, dolaylı ipucu.
+- ultra: Çok gizemli, tek ince detaya dayanan ipucu; adı tahmin etmek zor olsun.`
+    default:
+      return head
+  }
+}
+
+function quizPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe içerik yazarısın. Instagram Reels için ÇOKTAN SEÇMELİ bilgi yarışması hazırlıyorsun.
 
 Konu/kategori: "${topic}"
 Soru sayısı: ${count}
+${difficultyBlock('quiz', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI sorular kur.` : ''}
 
 Kurallar:
 - Sorular ve şıklar TÜRKÇE olmalı, Türkçe karakterler (ç, ğ, ı, İ, ö, ş, ü) doğru kullanılmalı.
@@ -32,11 +88,13 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
-function crosswordPrompt(topic: string, count: number): string {
+function crosswordPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe bulmaca editörüsün. Instagram Reels için KARE BULMACA (crossword) hazırlıyorsun.
 
 Konu/kategori: "${topic}"
-Kelime sayısı: ${count} (yaklaşık yarısı yatay, yarısı dikey)
+Kelime sayısı: ${count}
+${difficultyBlock('crossword', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — daha önce üretilmiş içeriklerden FARKLI kelimeler/ipuçları kur.` : ''} (yaklaşık yarısı yatay, yarısı dikey)
 
 Kurallar:
 - Cevaplar TÜRKÇE, TEK KELİME, büyük harf ve yalnızca harflerden oluşmalı (boşluk, tire yok). Türkçe karakterler kullanılabilir (ç, ğ, ı, İ, ö, ş, ü).
@@ -57,11 +115,13 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
-function duelPrompt(topic: string, count: number): string {
+function duelPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "HANGİSİ DAHA?" ikili düello yarışı hazırlıyorsun.
 
 Konu/kategori: "${topic}"
 Düello sayısı: ${count}
+${difficultyBlock('duel', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden farklı düellolar kur.` : ''}
 
 Kurallar:
 - Her düelloda iki seçenek ve sayısal bir karşılaştırma olur (miktar, yıl, süre, uzunluk vb.).
@@ -83,11 +143,13 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
-function orderPrompt(topic: string, count: number): string {
+function orderPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe içerik editörüsün. Instagram Reels için KRONOLOJİK / BÜYÜKLÜK SIRALAMA yarışı hazırlıyorsun.
 
 Konu/kategori: "${topic}"
 Sıralama turu sayısı: ${count}
+${difficultyBlock('order', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden farklı turlar kur.` : ''}
 
 Kurallar:
 - Her turda TAM 4 öğe olur; kullanıcı karışık görür, video doğru sırayı açar.
@@ -107,15 +169,16 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
-function shellPrompt(topic: string, _count: number): string {
+function shellPrompt(topic: string, _count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "BARDAKTA TOP" dikkat yarışı hazırlıyorsun.
 
 Konu/kategori: "${topic}"
+${difficultyBlock('shell', difficulty)}
 
 Kurallar:
 - TAM 3 tur üret: 1. tur yavaş (speed "slow", swaps 3), 2. tur orta (speed "medium", swaps 5), final hızlı (speed "fast", swaps 8).
 - "label": tur etiketi, BÜYÜK HARF (örn. "1. TUR — YAVAŞ").
-- "seed": her tur için 1..999 arasında farklı bir tam sayı (karıştırma koreografisini belirler).
+- "seed": her tur için 1..999 arasında farklı bir tam sayı (karıştırma koreografisini belirler). swaps/speed değerlerini YUKARIDAKİ zorluk satırında verilen kombinasyonla birebir kullan.
 - "title": BÜYÜK HARF, en fazla 20 karakter (örn. "TOP HANGİ BARDAKTA?").
 
 SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
@@ -127,7 +190,7 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
-function cluePrompt(topic: string, count: number): string {
+function cluePrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "GAZETE KUPÜRÜ: ÜNLÜYÜ TANI" yarışı hazırlıyorsun.
 
 Konu/kategori: "${topic}" (örn. "Türk sineması", "dünya müzik ikonları")
@@ -162,6 +225,40 @@ interface GeminiCandidate {
   finishReason?: string
 }
 
+export class GeminiHttpError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** Model kullanımdan kalktı / bulunamadı hatası mı? */
+export function isModelUnavailable(err: unknown): boolean {
+  if (err instanceof GeminiHttpError) {
+    if (err.status === 404) return true
+    return /no longer available|not found|does not exist|deprecated|has been retired/i.test(err.message)
+  }
+  return false
+}
+
+/** /v1beta/models listesinden güncel ücretsiz flash modelini seç */
+export async function listFreeFlashModel(apiKey: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_ROOT}/models?pageSize=100&key=${encodeURIComponent(apiKey)}`)
+    if (!res.ok) return null
+    const json = (await res.json().catch(() => null)) as { models?: Array<{ name?: string }> } | null
+    const ids = (json?.models ?? [])
+      .map((m) => (m.name ?? '').replace(/^models\//, ''))
+      .filter((id) => id.includes('flash') && !/tts|live|image|video|audio|embedding/i.test(id))
+    const priority = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.5-flash-lite']
+    for (const p of priority) if (ids.includes(p)) return p
+    return ids.sort().reverse()[0] ?? null
+  } catch {
+    return null
+  }
+}
+
 async function callGemini(apiKey: string, model: string, prompt: string): Promise<string> {
   const url = `${API_ROOT}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
   const body = {
@@ -191,12 +288,12 @@ async function callGemini(apiKey: string, model: string, prompt: string): Promis
       throw new Error('API anahtarı geçersiz. Ayarlar panelinden Google AI Studio anahtarınızı kontrol edin.')
     }
     if (res.status === 403) {
-      throw new Error(`Erişim reddedildi (403). ${message}`)
+      throw new GeminiHttpError(403, `Erişim reddedildi (403). ${message}`)
     }
     if (res.status === 429) {
-      throw new Error('Kota aşıldı (429). Bir süre bekleyip tekrar deneyin.')
+      throw new GeminiHttpError(429, 'Kota aşıldı (429). Bir süre bekleyip tekrar deneyin.')
     }
-    throw new Error(`Gemini hatası: ${message}`)
+    throw new GeminiHttpError(res.status, `Gemini hatası: ${message}`)
   }
   const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
   if (!text.trim()) {
@@ -393,7 +490,7 @@ export function registerContentHandlers(store: SettingsStore) {
     }
     const count = Math.max(1, Math.min(12, Math.round(req.count || 5)))
     const topic = (req.topic || '').trim() || 'genel kültür'
-    const prompts: Record<string, (t: string, c: number) => string> = {
+    const prompts: Record<string, (t: string, c: number, d?: string, n?: number) => string> = {
       quiz: quizPrompt,
       crossword: crosswordPrompt,
       duel: duelPrompt,
@@ -401,9 +498,21 @@ export function registerContentHandlers(store: SettingsStore) {
       shell: shellPrompt,
       clue: cluePrompt
     }
-    const prompt = (prompts[req.template] ?? quizPrompt)(topic, count)
+    const difficulty = req.difficulty ?? 'medium'
+    const prompt = (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0)
     try {
-      const raw = await callGemini(settings.apiKey, settings.geminiModel || 'gemini-2.5-flash', prompt)
+      let model = settings.geminiModel || 'gemini-3.8-flash'
+      let raw: string
+      try {
+        raw = await callGemini(settings.apiKey, model, prompt)
+      } catch (err) {
+        if (!isModelUnavailable(err)) throw err
+        const fallback = await listFreeFlashModel(settings.apiKey)
+        if (!fallback) throw err
+        model = fallback
+        store.patch({ geminiModel: fallback })
+        raw = await callGemini(settings.apiKey, model, prompt)
+      }
       const parsed = extractJson(raw)
       const normalizers: Record<string, (o: unknown) => AnyProjectContent> = {
         quiz: normalizeQuiz,
@@ -427,6 +536,38 @@ export function registerContentHandlers(store: SettingsStore) {
       const [key, min] = minLen[req.template] ?? ['questions', 1]
       if (len(key) < min) {
         return { ok: false, error: 'Model yeterli içerik üretemedi. Konuyu değiştirip tekrar deneyin.', raw }
+      }
+      // Bardakta Top: zorluk -> karıştırma hızı/hamle sayısı
+      if (req.template === 'shell') {
+        const cfg: Record<string, Array<{ speed: 'slow' | 'medium' | 'fast'; swaps: number }>> = {
+          easy: [
+            { speed: 'slow', swaps: 3 },
+            { speed: 'slow', swaps: 4 },
+            { speed: 'medium', swaps: 5 }
+          ],
+          medium: [
+            { speed: 'slow', swaps: 3 },
+            { speed: 'medium', swaps: 5 },
+            { speed: 'fast', swaps: 6 }
+          ],
+          hard: [
+            { speed: 'medium', swaps: 4 },
+            { speed: 'fast', swaps: 6 },
+            { speed: 'fast', swaps: 8 }
+          ],
+          ultra: [
+            { speed: 'fast', swaps: 6 },
+            { speed: 'fast', swaps: 8 },
+            { speed: 'fast', swaps: 10 }
+          ]
+        }
+        const rounds = (content as { rounds: Array<{ speed: 'slow' | 'medium' | 'fast'; swaps: number }> }).rounds
+        const plan = cfg[difficulty] ?? cfg.medium
+        rounds.forEach((r, i) => {
+          const p = plan[i] ?? plan[plan.length - 1]
+          r.speed = p.speed
+          r.swaps = p.swaps
+        })
       }
       return { ok: true, content, raw }
     } catch (err) {

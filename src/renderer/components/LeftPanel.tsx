@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { BACKGROUND_PRESETS } from '@shared/theme'
-import { EDGE_VOICES, GEMINI_VOICES } from '@shared/demo'
+import { BACKGROUND_PRESETS, FONT_COLOR_PRESETS } from '@shared/theme'
+import { EDGE_VOICES, GEMINI_CONTENT_MODELS, GEMINI_VOICES } from '@shared/demo'
 import type { TemplateId } from '@shared/types'
 import { useStudio } from '../store'
 
@@ -12,12 +12,12 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     name: 'Çoktan Seçmeli',
     desc: 'Soru, sıralı şıklar, geri sayım, yeşil doğru cevap.',
     glyph: (
-      <>
-        <i style={{ left: 6, top: 6, width: 52, height: 8 }} />
-        <i style={{ left: 6, top: 18, width: 52, height: 6 }} />
-        <i style={{ left: 6, top: 27, width: 52, height: 6 }} />
-        <i style={{ left: 44, top: 4, width: 10, height: 10, borderRadius: '50%', background: '#22C55E', border: 0 }} className="badge" />
-      </>
+      <span className="glyph g-col">
+        <i />
+        <i style={{ width: '82%' }} />
+        <i style={{ width: '64%' }} />
+        <i className="dot" style={{ background: '#22C55E', alignSelf: 'flex-end' }} />
+      </span>
     )
   },
   {
@@ -25,14 +25,13 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     name: 'Kare Bulmaca',
     desc: 'Numaralı ızgara, ipuçları, harfler tek tek.',
     glyph: (
-      <>
-        <i style={{ left: 8, top: 6, width: 12, height: 12 }} />
-        <i style={{ left: 20, top: 6, width: 12, height: 12 }} />
-        <i style={{ left: 32, top: 6, width: 12, height: 12 }} />
-        <i style={{ left: 20, top: 18, width: 12, height: 12 }} />
-        <i style={{ left: 20, top: 30, width: 12, height: 6, background: '#22C55E' }} />
-        <i style={{ left: 48, top: 8, width: 9, height: 9, borderRadius: '50%', background: '#E6392E', border: 0 }} className="badge" />
-      </>
+      <span className="glyph">
+        <i style={{ width: 10, height: 10 }} />
+        <i style={{ width: 10, height: 10 }} />
+        <i style={{ width: 10, height: 10, background: '#DCFCE7' }} />
+        <i style={{ width: 10, height: 10 }} />
+        <i className="dot" style={{ background: '#E6392E', alignSelf: 'flex-start' }} />
+      </span>
     )
   },
   {
@@ -40,11 +39,11 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     name: 'İkili Düello',
     desc: 'İki kart, VS rozeti, değerler açılır.',
     glyph: (
-      <>
-        <i style={{ left: 8, top: 8, width: 20, height: 24 }} />
-        <i style={{ left: 36, top: 8, width: 20, height: 24, background: '#22C55E' }} />
-        <i style={{ left: 27, top: 15, width: 10, height: 10, borderRadius: '50%', background: '#E6392E', border: 0 }} className="badge" />
-      </>
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 16, height: 18 }} />
+        <i className="dot" style={{ background: '#E6392E', width: 10, height: 10 }} />
+        <i style={{ width: 16, height: 18, background: '#22C55E' }} />
+      </span>
     )
   },
   {
@@ -52,12 +51,12 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     name: 'Kronolojik Sıra',
     desc: '4 şerit karışık gelir, doğru sıraya akar.',
     glyph: (
-      <>
-        <i style={{ left: 8, top: 6, width: 48, height: 6 }} />
-        <i style={{ left: 8, top: 15, width: 48, height: 6 }} />
-        <i style={{ left: 8, top: 24, width: 48, height: 6, background: '#22C55E' }} />
-        <i style={{ left: 8, top: 33, width: 48, height: 6 }} />
-      </>
+      <span className="glyph g-col">
+        <i />
+        <i />
+        <i style={{ background: '#DCFCE7' }} />
+        <i />
+      </span>
     )
   },
   {
@@ -65,12 +64,12 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     name: 'Bardakta Top',
     desc: '3 kademeli karıştırma, finalde açılış.',
     glyph: (
-      <>
-        <i style={{ left: 8, top: 14, width: 13, height: 16, borderRadius: '4px 4px 2px 2px' }} />
-        <i style={{ left: 25, top: 14, width: 13, height: 16, borderRadius: '4px 4px 2px 2px' }} />
-        <i style={{ left: 42, top: 14, width: 13, height: 16, borderRadius: '4px 4px 2px 2px' }} />
-        <i style={{ left: 27, top: 32, width: 9, height: 9, borderRadius: '50%', background: '#E6392E', border: 0 }} className="badge" />
-      </>
+      <span className="glyph">
+        <i style={{ width: 11, height: 14, borderRadius: '4px 4px 2px 2px' }} />
+        <i style={{ width: 11, height: 14, borderRadius: '4px 4px 2px 2px' }} />
+        <i style={{ width: 11, height: 14, borderRadius: '4px 4px 2px 2px', background: '#22C55E' }} />
+        <i className="dot" style={{ background: '#E6392E' }} />
+      </span>
     )
   },
   {
@@ -78,10 +77,10 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     name: 'Gazete Kupürü',
     desc: 'Fotoğraf efekti, ipucu, isim açılışı.',
     glyph: (
-      <>
-        <i style={{ left: 10, top: 5, width: 44, height: 26, background: 'repeating-linear-gradient(-45deg,#ddd 0 3px,#fff 3px 6px)' }} />
-        <i style={{ left: 18, top: 33, width: 28, height: 6, background: '#22C55E' }} />
-      </>
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 26, height: 18, background: 'repeating-linear-gradient(-45deg,#d9d5c8 0 3px,#fff 3px 6px)' }} />
+        <i style={{ width: 16, height: 7, background: '#22C55E' }} />
+      </span>
     )
   }
 ]
@@ -89,6 +88,7 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
 export const LeftPanel: React.FC = () => {
   const { template, setTemplate, settings, patchSettings, themeMode, setThemeMode } = useStudio()
   const [hexDraft, setHexDraft] = useState(settings.theme.background)
+  const [fontHexDraft, setFontHexDraft] = useState(settings.theme.fontColor)
   const [keyDraft, setKeyDraft] = useState<string | null>(null)
   const [testMsg, setTestMsg] = useState<string | null>(null)
 
@@ -145,7 +145,46 @@ export const LeftPanel: React.FC = () => {
             }}
           />
         </div>
-        <p className="hint">Tema dili sabittir; videoda değiştirebileceğiniz tek görsel değişken arka plan rengidir.</p>
+        <p className="hint">Videoda arka plan ve font rengini özelleştirebilirsiniz.</p>
+      </div>
+
+      <div className="card">
+        <h2>Video Font Rengi</h2>
+        <div className="swatches">
+          {FONT_COLOR_PRESETS.map((p) => (
+            <button
+              key={p.value}
+              title={p.name}
+              className={`swatch ${settings.theme.fontColor.toLowerCase() === p.value.toLowerCase() ? 'active' : ''}`}
+              style={{ background: p.value }}
+              onClick={() => {
+                patchSettings({ theme: { fontColor: p.value } })
+                setFontHexDraft(p.value)
+              }}
+            />
+          ))}
+          <input
+            type="color"
+            title="Özel font rengi"
+            value={isHex(settings.theme.fontColor) ? settings.theme.fontColor : '#1E1E1E'}
+            onChange={(e) => {
+              patchSettings({ theme: { fontColor: e.target.value.toUpperCase() } })
+              setFontHexDraft(e.target.value.toUpperCase())
+            }}
+          />
+          <input
+            className="hex-input"
+            type="text"
+            value={fontHexDraft}
+            spellCheck={false}
+            onChange={(e) => {
+              const v = e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}`
+              setFontHexDraft(v)
+              if (isHex(v)) patchSettings({ theme: { fontColor: v.toUpperCase() } })
+            }}
+          />
+        </div>
+        <p className="hint">Zemin üzerindeki başlık ve etiketler bu rengi kullanır; beyaz kutu içi yazılar kontrast korumasıyla her zaman okunaklı kalır.</p>
       </div>
 
       <div className="card">
@@ -200,6 +239,26 @@ export const LeftPanel: React.FC = () => {
           </button>
         </div>
         {testMsg ? <div className={testMsg.startsWith('✓') ? 'ok-line' : 'err'}>{testMsg}</div> : null}
+
+        <label className="label" htmlFor="gemini-model">
+          Gemini Metin Modeli
+        </label>
+        <input
+          id="gemini-model"
+          type="text"
+          list="gemini-models"
+          spellCheck={false}
+          value={settings.geminiModel}
+          onChange={(e) => patchSettings({ geminiModel: e.target.value.trim() })}
+        />
+        <datalist id="gemini-models">
+          {GEMINI_CONTENT_MODELS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </datalist>
+        <p className="hint">Model kullanımdan kalkarsa uygulama ücretsiz flash listesinden otomatik geçer.</p>
 
         <label className="label">Seslendirme Motoru</label>
         <select value={voice.engine} onChange={(e) => patchSettings({ voice: { engine: e.target.value as 'gemini' | 'edge' } })}>

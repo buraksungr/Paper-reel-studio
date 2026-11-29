@@ -376,6 +376,10 @@ select:focus {
 }
 
 .tpl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   border-radius: 10px;
@@ -397,27 +401,46 @@ select:focus {
 }
 
 .tpl .glyph {
+  position: static;
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  justify-content: flex-start;
   width: 100%;
-  height: 40px;
+  height: 28px;
+  flex-shrink: 0;
   border-radius: 6px;
   background: #f5f3e8;
   border: 1px solid rgba(0, 0, 0, 0.18);
-  margin-bottom: 8px;
-  position: relative;
+  padding: 4px 5px;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
 .tpl .glyph i {
-  position: absolute;
+  position: static;
+  display: block;
   background: #fff;
   border: 1.5px solid #1e1e1e;
+  flex: 0 0 auto;
 }
 
-.tpl .glyph .badge {
-  position: absolute;
-  border-radius: 50%;
-  background: #e6392e;
+.tpl .glyph .dot {
   border: 0;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+}
+
+.tpl .glyph.g-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.tpl .glyph.g-col i {
+  height: 5px;
+  border-width: 1px;
 }
 
 .tpl .name {

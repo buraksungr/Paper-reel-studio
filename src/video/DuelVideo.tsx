@@ -54,7 +54,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
 
   if (inIntro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 26 }}>
             <DuelMiniCard letter="A" />
@@ -74,7 +74,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
 
   if (inOutro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
@@ -82,7 +82,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
               <div key={i}>{l}</div>
             ))}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', color: COLORS.ink, border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
             {content.items.length} DÜELLO BİTTİ
           </div>
         </AbsoluteFill>
@@ -93,7 +93,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
   if (!item || !duel) return <PaperBackground background={theme.background} />
 
   return (
-    <PaperBackground background={theme.background}>
+    <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         {/* üst künye */}
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
@@ -140,7 +140,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'prompt' ? 'KARAR VER' : phase === 'countdown' ? 'GERİ SAYIM' : 'SONUÇ'}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', color: COLORS.inkSoft }}>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>
             {duel.compare === 'higher' ? 'BÜYÜK OLAN KAZANIR' : 'KÜÇÜK OLAN KAZANIR'}
           </div>
         </div>
@@ -183,6 +183,7 @@ const QuestionPlate: React.FC<{ text: string }> = ({ text }) => {
     <div
       style={{
         backgroundColor: COLORS.white,
+        color: COLORS.ink,
         border: `7px solid ${COLORS.ink}`,
         boxShadow: `12px 12px 0 ${COLORS.ink}`,
         padding: '34px 36px',
@@ -205,6 +206,7 @@ const DuelMiniCard: React.FC<{ letter: string }> = ({ letter }) => (
       width: 150,
       height: 190,
       backgroundColor: COLORS.white,
+      color: COLORS.ink,
       border: `6px solid ${COLORS.ink}`,
       display: 'flex',
       alignItems: 'center',

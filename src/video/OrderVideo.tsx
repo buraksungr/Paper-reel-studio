@@ -46,7 +46,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
 
   if (inIntro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 44, padding: 90, boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {[0, 1, 2, 3].map((i) => (
@@ -66,7 +66,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
 
   if (inOutro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
@@ -82,7 +82,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
   if (!item || !order) return <PaperBackground background={theme.background} />
 
   return (
-    <PaperBackground background={theme.background}>
+    <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'KRONOLOJİK SIRALA'}</div>
@@ -115,7 +115,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'reveal' ? 'DOĞRU SIRALAMA' : 'KARIŞIK SIRA'}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', color: COLORS.inkSoft }}>1 → {order.entries.length}</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>1 → {order.entries.length}</div>
         </div>
 
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
@@ -153,7 +153,7 @@ const PromptPlate: React.FC<{ text: string }> = ({ text }) => {
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 20, mass: 0.7 } })
   return (
-    <div style={{ backgroundColor: COLORS.white, border: `7px solid ${COLORS.ink}`, boxShadow: `12px 12px 0 ${COLORS.ink}`, padding: '30px 34px', opacity: Math.max(0.001, s), transform: `translateY(${interpolate(s, [0, 1], [24, 0])}px)` }}>
+    <div style={{ backgroundColor: COLORS.white, color: COLORS.ink, border: `7px solid ${COLORS.ink}`, boxShadow: `12px 12px 0 ${COLORS.ink}`, padding: '30px 34px', opacity: Math.max(0.001, s), transform: `translateY(${interpolate(s, [0, 1], [24, 0])}px)` }}>
       <div style={{ ...display, fontSize: 48, lineHeight: 1.12 }}>
         {wrapBalanced(text, 26).map((l, i) => (
           <div key={i}>{l}</div>

@@ -47,11 +47,13 @@ export const FONT_CSS = fontCss()
 /** Video tuvalinin temel katmanı: düz krem zemin + kağıt dokusu (çok hafif). */
 export const PaperBackground: React.FC<{
   background: string
+  /** Zemin üzerindeki yazı rengi (varsayılan koyu mürekkep) */
+  fontColor?: string
   children?: ReactNode
   style?: CSSProperties
-}> = ({ background, children, style }) => {
+}> = ({ background, fontColor, children, style }) => {
   return (
-    <AbsoluteFill style={{ backgroundColor: background, ...style }}>
+    <AbsoluteFill style={{ backgroundColor: background, color: fontColor ?? COLORS.ink, ...style }}>
       <style dangerouslySetInnerHTML={{ __html: fontCss() }} />
       <AbsoluteFill
         style={{
@@ -65,17 +67,23 @@ export const PaperBackground: React.FC<{
   )
 }
 
+/**
+ * Yazı rengi mirası: token'lar `currentColor` kullanır.
+ * - Zemin üzerindeki metinler PaperBackground'un `fontColor` değerini miras alır.
+ * - Beyaz/kutulu yüzeyler kendi `color` değerini (inkOn) set eder; böylece
+ *   beyaz dolgu içindeki yazılar font renginden bağımsız okunaklı kalır.
+ */
 export const display: CSSProperties = {
   fontFamily: FONTS.display,
   fontWeight: 900,
-  color: COLORS.ink,
+  color: 'currentColor',
   letterSpacing: '-0.02em',
   fontVariationSettings: '"SOFT" 40, "WONK" 1, "opsz" 60'
 }
 
 export const sans: CSSProperties = {
   fontFamily: FONTS.sans,
-  color: COLORS.ink,
+  color: 'currentColor',
   fontWeight: 500
 }
 

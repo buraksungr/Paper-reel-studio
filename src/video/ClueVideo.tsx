@@ -46,7 +46,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
   if (inIntro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
           <NewspaperFrame effect="halftone" photo="" revealed={false} frame={0} fps={fps} />
           <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
@@ -62,7 +62,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
   if (inOutro) {
     return (
-      <PaperBackground background={theme.background}>
+      <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
@@ -78,7 +78,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
   if (!item || !entry) return <PaperBackground background={theme.background} />
 
   return (
-    <PaperBackground background={theme.background}>
+    <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'ÜNLÜYÜ TANI'}</div>
@@ -177,7 +177,7 @@ const NewspaperFrame: React.FC<{
           }}
         />
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, color: COLORS.ink }}>
         <span style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.22em' }}>GAZETE KUPÜRÜ</span>
         <span style={{ ...sans, fontWeight: 700, fontSize: 18, letterSpacing: '0.1em', color: COLORS.inkSoft }}>
           {effect === 'halftone' ? 'NOKTA BASKI' : effect === 'pixel' ? 'PİKSEL BASKI' : 'YAKIN KESİT'}
@@ -311,7 +311,7 @@ const PlaceholderPhoto: React.FC<{ clear: number }> = ({ clear }) => (
         'repeating-linear-gradient(-45deg, rgba(30,30,30,0.16) 0 6px, rgba(245,243,232,0.9) 6px 14px)'
     }}
   >
-    <div style={{ backgroundColor: COLORS.white, border: `5px solid ${COLORS.ink}`, padding: '18px 26px', ...sans, fontWeight: 800, fontSize: 30, letterSpacing: '0.14em', opacity: 1 - clear * 0.6 }}>
+    <div style={{ backgroundColor: COLORS.white, color: COLORS.ink, border: `5px solid ${COLORS.ink}`, padding: '18px 26px', ...sans, fontWeight: 800, fontSize: 30, letterSpacing: '0.14em', opacity: 1 - clear * 0.6 }}>
       FOTOĞRAF YÜKLE
     </div>
   </div>

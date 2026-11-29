@@ -102,7 +102,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
   }
 
   return (
-    <PaperBackground background={theme.background}>
+    <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       {inIntro ? (
         <CrosswordIntro title={content.title} />
       ) : inOutro ? (
@@ -378,6 +378,7 @@ const ClueCard: React.FC<{
     <div
       style={{
         backgroundColor: COLORS.white,
+        color: COLORS.ink,
         border: `6px solid ${COLORS.ink}`,
         padding: '26px 32px 24px',
         position: 'relative',
@@ -471,7 +472,6 @@ const ClueColumn: React.FC<{
           fontWeight: c.id === activeId ? 700 : 500,
           lineHeight: 1.28,
           marginBottom: 5,
-          color: COLORS.ink,
           display: 'flex',
           gap: 6,
           opacity: c.id === activeId ? 1 : 0.66
@@ -509,6 +509,7 @@ const CrosswordIntro: React.FC<{ title: string }> = ({ title }) => {
                 width: 112,
                 height: 112,
                 backgroundColor: COLORS.white,
+                color: COLORS.ink,
                 border: `6px solid ${COLORS.ink}`,
                 display: 'flex',
                 alignItems: 'center',
@@ -552,6 +553,7 @@ const CrosswordOutro: React.FC<{ title: string; words: number }> = ({ title, wor
       <div
         style={{
           ...sans,
+          color: COLORS.ink,
           fontWeight: 800,
           fontSize: 28,
           letterSpacing: '0.14em',

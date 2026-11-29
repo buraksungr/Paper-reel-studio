@@ -44,6 +44,31 @@ export const BACKGROUND_PRESETS: Array<{ name: string; value: string }> = [
   { name: 'Gece mürekkebi', value: '#25231F' }
 ]
 
+/** Video yazı rengi için hazır palet */
+export const FONT_COLOR_PRESETS: Array<{ name: string; value: string }> = [
+  { name: 'Koyu Mürekkep', value: '#1E1E1E' },
+  { name: 'Saf Beyaz', value: '#FFFFFF' },
+  { name: 'Sıcak Krem', value: '#F5F3E8' },
+  { name: 'Koyu Kahve', value: '#3B2F2F' },
+  { name: 'Lacivert', value: '#1B2A4A' },
+  { name: 'Kırmızı Vurgu', value: '#E6392E' }
+]
+
+/**
+ * Kontrast koruması: verilen dolgu rengi üzerinde okunaklı mürekkep rengi.
+ * Beyaz kutular her zaman #1E1E1E ile yazılır (font renginden bağımsız).
+ */
+export function inkOn(fill: string): string {
+  const hex = fill.replace('#', '')
+  if (hex.length !== 6) return COLORS.ink
+  const r = parseInt(hex.slice(0, 2), 16) / 255
+  const g = parseInt(hex.slice(2, 4), 16) / 255
+  const b = parseInt(hex.slice(4, 6), 16) / 255
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  return lum > 0.45 ? COLORS.ink : COLORS.white
+}
+
 /** Kenar/sınır yardımcıları */
 export const FRAME = {
   thin: 3,

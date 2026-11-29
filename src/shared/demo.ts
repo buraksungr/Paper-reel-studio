@@ -153,19 +153,20 @@ export const SAMPLE_CLUE: ClueContent = {
 }
 
 export const DEFAULT_THEME: ThemeSettings = {
-  background: COLORS.paper
+  background: COLORS.paper,
+  fontColor: COLORS.ink
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.8-flash',
   theme: DEFAULT_THEME,
   render: { ...DEFAULT_RENDER, fps: VIDEO.fps },
   voice: {
     enabled: true,
     engine: 'edge',
     edgeVoice: 'tr-TR-EmelNeural',
-    geminiVoice: 'Kore',
+    geminiVoice: 'Sadaltager',
     rate: 1,
     volume: 1,
     sfxEnabled: true,
@@ -181,6 +182,7 @@ export const EDGE_VOICES = [
 ]
 
 export const GEMINI_VOICES = [
+  { id: 'Sadaltager', label: 'Sadaltager — varsayılan, net sunucu' },
   { id: 'Kore', label: 'Kore — sıcak, dengeli' },
   { id: 'Puck', label: 'Puck — canlı, neşeli' },
   { id: 'Charon', label: 'Charon — derin, sunucu' },
@@ -192,7 +194,10 @@ export const GEMINI_VOICES = [
 ]
 
 export const GEMINI_CONTENT_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (hızlı)' },
-  { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (yüksek kalite)' },
-  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' }
+  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (varsayılan, ücretsiz kota)' },
+  { id: 'gemini-3.8-flash-lite', label: 'gemini-3.8-flash-lite (en hafif)' },
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite' }
 ]
+
+/** Gemini TTS için denenmiş ücretsiz model sırası */
+export const GEMINI_TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts']

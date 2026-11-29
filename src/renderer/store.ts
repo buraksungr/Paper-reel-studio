@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   AppSettings,
   AnyProjectContent,
+  Difficulty,
   ClueProjectContent,
   CrosswordProjectContent,
   DuelProjectContent,
@@ -52,6 +53,8 @@ interface StudioState {
   shell: ShellProjectContent
   clue: ClueProjectContent
   safeZone: boolean
+  difficulty: Difficulty
+  lastGen: { topic: string; count: number } | null
   generating: boolean
   generateError: string | null
   synth: SynthUiState
@@ -70,6 +73,8 @@ interface StudioState {
   setShell: (s: ShellProjectContent) => void
   setClue: (c: ClueProjectContent) => void
   setSafeZone: (v: boolean) => void
+  setDifficulty: (d: Difficulty) => void
+  regenerate: () => Promise<void>
   setOutputDir: (dir: string | null) => void
   notify: (msg: string | null) => void
   generate: (topic: string, count: number) => Promise<void>
@@ -181,6 +186,8 @@ export const useStudio = create<StudioState>((set, get) => ({
   shell: { ...clone(SAMPLE_SHELL), audio: {} },
   clue: { ...clone(SAMPLE_CLUE), audio: {} },
   safeZone: true,
+  difficulty: 'medium',
+  lastGen: null,
   generating: false,
   generateError: null,
   synth: { status: 'idle', message: '' },
@@ -231,14 +238,26 @@ export const useStudio = create<StudioState>((set, get) => ({
   setShell: (shell) => set({ shell }),
   setClue: (clue) => set({ clue }),
   setSafeZone: (safeZone) => set({ safeZone }),
+  setDifficulty: (difficulty) => set({ difficulty }),
+  regenerate: async () => {
+    const last = get().lastGen
+    if (last) await get().generate(last.topic, last.count)
+  },
   setOutputDir: (outputDir) => set({ outputDir }),
   notify: (toast) => set({ toast }),
 
   generate: async (topic, count) => {
-    const { template } = get()
-    set({ generating: true, generateError: null })
+    const { template, difficulty } = get()
+    set({ generating: true, generateError: null, lastGen: { topic, count } })
     try {
-      const res = await window.studio.content.generate({ template, topic, count, language: 'tr' })
+      const res = await window.studio.content.generate({
+        template,
+        topic,
+        count,
+        language: 'tr',
+        difficulty,
+        nonce: Date.now() % 1000000
+      })
       if (!res.ok || !res.content) {
         set({ generating: false, generateError: res.error ?? 'İçerik üretilemedi.' })
         return
