@@ -13,7 +13,8 @@ export const EmptyState: React.FC<{
   hint: string
   background?: string
   fontColor?: string
-}> = ({ label, hint, background, fontColor }) => (
+  waiting?: string
+}> = ({ label, hint, background, fontColor, waiting }) => (
   <PaperBackground background={background ?? COLORS.paper} fontColor={fontColor ?? COLORS.ink}>
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 30, padding: 100, boxSizing: 'border-box' }}>
       <div style={{ ...display, fontSize: 78, lineHeight: 0.98, textAlign: 'center' }}>{label}</div>
@@ -30,7 +31,7 @@ export const EmptyState: React.FC<{
           padding: '14px 26px'
         }}
       >
-        İÇERİK BEKLENİYOR
+        {waiting ?? 'İÇERİK BEKLENİYOR'}
       </div>
     </AbsoluteFill>
   </PaperBackground>

@@ -202,8 +202,8 @@ export interface ProjectSettings {
 }
 
 export interface SyncedAudio {
-  /** "question" | "answer" */
-  kind: 'question' | 'answer'
+  /** "question" | "answer" | "cta" (tek seferlik beğen/takip et çağrısı) */
+  kind: 'question' | 'answer' | 'cta'
   /** public/ altındaki yol, örn. "audio/quiz-q1-question.mp3" */
   file: string
   /** saniye */
@@ -300,6 +300,8 @@ export interface RenderProgressEvent {
 /* API'ler                                                             */
 /* ------------------------------------------------------------------ */
 
+export type Language = 'tr' | 'en'
+
 export interface AppSettings {
   apiKey: string
   voice: VoiceSettings
@@ -307,6 +309,10 @@ export interface AppSettings {
   render: RenderSettings
   geminiModel: string
   lastExportDir?: string
+  /** Video/içerik/seslendirme dili + kanal markası */
+  language: Language
+  channelTr: string
+  channelEn: string
 }
 
 /** Kısmi ayar güncellemesi (iç içe alanlar da kısmi olabilir). */
@@ -314,6 +320,9 @@ export interface SettingsPatch {
   apiKey?: string
   geminiModel?: string
   lastExportDir?: string
+  language?: Language
+  channelTr?: string
+  channelEn?: string
   theme?: Partial<ThemeSettings>
   voice?: Partial<VoiceSettings>
   render?: Partial<RenderSettings>
@@ -349,6 +358,8 @@ export interface VoiceRequest {
   text: string
   /** Kaydedilecek dosya adı (public/audio/ altına) */
   fileName: string
+  /** Seslendirme dili (TR/EN) — Edge yedeğinde doğru locale seçimi için */
+  language?: Language
   apiKey?: string
   model?: string
 }
@@ -358,7 +369,7 @@ export interface GeneratedAudio {
   file?: string
   durationSeconds?: number
   error?: string
-  engine?: 'gemini' | 'edge'
+  engine?: 'gemini' | 'edge' | 'sapi'
   voice?: string
   /** İstenen motor başarısız olup yedek motor kullanıldı mı? */
   fallbackUsed?: boolean
@@ -368,6 +379,6 @@ export interface SynthPack {
   ok: boolean
   /** Kullanıcıya gösterilecek temiz özet (ham hata yığını değil) */
   summary?: string
-  files: Array<{ key: string; file: string; durationSeconds: number; kind: 'question' | 'answer'; engine?: string }>
+  files: Array<{ key: string; file: string; durationSeconds: number; kind: 'question' | 'answer' | 'cta'; engine?: string }>
   warnings: string[]
 }

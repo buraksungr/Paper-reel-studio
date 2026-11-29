@@ -1,17 +1,21 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
+import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { DuelItem, DuelProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
-import { buildDuelTimeline } from '@shared/timeline'
+import { buildDuelTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
-import { RedBadge } from './components/Badge'
+import { BrandTag, RedBadge  } from './components/Badge'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 import { Sequence } from 'remotion'
 
 export interface DuelVideoProps {
+  lang?: 'tr' | 'en'
+  /** Kanal markası (CluePaperTR / CluePaper) */
+  channel?: string
   content: DuelProjectContent
   theme: ThemeSettings
   render: RenderSettings
@@ -20,7 +24,9 @@ export interface DuelVideoProps {
 
 const PAD_X = 64
 
-export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, voice }) => {
+export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+  const T = labels(lang)
+  const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const timeline = buildDuelTimeline(content, { render })
@@ -34,19 +40,21 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
   const duelItems = asArray<DuelItem>(content?.items)
   const duel = duelItems[activeIndex] ?? duelItems[0]
   if (!duelItems.length || !duel) {
-    return <EmptyState label="DÜELLO" hint="Bu projede henüz düello yok. Sağdaki editörden öğe ekleyin." background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={T.duelFormat} hint={T.emptyDuel} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
-  const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
+  const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
     : frame < item.countdownStart
       ? 'prompt'
-      : frame < item.revealStart
+      : frame < countdownEndOf(item)
         ? 'countdown'
-        : 'reveal'
+        : frame < item.revealStart
+          ? 'cta'
+          : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((item.revealStart - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
 
   const winner: 'a' | 'b' | null = duel
     ? duel.compare === 'higher'
@@ -62,17 +70,18 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
+          <BrandTag name={brand} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 26 }}>
             <DuelMiniCard letter="A" />
             <RedBadge label="" value="VS" size={150} rotate={-10} />
             <DuelMiniCard letter="B" />
           </div>
           <div style={{ ...display, fontSize: 96, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || 'HANGİSİ DAHA?', 13).map((l, i) => (
+            {wrapBalanced(content.title || T.duelFormat, 13).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>İKİLİ DÜELLO</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.duelFormat}</div>
         </AbsoluteFill>
       </PaperBackground>
     )
@@ -82,14 +91,15 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
-          <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+          <BrandTag name={brand} />
+          <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', color: COLORS.ink, border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
-            {duelItems.length} DÜELLO BİTTİ
+            {duelItems.length} {T.duelsDone}
           </div>
         </AbsoluteFill>
       </PaperBackground>
@@ -103,7 +113,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
       <AbsoluteFill>
         {/* üst künye */}
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{content.title || 'İKİLİ DÜELLO'}</div>
+          <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{content.title || T.duelFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {duelItems.length}
           </div>
@@ -144,21 +154,21 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
         {/* alt bant */}
         <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom - 30, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
-            {phase === 'prompt' ? 'KARAR VER' : phase === 'countdown' ? 'GERİ SAYIM' : 'SONUÇ'}
+            {phase === 'prompt' ? T.decide : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.result}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>
-            {duel.compare === 'higher' ? 'BÜYÜK OLAN KAZANIR' : 'KÜÇÜK OLAN KAZANIR'}
+            {duel.compare === 'higher' ? T.biggerWins : T.smallerWins}
           </div>
         </div>
 
         {/* rozet */}
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
-            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}
-            pop={phase === 'countdown' && item ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
+            pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
         </div>
       </AbsoluteFill>
@@ -171,6 +181,11 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
           </Sequence>
         ) : null}
       </Sequence>
+      {item.ctaStart !== undefined && item.ctaEnd !== undefined ? (
+        <Sequence from={item.ctaStart} layout="none" durationInFrames={Math.max(2, item.ctaEnd - item.ctaStart)}>
+          <VoiceClip audio={content.audio?.['d1-cta']} volume={voice.enabled ? voice.volume : 0} />
+        </Sequence>
+      ) : null}
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`d${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
@@ -231,7 +246,7 @@ const DuelCard: React.FC<{
   side: 'A' | 'B'
   label: string
   display: string
-  phase: 'prompt' | 'countdown' | 'reveal' | 'idle'
+  phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle'
   revealStart: number
   isWinner: boolean
   tint: boolean

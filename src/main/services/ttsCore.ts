@@ -57,6 +57,8 @@ export function wavDurationSeconds(filePath: string): number {
 export interface VoiceParams {
   engine: 'gemini' | 'edge'
   voice: string
+  /** Seslendirme dili: TR/EN — Gemini istemi ve Edge ses seçimi buna göre */
+  language?: 'tr' | 'en'
   /** Edge yedeğinde tercih edilen geçerli Neural ses (örn. tr-TR-AhmetNeural) */
   preferredEdgeVoice?: string
   rate: number
@@ -96,7 +98,7 @@ export async function geminiTts(params: VoiceParams): Promise<Buffer> {
 
 async function geminiTtsOnce(params: VoiceParams, model: string): Promise<Buffer> {
   if (!params.apiKey) throw new Error('Gemini TTS için Google AI Studio API anahtarı gerekli.')
-  const voice = params.voice || 'Kore'
+  const voice = params.voice || 'Sadaltager'
   const rate = Math.max(0.6, Math.min(1.6, params.rate || 1))
   const speedHint =
     rate > 1.06
@@ -104,7 +106,19 @@ async function geminiTtsOnce(params: VoiceParams, model: string): Promise<Buffer
       : rate < 0.94
         ? 'Sakin ve yavaş konuş.'
         : 'Doğal bir sunucu temposunda konuş.'
-  const prompt = `Türkçe bir bilgi yarışması sunucusu gibi, sıcak ve net bir tonda oku:
+  const en = params.language === 'en'
+  const speedHintEn =
+    rate > 1.06
+      ? 'Speak a little faster, with energy.'
+      : rate < 0.94
+        ? 'Speak calmly and slowly.'
+        : 'Speak at a natural game-show host pace.'
+  const prompt = en
+    ? `Read this like a warm, clear English quiz-show host:
+${params.text}
+
+${speedHintEn} Read only the text; do not add titles, notes or any other language.`
+    : `Türkçe bir bilgi yarışması sunucusu gibi, sıcak ve net bir tonda oku:
 ${params.text}
 
 ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle ekleme.`
@@ -158,6 +172,9 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
 
 export const EDGE_VOICE_FEMALE = 'tr-TR-EmelNeural'
 export const EDGE_VOICE_MALE = 'tr-TR-AhmetNeural'
+/** İngilizce mod: ücretsiz Microsoft Neural EN sesleri */
+export const EDGE_VOICE_FEMALE_EN = 'en-US-AvaNeural'
+export const EDGE_VOICE_MALE_EN = 'en-US-AndrewNeural'
 
 /** Gemini ön tanımlı sesi → ücretsiz Microsoft Neural Türkçe karşılığı. */
 const GEMINI_TO_EDGE: Record<string, string> = {
@@ -172,6 +189,25 @@ const GEMINI_TO_EDGE: Record<string, string> = {
   Zephyr: EDGE_VOICE_FEMALE
 }
 
+/** Gemini ön tanımlı sesi → ücretsiz Microsoft Neural İNGİLİZCE karşılığı. */
+const GEMINI_TO_EDGE_EN: Record<string, string> = {
+  Sadaltager: EDGE_VOICE_MALE_EN,
+  Kore: EDGE_VOICE_FEMALE_EN,
+  Puck: EDGE_VOICE_MALE_EN,
+  Charon: EDGE_VOICE_MALE_EN,
+  Fenrir: EDGE_VOICE_MALE_EN,
+  Aoede: EDGE_VOICE_FEMALE_EN,
+  Leda: EDGE_VOICE_FEMALE_EN,
+  Orus: EDGE_VOICE_MALE_EN,
+  Zephyr: EDGE_VOICE_FEMALE_EN
+}
+
+/** Dile göre varsayılan ücretsiz Edge sesi */
+export function defaultEdgeVoice(language?: 'tr' | 'en', female = false): string {
+  if (language === 'en') return female ? EDGE_VOICE_FEMALE_EN : EDGE_VOICE_MALE_EN
+  return female ? EDGE_VOICE_FEMALE : EDGE_VOICE_MALE
+}
+
 /** 'tr-TR-AhmetNeural' gibi geçerli bir Edge ses adı mı? */
 export function isEdgeVoiceName(voice: string | undefined): boolean {
   return /^[a-z]{2}-[A-Z]{2}-\w+Neural$/i.test((voice ?? '').split('|')[0])
@@ -181,13 +217,19 @@ export function isEdgeVoiceName(voice: string | undefined): boolean {
  * Edge motoruna ASLA Gemini ses adı gitmemesini garantiler: Gemini adı
  * (Sadaltager, Kore…) geçerli bir tr-TR Neural sese eşlenir; perde eki korunur.
  */
-export function edgeVoiceFor(requested: string | undefined, preferred?: string): string {
+export function edgeVoiceFor(requested: string | undefined, preferred?: string, language?: 'tr' | 'en'): string {
   const suffix = (requested ?? '').includes('|') ? `|${(requested ?? '').split('|').slice(1).join('|')}` : ''
   const base = (requested ?? '').split('|')[0]
-  if (isEdgeVoiceName(base)) return `${base}${suffix}`
+  const en = language === 'en'
+  // Geçerli bir Neural adı mı? Dil moduna uymuyorsa (ör. EN modda tr-TR sesi)
+  // o dilin varsayılan sesine geçilir — ses ile metin dili asla ayrışmaz.
+  const localeOk = (name: string) => (en ? /^en-/i.test(name) : /^tr-/i.test(name))
+  if (isEdgeVoiceName(base) && localeOk(base)) return `${base}${suffix}`
   const prefBase = (preferred ?? '').split('|')[0]
-  if (isEdgeVoiceName(prefBase)) return preferred as string
-  return `${GEMINI_TO_EDGE[base] ?? EDGE_VOICE_MALE}${suffix}`
+  if (isEdgeVoiceName(prefBase) && localeOk(prefBase)) return preferred as string
+  const female = /Kore|Aoede|Leda|Zephyr/i.test(base) || /Emel|Ava|Female/i.test(`${base} ${prefBase}`)
+  const table = en ? GEMINI_TO_EDGE_EN : GEMINI_TO_EDGE
+  return `${table[base] ?? defaultEdgeVoice(language, female)}${suffix}`
 }
 
 /** Yoğunluk/ağ hatası mı? (503/429/high demand/fetch failed/boş veri) */
@@ -233,8 +275,8 @@ export async function edgeTts(params: VoiceParams): Promise<Buffer> {
   }
   const mod = (await import('msedge-tts')) as unknown as EdgeModule
   // Gemini ses adı ASLA buraya ulaşmaz: geçerli tr-TR Neural sese eşlenir
-  const voice = edgeVoiceFor(params.voice, params.preferredEdgeVoice)
-  const locale = voice.split('-').slice(0, 2).join('-') || 'tr-TR'
+  const voice = edgeVoiceFor(params.voice, params.preferredEdgeVoice, params.language)
+  const locale = voice.split('-').slice(0, 2).join('-') || (params.language === 'en' ? 'en-US' : 'tr-TR')
   const tts = new mod.MsEdgeTTS()
   const prosody: { rate?: number; volume?: number; pitch?: string } = {
     rate: Math.max(0.6, Math.min(1.6, params.rate || 1)),
@@ -255,6 +297,74 @@ export async function edgeTts(params: VoiceParams): Promise<Buffer> {
   })
   const buf = Buffer.concat(chunks)
   if (buf.length < 512) throw new Error('Ücretsiz seslendirme (edge-tts) boş yanıt döndürdü. İnternet bağlantınızı kontrol edin.')
+  return buf
+}
+
+/* ------------------- Yerel yedek: Windows SAPI --------------------- */
+
+/** Üretilen klip geçerli mi? (boyut > 1 KB + doğru başlık) */
+export function isValidAudioClip(buf: Buffer | null | undefined, isWav = true): boolean {
+  if (!buf || buf.length < 1024) return false
+  if (!isWav) return true
+  return buf.length >= 44 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE'
+}
+
+/**
+ * ÜÇÜNCÜ ve tamamen yerli yedek: Windows System.Speech (SAPI) ile WAV üretimi.
+ * İnternet gerektirmez; PowerShell üzerinden çalışır. Yalnızca Windows'ta.
+ */
+export async function sapiTts(params: {
+  text: string
+  language?: 'tr' | 'en'
+  rate?: number
+  volume?: number
+  outFile: string
+}): Promise<Buffer> {
+  if (process.platform !== 'win32') throw new Error('Yerel seslendirme (Windows SAPI) yalnızca Windows’ta kullanılabilir.')
+  const text = (params.text ?? '').trim()
+  if (!text) throw new Error('SAPI: seslendirilecek metin boş.')
+  const { writeFileSync: wf, mkdtempSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  const dir = mkdtempSync(join(tmpdir(), 'prs-sapi-'))
+  const txtPath = join(dir, 'text.txt')
+  const psPath = join(dir, 'speak.ps1')
+  wf(txtPath, text, 'utf8')
+  const culture = params.language === 'en' ? 'en' : 'tr'
+  // rate: -10..10 (SAPI), volume: 0..100
+  const rate = Math.max(-10, Math.min(10, Math.round(((params.rate ?? 1) - 1) * 10)))
+  const volume = Math.max(0, Math.min(100, Math.round((params.volume ?? 1) * 100)))
+  const out = params.outFile.replace(/'/g, "''")
+  const ps = `Add-Type -AssemblyName System.Speech
+$ErrorActionPreference = 'Stop'
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$voice = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like '${culture}*' -and $_.Enabled } | Select-Object -First 1
+if ($voice) { $synth.SelectVoice($voice.VoiceInfo.Name) }
+$synth.Rate = ${rate}
+$synth.Volume = ${volume}
+$text = [System.IO.File]::ReadAllText('${txtPath.replace(/'/g, "''")}', [System.Text.Encoding]::UTF8)
+$synth.SetOutputToWaveFile('${out}')
+$synth.Speak($text)
+$synth.SetOutputToNull()
+$synth.Dispose()
+`
+  wf(psPath, ps, 'utf8')
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psPath],
+      { windowsHide: true }
+    )
+    let stderr = ''
+    child.stderr.on('data', (d) => (stderr += d.toString()))
+    child.on('error', (e) => reject(new Error(`Windows seslendirme başlatılamadı: ${e.message}`)))
+    child.on('close', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`Windows seslendirme hatası (${code}): ${stderr.split('\n').slice(-3).join(' ')}`))
+    })
+  })
+  const buf = readFileSync(params.outFile)
+  if (!isValidAudioClip(buf)) throw new Error('Windows seslendirme geçerli bir WAV üretmedi (dosya boş/bozuk).')
   return buf
 }
 

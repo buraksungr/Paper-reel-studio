@@ -14,7 +14,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
 }
 
 export const App: React.FC = () => {
-  const { init, loaded, themeMode, setThemeMode, template, toast, notify } = useStudio()
+  const { init, loaded, themeMode, setThemeMode, template, toast, notify, settings, patchSettings } = useStudio()
 
   useEffect(() => {
     void init()
@@ -54,6 +54,20 @@ export const App: React.FC = () => {
         </div>
         <span className="sub">{TEMPLATE_NAMES[template]}</span>
         <div className="spacer" />
+        <div className="segmented" role="group" aria-label="Dil / kanal modu" title="Kanal adı ve video dili">
+          <button
+            className={settings.language === 'tr' ? 'on' : ''}
+            onClick={() => patchSettings({ language: 'tr' })}
+          >
+            TR · {settings.channelTr || 'CluePaperTR'}
+          </button>
+          <button
+            className={settings.language === 'en' ? 'on' : ''}
+            onClick={() => patchSettings({ language: 'en' })}
+          >
+            EN · {settings.channelEn || 'CluePaper'}
+          </button>
+        </div>
         <div className="segmented" role="group" aria-label="Görünüm modu">
           <button className={themeMode === 'light' ? 'on' : ''} onClick={() => setThemeMode('light')}>
             ☀ Açık

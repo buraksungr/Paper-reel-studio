@@ -128,3 +128,27 @@ export const TopStrip: React.FC<{ text: string; right?: string; accent?: string 
     ) : null}
   </div>
 )
+
+/**
+ * Kanal markası etiketi (CluePaperTR / CluePaper).
+ * Videolarda "Paper Reel Studio" yazmaz; intro ve kapanışta kanal adı görünür.
+ */
+export const BrandTag: React.FC<{ name: string; size?: number }> = ({ name, size = 26 }) => {
+  if (!name) return null
+  return (
+    <div
+      style={{
+        fontFamily: FONTS.sans,
+        fontWeight: 800,
+        fontSize: size,
+        letterSpacing: '0.3em',
+        textTransform: 'uppercase',
+        color: COLORS.ink,
+        borderBottom: `4px solid ${COLORS.ink}`,
+        paddingBottom: 10
+      }}
+    >
+      {name}
+    </div>
+  )
+}

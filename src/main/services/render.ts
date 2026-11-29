@@ -47,11 +47,14 @@ const FILE_PREFIX: Record<TemplateId, string> = {
   clue: 'Unluyu-Tani'
 }
 import { binariesInfo } from './binaries'
-import { addSilentAudio, ffmpegStderrTail, meaningfulErrorTail, probeMediaRetry, remuxAudioUniform } from './mediaTools'
+import { channelFor } from '@shared/i18n'
+import { addSilentAudio, ffmpegStderrTail, meaningfulErrorTail, muxFaststart, probeMediaRetry, remuxAudioUniform } from './mediaTools'
 
 export interface RenderJob {
   template: TemplateId
   content: AnyProjectContent
+  lang?: 'tr' | 'en'
+  channel?: string
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
@@ -302,6 +305,8 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
 
       const inputProps = {
         content: job.content,
+        lang: job.lang ?? 'tr',
+        channel: (job.channel ?? '').trim() || channelFor(job.lang ?? 'tr'),
         theme: job.theme,
         render: job.render,
         voice: job.voice
@@ -393,11 +398,20 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
           `MP4 doğrulanamadı (ffprobe): ${probe.width}x${probe.height} ${probe.videoCodec} süre=${probe.duration.toFixed(1)}s\nFFmpeg logu (son satırlar):\n${probe.stderr || ffmpegStderrTail(15) || 'Bilinmeyen ffprobe hatası.'}`
         )
       }
-      copyFileSync(tmpOut, outputPath)
+      // 3. faz: hedef MP4'e paketleme (video kopyalanır, ses AAC 192k + faststart)
+      const mux = await muxFaststart(tmpOut, outputPath)
+      if (!mux.ok) {
+        // FFmpeg paketleyemezse (örn. hedef klasör kilidi) ham kopyaya düş
+        warnings.push(`Faststart paketleme yapılamadı, dosya kopyalandı: ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
+        copyFileSync(tmpOut, outputPath)
+      }
       const size = existsSync(outputPath) ? statSync(outputPath).size : 0
       const finalProbe = await probeMediaRetry(outputPath)
       if (!finalProbe.ok || size < 1024) {
         throw new Error(`Hedef dosya doğrulanamadı (${size} B): ${finalProbe.stderr || ffmpegStderrTail(15) || 'ffprobe hatası'}`)
+      }
+      if (!finalProbe.audioCodec) {
+        throw new Error(`Çıktıda ses rayı yok (ffprobe): ${ffmpegStderrTail(15) || 'ses akışı bulunamadı'}`)
       }
       send({
         phase: 'done',

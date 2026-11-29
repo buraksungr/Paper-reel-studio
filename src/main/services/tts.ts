@@ -1,10 +1,19 @@
 import { app, ipcMain, shell } from 'electron'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { SettingsStore } from '../store'
 import type { GeneratedAudio, VoiceRequest } from '@shared/types'
-import { edgeTts, geminiTts, isBusyTtsError, normalizeToWav, probeDurationSeconds, withTtsRetry } from './ttsCore'
+import {
+  edgeTts,
+  geminiTts,
+  isBusyTtsError,
+  isValidAudioClip,
+  normalizeToWav,
+  probeDurationSeconds,
+  sapiTts,
+  withTtsRetry
+} from './ttsCore'
 
 export { probeDurationSeconds } from './ttsCore'
 
@@ -60,6 +69,7 @@ export async function synthesizeVoice(
         geminiTts({
           engine: 'gemini',
           voice: opts.voice || settings.voice.geminiVoice,
+          language: opts.language ?? settings.language ?? 'tr',
           rate: opts.rate,
           volume: opts.volume,
           text: opts.text,
@@ -68,6 +78,7 @@ export async function synthesizeVoice(
         }),
       isBusyTtsError
     )
+    if (!isValidAudioClip(wav)) throw new Error('Gemini TTS geçerli bir WAV üretmedi (başlık/boyut hatalı).')
     const raw = join(tmpDir, `${base}-${Date.now()}.wav`)
     writeFileSync(raw, wav)
     try {
@@ -86,6 +97,7 @@ export async function synthesizeVoice(
           engine: 'edge',
           voice: opts.engine === 'edge' ? opts.voice || settings.voice.edgeVoice : opts.voice,
           preferredEdgeVoice: settings.voice.edgeVoice,
+          language: opts.language ?? settings.language ?? 'tr',
           rate: opts.rate,
           volume: opts.volume,
           text: opts.text
@@ -93,6 +105,9 @@ export async function synthesizeVoice(
       isBusyTtsError
     )
     const isWav = buf.length > 4 && buf.toString('ascii', 0, 4) === 'RIFF'
+    if (isWav ? !isValidAudioClip(buf) : buf.length < 1024) {
+      throw new Error('Ücretsiz seslendirme (edge-tts) geçerli ses verisi döndürmedi.')
+    }
     const raw = join(tmpDir, `${base}-${Date.now()}.${isWav ? 'wav' : 'mp3'}`)
     writeFileSync(raw, buf)
     try {
@@ -103,7 +118,31 @@ export async function synthesizeVoice(
     }
   }
 
-  const order = opts.engine === 'gemini' ? [attemptGemini, attemptEdge] : [attemptEdge, attemptGemini]
+  /**
+   * ÜÇÜNCÜ yedek: Windows'un kendi sesi (System.Speech / SAPI). İnternet ve
+   * API anahtarı gerektirmez; Gemini ve edge-tts ikisi de düşerse devreye
+   * girer, böylece seslendirme Windows'ta asla tamamen sessiz kalmaz.
+   */
+  const attemptSapi = async () => {
+    const raw = join(tmpDir, `${base}-sapi-${Date.now()}.wav`)
+    const buf = await sapiTts({
+      text: opts.text,
+      language: opts.language ?? settings.language ?? 'tr',
+      rate: opts.rate,
+      volume: opts.volume,
+      outFile: raw
+    })
+    try {
+      const written = await finishAudio(raw, base, 'sapi')
+      return { ...written, fallbackUsed: true }
+    } finally {
+      rmSync(raw, { force: true })
+      void buf
+    }
+  }
+
+  const order =
+    opts.engine === 'gemini' ? [attemptGemini, attemptEdge, attemptSapi] : [attemptEdge, attemptGemini, attemptSapi]
   for (const attempt of order) {
     try {
       return await attempt()
@@ -114,7 +153,7 @@ export async function synthesizeVoice(
   return { ok: false, error: errors.join(' | ') }
 }
 
-async function finishAudio(rawPath: string, base: string, engine: 'gemini' | 'edge'): Promise<GeneratedAudio> {
+async function finishAudio(rawPath: string, base: string, engine: 'gemini' | 'edge' | 'sapi'): Promise<GeneratedAudio> {
   const dirs = publicAudioDirs()
   let firstFile: string | null = null
   for (const dir of dirs) {
@@ -122,7 +161,17 @@ async function finishAudio(rawPath: string, base: string, engine: 'gemini' | 'ed
     await normalizeToWav(rawPath, join(dir, `${base}.wav`))
     firstFile ??= `audio/${base}.wav`
   }
-  const durationSeconds = await probeDurationSeconds(join(dirs[0], `${base}.wav`))
+  // Her klip doğrulanır: >1 KB + geçerli RIFF/WAV başlığı. Bozuksa bu motor
+  // başarısız sayılır ve zincir bir sonraki ücretsiz motora geçer.
+  const primary = join(dirs[0], `${base}.wav`)
+  const written = existsSync(primary) ? readFileSync(primary) : null
+  if (!isValidAudioClip(written)) {
+    throw new Error(`Ses klibi doğrulanamadı (${written ? `${written.length} B` : 'dosya yok'}): geçersiz WAV başlığı veya boş klip.`)
+  }
+  const durationSeconds = await probeDurationSeconds(primary)
+  if (!(durationSeconds > 0.05)) {
+    throw new Error(`Ses klibi doğrulanamadı: süre ölçülemedi (${durationSeconds}s).`)
+  }
   return { ok: true, file: firstFile ?? undefined, durationSeconds, engine }
 }
 

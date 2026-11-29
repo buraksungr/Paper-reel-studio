@@ -146,6 +146,29 @@ export async function addSilentAudio(file: string): Promise<{ ok: boolean; stder
   return { ok: false, stderr: run.stderr }
 }
 
+/**
+ * Son faz: geçici video + ses rayını hedef MP4'e `-c:v copy -c:a aac 192k`
+ * ile paketler ve `+faststart` ile web/Reels oynatımına hazırlar.
+ * Ham stdin pipe kullanılmaz; her şey dosya üzerinden yürür.
+ */
+export async function muxFaststart(input: string, output: string): Promise<{ ok: boolean; stderr: string }> {
+  const run = await runFfmpeg([
+    '-i', input,
+    '-map', '0:v:0',
+    '-map', '0:a:0?',
+    '-c:v', 'copy',
+    '-c:a', 'aac',
+    '-b:a', '192k',
+    '-ar', '44100',
+    '-ac', '2',
+    '-movflags', '+faststart',
+    '-shortest',
+    output
+  ])
+  const ok = run.code === 0 && existsSync(output) && statSync(output).size > 1024
+  return { ok, stderr: run.stderr }
+}
+
 /** Hata mesajından FFmpeg/stderr'in son anlamlı satırlarını süzer. */
 export function meaningfulErrorTail(message: string): string {
   const lines = message

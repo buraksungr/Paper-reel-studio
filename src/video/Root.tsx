@@ -6,6 +6,7 @@ import type {
   DuelProjectContent,
   OrderProjectContent,
   QuizProjectContent,
+  Language,
   RenderSettings,
   ShellProjectContent,
   ThemeSettings,
@@ -13,6 +14,8 @@ import type {
 } from '@shared/types'
 
 interface BaseCompositionProps {
+  lang: Language
+  channel: string
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
@@ -61,10 +64,13 @@ import {
   buildQuizTimeline,
   buildShellTimeline
 } from '@shared/timeline'
+import { CHANNEL_DEFAULTS } from '@shared/i18n'
 import { prepareCrossword } from '@shared/puzzle'
 import { VIDEO } from '@shared/theme'
 
 const baseProps = {
+  lang: DEFAULT_SETTINGS.language,
+  channel: CHANNEL_DEFAULTS[DEFAULT_SETTINGS.language],
   theme: DEFAULT_SETTINGS.theme,
   render: DEFAULT_SETTINGS.render,
   voice: DEFAULT_SETTINGS.voice

@@ -236,6 +236,34 @@ export class GeminiHttpError extends Error {
 }
 
 /** Model kullanımdan kalktı / bulunamadı hatası mı? */
+/**
+ * Çıktı dili zorunluluğu: seçilen dil modunda TÜM kullanıcıya görünen metinler
+ * (başlık, soru, şık, ipucu, etiket, açıklama) doğal ve akıcı olmalı.
+ * JSON anahtarları değişmez; yalnızca değerlerin dili değişir.
+ */
+function languageBlock(language: string, template: string): string {
+  const en = language === 'en'
+  if (en) {
+    const extra =
+      template === 'crossword'
+        ? '\n- Every answer MUST be a single ENGLISH word of 4-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters).'
+        : ''
+    return `
+
+OUTPUT LANGUAGE: ENGLISH (strict).
+- Every user-facing text value (title, question, options, clue, hint, label, prompt, explanation, name, display) MUST be natural, idiomatic English — as a native English quiz host would write it.
+- Do NOT output any Turkish words or Turkish characters (ç, ğ, ı, ş, ö, ü) in text values.${extra}
+- Keep every JSON key EXACTLY as specified in the schema above; translate only the values.
+- Prefer culturally international examples that an English-speaking audience knows.`
+  }
+  return `
+
+ÇIKTI DİLİ: TÜRKÇE (zorunlu).
+- Kullanıcıya görünen tüm metin değerleri (başlık, soru, şık, ipucu, etiket, açıklama, ad) doğal, akıcı ve doğru Türkçe olmalı; Türkçe karakterler (ç, ğ, ı, İ, ö, ş, ü) doğru kullanılmalı.
+- JSON anahtarlarını AYNEN koru; yalnızca değerler Türkçe olsun.
+- İngilizce kelime/örnek karıştırma (özel adlar hariç).`
+}
+
 export function isModelUnavailable(err: unknown): boolean {
   if (err instanceof GeminiHttpError) {
     if (err.status === 404) return true
@@ -597,7 +625,9 @@ export function registerContentHandlers(store: SettingsStore) {
       clue: cluePrompt
     }
     const difficulty = req.difficulty ?? 'medium'
-    const prompt = (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0)
+    const prompt =
+      (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0) +
+      languageBlock(req.language ?? settings.language ?? 'tr', req.template)
     try {
       const resilient = await generateTextResilient({
         apiKey: settings.apiKey,

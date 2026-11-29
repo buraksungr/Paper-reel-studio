@@ -1,0 +1,173 @@
+/**
+ * Çift dil (TR/EN) + kanal markası.
+ * Videolarda "Paper Reel Studio" yazmaz; kanal adı dil moduna göre
+ * CluePaperTR / CluePaper'dır (Ayarlar'dan düzenlenebilir).
+ */
+
+export type Language = 'tr' | 'en'
+
+export const CHANNEL_DEFAULTS: Record<Language, string> = {
+  tr: 'CluePaperTR',
+  en: 'CluePaper'
+}
+
+export function channelFor(lang: Language, channelTr?: string, channelEn?: string): string {
+  const custom = lang === 'tr' ? channelTr : channelEn
+  return (custom ?? '').trim() || CHANNEL_DEFAULTS[lang]
+}
+
+const TR = {
+  badgeTime: 'SÜRE',
+  badgeDone: 'TAMAM',
+  questionNo: 'SORU',
+  quizChip: 'OKU & DÜŞÜN',
+  countdown: 'GERİ SAYIM',
+  correctAnswer: 'DOĞRU CEVAP',
+  questionsDone: 'SORU TAMAMLANDI',
+  crossFormat: 'KARE BULMACA',
+  across: 'YATAY',
+  down: 'DİKEY',
+  think: 'DÜŞÜN',
+  timeRunning: 'SÜRE İŞLİYOR',
+  solved: 'ÇÖZÜLDÜ',
+  answer: 'CEVAP',
+  answerHidden: 'CEVAP GİZLİ',
+  wordsSolved: 'KELİME ÇÖZÜLDÜ',
+  ready: 'HAZIR MISIN?',
+  duelFormat: 'İKİLİ DÜELLO',
+  duelsDone: 'DÜELLO BİTTİ',
+  decide: 'KARAR VER',
+  result: 'SONUÇ',
+  biggerWins: 'BÜYÜK OLAN KAZANIR',
+  smallerWins: 'KÜÇÜK OLAN KAZANIR',
+  orderFormat: 'KRONOLOJİK SIRALA',
+  mixedOrder: 'KARIŞIK SIRA',
+  correctOrder: 'DOĞRU SIRALAMA',
+  shellFormat: 'BARDAKTA TOP',
+  shellTitle: 'TOP HANGİ BARDAKTA?',
+  followBall: 'Topu takip et, bardakları karıştırıyorum…',
+  ballWas: 'Top işte buradaydı!',
+  pickGuess: 'TAHMİNİNİ SEÇ',
+  correctCup: 'DOĞRU BARDAK',
+  watch: 'İZLE…',
+  roundsDone: 'TUR BİTTİ',
+  round: 'TUR',
+  speedSlow: 'YAVAŞ',
+  speedMedium: 'ORTA',
+  speedFast: 'ÇOK HIZLI',
+  clueFormat: 'ÜNLÜYÜ TANI',
+  clipping: 'GAZETE KUPÜRÜ',
+  outroBadgeTop: 'NE KADAR',
+  outroBadgeBottom: 'BİLDİN?',
+  ctaChip: 'BEĞEN & TAKİP ET',
+  ctaBadge: '♥',
+  starting: 'BAŞLIYOR',
+  correct: 'DOĞRU',
+  uploadPhoto: 'FOTOĞRAF YÜKLE',
+  waitingContent: 'İÇERİK BEKLENİYOR',
+  demoWord: 'KAHVE',
+  quizFallbackTitle: 'YARIŞMA',
+  emptyQuiz: 'Bu projede henüz soru yok. Sağdaki editörden soru ekleyin veya Gemini ile üretin.',
+  emptyCross: 'Bu projede henüz kelime yok. Sağdaki editörden kelime ekleyin.',
+  emptyDuel: 'Bu projede henüz düello yok. Sağdaki editörden öğe ekleyin.',
+  emptyOrder: 'Bu projede henüz sıralama turu yok. Sağdaki editörden tur ekleyin.',
+  emptyShell: 'Bu projede henüz tur yok. Sağdaki panelden yerel koreografi üretin.',
+  emptyClue: 'Bu projede henüz kupür yok. Sağdaki editörden kupür ekleyin.',
+  halftone: 'NOKTA BASKI',
+  pixel: 'PİKSEL BASKI',
+  zoom: 'YAKIN KESİT'
+} as const
+
+export type LabelKey = keyof typeof TR
+
+const EN: Record<LabelKey, string> = {
+  badgeTime: 'TIME',
+  badgeDone: 'DONE',
+  questionNo: 'QUESTION',
+  quizChip: 'READ & THINK',
+  countdown: 'COUNTDOWN',
+  correctAnswer: 'CORRECT ANSWER',
+  questionsDone: 'QUESTIONS COMPLETE',
+  crossFormat: 'CROSSWORD',
+  across: 'ACROSS',
+  down: 'DOWN',
+  think: 'THINK',
+  timeRunning: 'TIME RUNNING',
+  solved: 'SOLVED',
+  answer: 'ANSWER',
+  answerHidden: 'ANSWER HIDDEN',
+  wordsSolved: 'WORDS SOLVED',
+  ready: 'ARE YOU READY?',
+  duelFormat: 'HEAD-TO-HEAD',
+  duelsDone: 'DUELS DONE',
+  decide: 'MAKE YOUR CALL',
+  result: 'RESULT',
+  biggerWins: 'HIGHER WINS',
+  smallerWins: 'LOWER WINS',
+  orderFormat: 'CHRONOLOGICAL ORDER',
+  mixedOrder: 'MIXED ORDER',
+  correctOrder: 'CORRECT ORDER',
+  shellFormat: 'CUP BALL',
+  shellTitle: 'WHICH CUP HAS THE BALL?',
+  followBall: 'Keep your eyes on the ball, I’m shuffling the cups…',
+  ballWas: 'The ball was right here!',
+  pickGuess: 'PICK YOUR GUESS',
+  correctCup: 'CORRECT CUP',
+  watch: 'WATCH…',
+  roundsDone: 'ROUNDS DONE',
+  round: 'ROUND',
+  speedSlow: 'SLOW',
+  speedMedium: 'MEDIUM',
+  speedFast: 'ULTRA FAST',
+  clueFormat: 'GUESS THE CELEBRITY',
+  clipping: 'NEWS CLIPPING',
+  outroBadgeTop: 'HOW WELL',
+  outroBadgeBottom: 'DID YOU DO?',
+  ctaChip: 'LIKE & FOLLOW',
+  ctaBadge: '♥',
+  starting: 'STARTING',
+  correct: 'CORRECT',
+  uploadPhoto: 'UPLOAD PHOTO',
+  waitingContent: 'WAITING FOR CONTENT',
+  demoWord: 'COFFEE',
+  quizFallbackTitle: 'QUIZ',
+  emptyQuiz: 'No questions yet. Add one in the editor on the right or generate with Gemini.',
+  emptyCross: 'No words yet. Add entries in the editor on the right.',
+  emptyDuel: 'No duels yet. Add items in the editor on the right.',
+  emptyOrder: 'No ordering rounds yet. Add rounds in the editor on the right.',
+  emptyShell: 'No rounds yet. Generate a local choreography from the panel on the right.',
+  emptyClue: 'No clippings yet. Add one in the editor on the right.',
+  halftone: 'HALFTONE',
+  pixel: 'PIXEL PRINT',
+  zoom: 'CLOSE CROP'
+}
+
+export function labels(lang?: string): Record<LabelKey, string> {
+  return lang === 'en' ? EN : TR
+}
+
+/** Sunucu kalıpları (seslendirme metinleri, altyazı DEĞİL). */
+export function hostLines(lang?: string) {
+  const en = lang === 'en'
+  return {
+    /** 1. soruda, cevap açıklanmadan hemen önce — yalnızca BİR kez */
+    cta: en
+      ? 'Before we reveal the correct answer, don’t forget to like this video and follow our account.'
+      : 'Doğru cevabı görmeden önce videoyu beğenmeyi ve hesabımızı takip etmeyi unutmayın.',
+    /** 1. soru cevabı girişi */
+    answerFirst: en ? 'And the correct answer is' : 'İşte sorunun doğru cevabı',
+    /** 1. soruda CTA sonrası cevap girişi */
+    /** diğer soruların cevap girişi */
+    answerNext: en ? 'The correct answer is' : 'Doğru cevap',
+    duelAnswer: en ? 'The answer is' : 'Cevap',
+    orderAnswer: en ? 'The correct order is' : 'Doğru sıra',
+    crossAnswer: en ? 'The answer is' : 'Cevap',
+    clueAnswer: en ? 'The answer is' : 'Cevap',
+    /** Bardakta Top: videonun en başında, ilk karıştırma başlamadan — BİR kez */
+    shellCta: en
+      ? 'Before the first shuffle begins, don’t forget to like this video and follow our account.'
+      : 'İlk karıştırma başlamadan önce videoyu beğenmeyi ve bizi takip etmeyi unutmayın.',
+    shellRound: en ? 'Keep your eyes on the ball, follow it closely.' : 'Topu gözden kaçırma, topu takip et.',
+    shellWas: en ? 'The ball was under cup' : 'Top şu numaralı bardaktaydı'
+  }
+}

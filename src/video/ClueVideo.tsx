@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence, delayRender, continueRender, Easing } from 'remotion'
+import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
-import { buildClueTimeline } from '@shared/timeline'
+import { buildClueTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
-import { RedBadge } from './components/Badge'
+import { BrandTag, RedBadge  } from './components/Badge'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { mulberry32 } from '@shared/shell'
 import { wrapBalanced } from './helpers'
 
 export interface ClueVideoProps {
+  lang?: 'tr' | 'en'
+  /** Kanal markası (CluePaperTR / CluePaper) */
+  channel?: string
   content: ClueProjectContent
   theme: ThemeSettings
   render: RenderSettings
@@ -22,7 +26,9 @@ const PAD_X = 64
 const PHOTO_W = 800
 const PHOTO_H = 800
 
-export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, voice }) => {
+export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+  const T = labels(lang)
+  const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const timeline = buildClueTimeline(content, { render })
@@ -36,31 +42,34 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
   const clueItems = asArray<ClueItem>(content?.items)
   const entry: ClueItem | undefined = clueItems[activeIndex] ?? clueItems[0]
   if (!clueItems.length || !entry) {
-    return <EmptyState label="ÜNLÜYÜ TANI" hint="Bu projede henüz kupür yok. Sağdaki editörden kupür ekleyin." background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={T.clueFormat} hint={T.emptyClue} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
-  const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
+  const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
     : frame < item.countdownStart
       ? 'prompt'
-      : frame < item.revealStart
+      : frame < countdownEndOf(item)
         ? 'countdown'
-        : 'reveal'
+        : frame < item.revealStart
+          ? 'cta'
+          : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((item.revealStart - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
 
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
-          <NewspaperFrame effect="halftone" photo="" revealed={false} frame={0} fps={fps} />
+          <BrandTag name={brand} />
+          <NewspaperFrame T={T} effect="halftone" photo="" revealed={false} frame={0} fps={fps} />
           <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || 'ÜNLÜYÜ TANI', 13).map((l, i) => (
+            {wrapBalanced(content.title || T.clueFormat, 13).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>GAZETE KUPÜRÜ</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.clipping}</div>
         </AbsoluteFill>
       </PaperBackground>
     )
@@ -70,7 +79,8 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
-          <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+          <BrandTag name={brand} />
+          <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>
@@ -87,7 +97,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'ÜNLÜYÜ TANI'}</div>
+          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.clueFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {clueItems.length}
           </div>
@@ -95,7 +105,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
         {/* kupür çerçevesi */}
         <div style={{ position: 'absolute', left: (1080 - PHOTO_W - 48) / 2, top: SAFE_ZONE.top + 40 }}>
-          <NewspaperFrame effect={entry.effect} photo={entry.photo} revealed={phase === 'reveal'} frame={frame - item.revealStart} fps={fps} />
+          <NewspaperFrame T={T} effect={entry.effect} photo={entry.photo} revealed={phase === 'reveal'} frame={frame - item.revealStart} fps={fps} />
         </div>
 
         {/* ipucu satırı */}
@@ -110,8 +120,8 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
-            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}
             pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
@@ -127,6 +137,11 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
           </Sequence>
         ) : null}
       </Sequence>
+      {item.ctaStart !== undefined && item.ctaEnd !== undefined ? (
+        <Sequence from={item.ctaStart} layout="none" durationInFrames={Math.max(2, item.ctaEnd - item.ctaStart)}>
+          <VoiceClip audio={content.audio?.['k1-cta']} volume={voice.enabled ? voice.volume : 0} />
+        </Sequence>
+      ) : null}
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`k${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
@@ -147,12 +162,13 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 /* ------------------------------------------------------------------ */
 
 const NewspaperFrame: React.FC<{
+  T: Record<string, string>
   effect: ClueItem['effect']
   photo: string
   revealed: boolean
   frame: number
   fps: number
-}> = ({ effect, photo, revealed, frame, fps }) => {
+}> = ({ T, effect, photo, revealed, frame, fps }) => {
   const f = useCurrentFrame()
   const enter = spring({ frame: f, fps, config: { damping: 18, mass: 0.8 } })
   const clear = revealed ? interpolate(frame, [0, Math.max(1, Math.round(0.9 * fps))], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }) : 0
@@ -174,7 +190,7 @@ const NewspaperFrame: React.FC<{
         {photo ? (
           <EffectLayer effect={effect} photo={photo} clear={clear} />
         ) : (
-          <PlaceholderPhoto clear={clear} />
+          <PlaceholderPhoto T={T} clear={clear} />
         )}
         {/* kağıt greni */}
         <div
@@ -188,9 +204,9 @@ const NewspaperFrame: React.FC<{
         />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, color: COLORS.ink }}>
-        <span style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.22em' }}>GAZETE KUPÜRÜ</span>
+        <span style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.22em' }}>{T.clipping}</span>
         <span style={{ ...sans, fontWeight: 700, fontSize: 18, letterSpacing: '0.1em', color: COLORS.inkSoft }}>
-          {effect === 'halftone' ? 'NOKTA BASKI' : effect === 'pixel' ? 'PİKSEL BASKI' : 'YAKIN KESİT'}
+          {effect === 'halftone' ? T.halftone : effect === 'pixel' ? T.pixel : T.zoom}
         </span>
       </div>
     </div>
@@ -309,7 +325,7 @@ const EffectLayer: React.FC<{ effect: ClueItem['effect']; photo: string; clear: 
   )
 }
 
-const PlaceholderPhoto: React.FC<{ clear: number }> = ({ clear }) => (
+const PlaceholderPhoto: React.FC<{ T: Record<string, string>; clear: number }> = ({ T, clear }) => (
   <div
     style={{
       position: 'absolute',
@@ -322,7 +338,7 @@ const PlaceholderPhoto: React.FC<{ clear: number }> = ({ clear }) => (
     }}
   >
     <div style={{ backgroundColor: COLORS.white, color: COLORS.ink, border: `5px solid ${COLORS.ink}`, padding: '18px 26px', ...sans, fontWeight: 800, fontSize: 30, letterSpacing: '0.14em', opacity: 1 - clear * 0.6 }}>
-      FOTOĞRAF YÜKLE
+      {T.uploadPhoto}
     </div>
   </div>
 )

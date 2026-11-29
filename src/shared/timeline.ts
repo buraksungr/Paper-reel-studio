@@ -29,6 +29,12 @@ export interface ItemTimeline {
   start: number
   /** Soru/ipucu okuma fazı bitişi (countdown başlangıcı) */
   countdownStart: number
+  /**
+   * Tek seferlik "beğen & takip et" anonsu (yalnızca 1. soruda, geri sayım
+   * bittikten hemen sonra, cevap açıklanmadan önce). Yoksa undefined.
+   */
+  ctaStart?: number
+  ctaEnd?: number
   /** Geri sayım bitişi / cevap anı */
   revealStart: number
   /** Öğe bitiş karesi (hariç) */
@@ -40,6 +46,11 @@ export interface Timeline {
   totalFrames: number
   introFrames: number
   outroFrames: number
+  /**
+   * Bardakta Top: video en başındaki tek seferlik beğen/takip et anonsu
+   * (ilk karıştırmadan önce). Diğer şablonlarda 0.
+   */
+  introCtaFrames: number
   /** Intro sonrası öğe listesi */
   items: ItemTimeline[]
 }
@@ -55,6 +66,23 @@ function clampFrames(value: number, min: number, max: number): number {
 function audioFrames(audio: SyncedAudio | undefined, fps: number): number {
   if (!audio?.durationSeconds || !Number.isFinite(audio.durationSeconds)) return 0
   return Math.round(audio.durationSeconds * fps)
+}
+
+/**
+ * Tek seferlik beğen/takip et anonsunun gerçek klip süresi (kare).
+ * Süre SES DOSYASINDAN ölçülür; böylece anons asla kesilmez veya
+ * cevap açıklamasıyla üst üste binmez.
+ */
+function ctaFrames(content: unknown, prefix: string, fps: number): number {
+  const rec = content as { audio?: Record<string, SyncedAudio> }
+  const frames = audioFrames(rec?.audio?.[`${prefix}1-cta`], fps)
+  return frames > 0 ? frames + Math.round(0.25 * fps) : 0
+}
+
+/** Bir öğe için geri sayımın bittiği kare (CTA varsa CTA başlangıcı). */
+export function countdownEndOf(item: ItemTimeline | undefined): number {
+  if (!item) return 0
+  return item.ctaStart ?? item.revealStart
 }
 
 export interface TimelineOptions {
@@ -79,6 +107,7 @@ export function buildQuizTimeline(
   let cursor = introFrames
 
   asArray<unknown>(content?.questions).forEach((_q, index) => {
+    const prefix = 'q'
     const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `q${index + 1}-question`), fps)
     const aAudio = audioFrames(
       content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `q${index + 1}-answer`),
@@ -89,14 +118,19 @@ export function buildQuizTimeline(
 
     const start = cursor
     const countdownStart = start + prompt
-    const revealStart = countdownStart + countdown
+    // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
+    // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
     const end = revealStart + reveal
-    items.push({ index, start, countdownStart, revealStart, end })
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
 
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }
 
 /** Kare bulmaca zaman çizelgesi — her ipucu bir "öğe"dir */
@@ -114,6 +148,7 @@ export function buildCrosswordTimeline(
   let cursor = introFrames
 
   asArray<CrosswordClue>(content?.clues).forEach((clueRaw, index) => {
+    const prefix = 'c'
     const cueAudio = audioFrames(
       content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `c${index + 1}-question`),
       fps
@@ -137,14 +172,19 @@ export function buildCrosswordTimeline(
     )
     const start = cursor
     const countdownStart = start + prompt
-    const revealStart = countdownStart + countdown
+    // Tek seferlik beğen/takip et anonsu: yalnızca 1. ipucunda, geri sayım
+    // bittikten hemen sonra, cevap harfleri açılmadan önce.
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
     const end = revealStart + fill
-    items.push({ index, start, countdownStart, revealStart, end })
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
 
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }
 
 function content2audio(content: { audio?: Record<string, SyncedAudio> }, key: string): SyncedAudio | undefined {
@@ -195,19 +235,23 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
   const items: ItemTimeline[] = []
   let cursor = introFrames
   asArray<unknown>(content?.items).forEach((_item, index) => {
+    const prefix = 'd'
     const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `d${index + 1}-question`), fps)
     const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `d${index + 1}-answer`), fps)
     const prompt = clampFrames(Math.max(qAudio + Math.round(0.5 * fps), Math.round(2 * fps)), Math.round(1.4 * fps), Math.round(22 * fps))
     const reveal = clampFrames(Math.max(revealBase, aAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
     const start = cursor
     const countdownStart = start + prompt
-    const revealStart = countdownStart + countdown
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
     const end = revealStart + reveal
-    items.push({ index, start, countdownStart, revealStart, end })
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -224,6 +268,7 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
   const items: ItemTimeline[] = []
   let cursor = introFrames
   asArray<unknown>(content?.items).forEach((_item, index) => {
+    const prefix = 'o'
     const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `o${index + 1}-question`), fps)
     const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `o${index + 1}-answer`), fps)
     const prompt = clampFrames(Math.max(qAudio + Math.round(0.5 * fps), Math.round(2 * fps)), Math.round(1.4 * fps), Math.round(22 * fps))
@@ -235,13 +280,16 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
     )
     const start = cursor
     const countdownStart = start + prompt
-    const revealStart = countdownStart + countdown
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
     const end = revealStart + reveal
-    items.push({ index, start, countdownStart, revealStart, end })
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -262,7 +310,10 @@ export function shellShuffleSeconds(round: ShellRound | undefined): number {
 export function buildShellTimeline(content: ShellContent, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  // Bardakta Top'ta beğen/takip et anonsu videonun EN BAŞINDA, ilk
+  // karıştırmadan önce yapılır; süre gerçek ses klibinden ölçülür.
+  const introCtaFrames = ctaFrames(content, 's', fps)
+  const introFrames = Math.round(rs.introSeconds * fps) + introCtaFrames
   const outroFrames = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
@@ -288,7 +339,7 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
     cursor = end
   })
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -306,17 +357,23 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
   const items: ItemTimeline[] = []
   let cursor = introFrames
   asArray<unknown>(content?.items).forEach((_item, index) => {
+    const prefix = 'k'
     const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `k${index + 1}-question`), fps)
     const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `k${index + 1}-answer`), fps)
     const prompt = clampFrames(Math.max(qAudio + Math.round(0.6 * fps), Math.round(2.2 * fps)), Math.round(1.6 * fps), Math.round(22 * fps))
     const reveal = clampFrames(Math.max(revealBase, aAudio + Math.round(1 * fps)), Math.round(2 * fps), Math.round(22 * fps))
     const start = cursor
     const countdownStart = start + prompt
-    const revealStart = countdownStart + countdown
+    // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
+    // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
     const end = revealStart + reveal
-    items.push({ index, start, countdownStart, revealStart, end })
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }

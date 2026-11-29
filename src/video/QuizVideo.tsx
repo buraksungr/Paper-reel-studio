@@ -7,18 +7,22 @@ import {
   useCurrentFrame,
   useVideoConfig
 } from 'remotion'
+import { channelFor, labels } from '@shared/i18n'
 import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { QuizOption, QuizProjectContent, QuizQuestion, ThemeSettings, VoiceSettings } from '@shared/types'
-import { buildQuizTimeline } from '@shared/timeline'
+import { buildQuizTimeline, countdownEndOf } from '@shared/timeline'
 import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
-import { RedBadge, TopStrip } from './components/Badge'
+import { BrandTag, RedBadge, TopStrip } from './components/Badge'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
 
 export interface QuizVideoProps {
+  lang?: 'tr' | 'en'
+  /** Kanal markası (CluePaperTR / CluePaper) — videoda "Paper Reel Studio" yazmaz */
+  channel?: string
   content: QuizProjectContent
   theme: ThemeSettings
   render: RenderSettings
@@ -29,7 +33,9 @@ export interface QuizVideoProps {
 
 const PAD_X = 64
 
-export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, voice }) => {
+export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+  const T = labels(lang)
+  const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const questions = asArray<QuizQuestion>(content?.questions)
@@ -43,32 +49,34 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   const item = items[activeIndex]
   const question = questions[activeIndex] ?? questions[0]
   if (!questions.length || !question) {
-    return <EmptyState label="ÇOKTAN SEÇMELİ" hint="Bu projede henüz soru yok. Sağdaki editörden soru ekleyin veya Gemini ile üretin." background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={T.quizChip} hint={T.emptyQuiz} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
   const inIntro = frame < introFrames
   const inOutro = frame >= (items[items.length - 1]?.end ?? introFrames)
 
-  const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
+  const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
     : frame < item.countdownStart
       ? 'prompt'
-      : frame < item.revealStart
+      : frame < countdownEndOf(item)
         ? 'countdown'
-        : 'reveal'
+        : frame < item.revealStart
+          ? 'cta'
+          : 'reveal'
 
   const correctIndex = quizCorrectIndex(question)
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft =
     phase === 'countdown' && item
-      ? Math.max(1, Math.ceil((item.revealStart - frame) / fps))
+      ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps))
       : 0
 
   /* ---------------- giriş ---------------- */
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
-        <IntroCard title={content.title} />
+        <IntroCard T={T} brand={brand} title={content.title} />
         {voice.sfxEnabled && frame < Math.round(fps) ? <Sfx file="whoosh.wav" volume={voice.sfxVolume} /> : null}
       </PaperBackground>
     )
@@ -78,7 +86,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   if (inOutro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
-        <OutroCard title={content.title} total={total} />
+        <OutroCard T={T} brand={brand} title={content.title} total={total} />
       </PaperBackground>
     )
   }
@@ -95,12 +103,12 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
       <AbsoluteFill>
         {/* üst künye */}
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46 }}>
-          <TopStrip text={content.title || 'YARIŞMA'} right={`${activeIndex + 1} / ${total}`} />
+          <TopStrip text={content.title || T.quizFallbackTitle} right={`${activeIndex + 1} / ${total}`} />
         </div>
 
         {/* soru kartı */}
         <div style={{ position: 'absolute', left: PAD_X, right: PAD_X + 54, top: 380 }}>
-          <QuestionCard text={question.question} index={activeIndex} />
+          <QuestionCard tag={`${T.questionNo} ${String(activeIndex + 1).padStart(2, '0')}`} text={question.question} />
         </div>
 
         {/* şıklar */}
@@ -118,6 +126,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
           {asArray<QuizOption>(question.options).map((opt, i) => (
             <OptionCard
               key={`${activeIndex}-${i}`}
+              T={T}
               letter={OPTION_LETTERS[i] ?? String(i + 1)}
               text={opt.text}
               index={i}
@@ -132,11 +141,11 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         {/* geri sayım rozeti — sağ üst köşe (Reels üst barı ile sağ ray arasında) */}
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
-            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}
-            pop={phase === 'countdown' && item ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
+            pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
         </div>
       </AbsoluteFill>
@@ -166,7 +175,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
             backgroundColor: COLORS.white
           }}
         >
-          {phase === 'prompt' ? 'OKU & DÜŞÜN' : phase === 'countdown' ? 'GERİ SAYIM' : 'DOĞRU CEVAP'}
+          {phase === 'prompt' ? T.quizChip : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.correctAnswer}
         </div>
       </div>
 
@@ -178,6 +187,11 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
           </Sequence>
         ) : null}
       </Sequence>
+      {item.ctaStart !== undefined && item.ctaEnd !== undefined ? (
+        <Sequence from={item.ctaStart} layout="none" durationInFrames={Math.max(2, item.ctaEnd - item.ctaStart)}>
+          <VoiceClip audio={content.audio?.['q1-cta']} volume={voice.enabled ? voice.volume : 0} />
+        </Sequence>
+      ) : null}
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
@@ -189,7 +203,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
 
 /* ------------------------------------------------------------------ */
 
-const IntroCard: React.FC<{ title: string }> = ({ title }) => {
+const IntroCard: React.FC<{ T: Record<string, string>; brand: string; title: string }> = ({ T, brand, title }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 14, mass: 0.8 } })
@@ -214,7 +228,7 @@ const IntroCard: React.FC<{ title: string }> = ({ title }) => {
           paddingBottom: 14
         }}
       >
-        PAPER REEL STUDIO
+        {brand}
       </div>
       <div
         style={{
@@ -232,21 +246,22 @@ const IntroCard: React.FC<{ title: string }> = ({ title }) => {
       </div>
       <div style={{ display: 'flex', gap: 22, alignItems: 'center' }}>
         <div style={{ width: 88, height: 6, backgroundColor: COLORS.ink }} />
-        <div style={{ ...sans, fontWeight: 700, fontSize: 30, letterSpacing: '0.2em' }}>BAŞLIYOR</div>
+        <div style={{ ...sans, fontWeight: 700, fontSize: 30, letterSpacing: '0.2em' }}>{T.starting}</div>
         <div style={{ width: 88, height: 6, backgroundColor: COLORS.ink }} />
       </div>
-      <RedBadge label="SORU" value="?" size={200} rotate={8} />
+      <RedBadge label={T.questionNo} value="?" size={200} rotate={8} />
     </AbsoluteFill>
   )
 }
 
-const OutroCard: React.FC<{ title: string; total: number }> = ({ title, total }) => {
+const OutroCard: React.FC<{ T: Record<string, string>; brand: string; title: string; total: number }> = ({ T, brand, title, total }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 12 } })
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: 80, boxSizing: 'border-box', gap: 40 }}>
-      <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={340} rotate={-9} />
+      <BrandTag name={brand} />
+      <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={340} rotate={-9} />
       <div style={{ ...display, fontSize: 96, textAlign: 'center', lineHeight: 1, opacity: s, transform: `translateY(${interpolate(s, [0, 1], [30, 0])}px)` }}>
         {wrapBalanced(title, 16).map((line, i) => (
           <div key={i}>{line}</div>
@@ -265,13 +280,13 @@ const OutroCard: React.FC<{ title: string; total: number }> = ({ title, total })
           textTransform: 'uppercase'
         }}
       >
-        {total} SORU TAMAMLANDI
+        {total} {T.questionsDone}
       </div>
     </AbsoluteFill>
   )
 }
 
-const QuestionCard: React.FC<{ text: string; index: number }> = ({ text, index }) => {
+const QuestionCard: React.FC<{ text: string; tag: string }> = ({ text, tag }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, delay: 2, config: { damping: 18, mass: 0.9 } })
@@ -304,7 +319,7 @@ const QuestionCard: React.FC<{ text: string; index: number }> = ({ text, index }
           padding: '8px 16px'
         }}
       >
-        SORU {String(index + 1).padStart(2, '0')}
+        {tag}
       </div>
       <div style={{ ...display, fontSize, lineHeight: 1.1, letterSpacing: '-0.02em' }}>
         {lines.map((line, i) => (
@@ -316,14 +331,15 @@ const QuestionCard: React.FC<{ text: string; index: number }> = ({ text, index }
 }
 
 const OptionCard: React.FC<{
+  T: Record<string, string>
   letter: string
   text: string
   index: number
   itemStart: number
   isCorrect: boolean
-  phase: 'prompt' | 'countdown' | 'reveal' | 'idle'
+  phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle'
   revealProgress: number
-}> = ({ letter, text, index, itemStart, isCorrect, phase, revealProgress }) => {
+}> = ({ T, letter, text, index, itemStart, isCorrect, phase, revealProgress }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const delay = 4 + index * 5
@@ -408,7 +424,7 @@ const OptionCard: React.FC<{
               opacity: revealProgress
             }}
           >
-            DOĞRU
+            {T.correct}
           </span>
         ) : null}
       </div>

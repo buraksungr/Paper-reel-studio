@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { channelFor, hostLines } from '@shared/i18n'
 import type {
   AppSettings,
   AnyProjectContent,
@@ -11,7 +12,15 @@ import type {
   RenderProgressEvent,
   SettingsPatch,
   ShellProjectContent,
-  TemplateId
+  TemplateId,
+  QuizQuestion,
+  QuizOption,
+  CrosswordClue,
+  DuelItem,
+  OrderItem,
+  OrderEntry,
+  ShellRound,
+  ClueItem
 } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
@@ -22,6 +31,7 @@ import {
   SAMPLE_QUIZ,
   SAMPLE_SHELL
 } from '@shared/demo'
+import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { makeShellContent, shellBallStart, shellMoves } from '@shared/shell'
 import { normalizeContent, sanitizeSettings } from '@shared/normalize'
@@ -124,61 +134,110 @@ export function contentFor(state: Pick<StudioState, 'template' | 'quiz' | 'cross
   return normalizeContent(state.template, raw) as AnyProjectContent
 }
 
-/** Şablon başına seslendirme metinleri (altyazısız; TTS + SFX miksajı için) */
-export function voiceItemsFor(state: Pick<StudioState, 'template' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>): Array<{ key: string; kind: 'question' | 'answer'; text: string }> {
-  const items: Array<{ key: string; kind: 'question' | 'answer'; text: string }> = []
+/**
+ * Şablon başına seslendirme metinleri — SUNUCU (host) ağzıyla.
+ *
+ * - Çoktan seçmeli: soru + TÜM şıklar bir yarışma sunucusu gibi okunur
+ *   ("…? A: Cezve. B: Tencere…").
+ * - Diğer şablonlar: ipucu/seçenekler doğal biçimde okunur.
+ * - Beğen/takip et çağrısı (CTA) YALNIZCA BİR KEZ konuşulur:
+ *   çok sorulu şablonlarda 1. soruda geri sayım bitip cevap açıklanmadan
+ *   hemen önce; Bardakta Top'ta videonun en başında, ilk karıştırmadan önce.
+ * - Anahtarlar zaman çizelgesinin beklediği biçimdedir: `q1-question`,
+ *   `q1-cta`, `q1-answer` (faz süreleri gerçek klip sürelerinden hesaplanır).
+ * - Altyazı YOKTUR; metinler yalnızca seslendirme içindir.
+ */
+export type VoiceItemKind = 'question' | 'answer' | 'cta'
+
+export function voiceItemsFor(
+  state: Pick<StudioState, 'template' | 'settings' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>
+): Array<{ key: string; kind: VoiceItemKind; text: string }> {
+  const lang = state.settings?.language ?? 'tr'
+  const H = hostLines(lang)
+  const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
+  const items: Array<{ key: string; kind: VoiceItemKind; text: string }> = []
+  const push = (key: string, kind: VoiceItemKind, text: string) => {
+    const clean = (text ?? '').replace(/\s+/g, ' ').trim()
+    if (clean.length > 0) items.push({ key, kind, text: clean })
+  }
+
   if (state.template === 'quiz') {
-    state.quiz.questions.forEach((q, i) => {
-      const key = `q${i + 1}`
-      items.push({ key, kind: 'question', text: q.question })
-      const correct = q.options.find((o) => o.correct)
-      items.push({ key, kind: 'answer', text: `Doğru cevap: ${correct?.text ?? ''}.${q.explanation ? ` ${q.explanation}` : ''}` })
+    asArray<QuizQuestion>(state.quiz?.questions).forEach((q, i) => {
+      const base = `q${i + 1}`
+      const opts = asArray<QuizOption>(q?.options)
+      const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' ')
+      push(`${base}-question`, 'question', `${q?.question ?? ''} ${readOptions}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const correct = opts.find((o) => o?.correct)
+      push(
+        `${base}-answer`,
+        'answer',
+        `${i === 0 ? H.answerFirst : H.answerNext}: ${correct?.text ?? ''}.${q?.explanation ? ` ${q.explanation}` : ''}`
+      )
     })
   } else if (state.template === 'crossword') {
     const prepared = prepareCrossword(state.crossword)
-    prepared.clues.forEach((c, i) => {
-      const key = `c${i + 1}`
-      items.push({ key, kind: 'question', text: c.clue })
-      items.push({ key, kind: 'answer', text: `Cevap: ${c.answer}.` })
+    asArray<CrosswordClue>(prepared?.clues).forEach((c, i) => {
+      const base = `c${i + 1}`
+      push(`${base}-question`, 'question', c?.clue ?? '')
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', `${H.crossAnswer}: ${c?.answer ?? ''}.`)
     })
   } else if (state.template === 'duel') {
-    state.duel.items.forEach((d, i) => {
-      const key = `d${i + 1}`
-      const winner = d.compare === 'higher' ? (d.a.value >= d.b.value ? d.a : d.b) : d.a.value <= d.b.value ? d.a : d.b
-      items.push({ key, kind: 'question', text: d.question })
-      items.push({ key, kind: 'answer', text: `Cevap: ${winner.label}, ${winner.display}.` })
+    asArray<DuelItem>(state.duel?.items).forEach((d, i) => {
+      const base = `d${i + 1}`
+      const a = d?.a
+      const b = d?.b
+      const winner =
+        d?.compare === 'higher'
+          ? (a?.value ?? 0) >= (b?.value ?? 0)
+            ? a
+            : b
+          : (a?.value ?? 0) <= (b?.value ?? 0)
+            ? a
+            : b
+      push(`${base}-question`, 'question', `${d?.question ?? ''} A: ${a?.label ?? ''}. B: ${b?.label ?? ''}.`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', `${H.duelAnswer}: ${winner?.label ?? ''}, ${winner?.display ?? ''}.`)
     })
   } else if (state.template === 'order') {
-    state.order.items.forEach((o, i) => {
-      const key = `o${i + 1}`
-      const sorted = [...o.entries].sort((a, b) => a.rank - b.rank)
-      items.push({ key, kind: 'question', text: o.prompt })
-      items.push({
-        key,
-        kind: 'answer',
-        text: `Doğru sıra: ${sorted.map((e, j) => `${j + 1}: ${e.label}, ${e.display}`).join('. ')}.`
-      })
+    asArray<OrderItem>(state.order?.items).forEach((o, i) => {
+      const base = `o${i + 1}`
+      const entries = asArray<OrderEntry>(o?.entries)
+      const mixed = entries.map((e, j) => `${LETTERS[j] ?? String(j + 1)}: ${e?.label ?? ''}.`).join(' ')
+      push(`${base}-question`, 'question', `${o?.prompt ?? ''} ${mixed}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const sorted = [...entries].sort((x, y) => (x?.rank ?? 0) - (y?.rank ?? 0))
+      push(
+        `${base}-answer`,
+        'answer',
+        `${H.orderAnswer}: ${sorted.map((e, j) => `${j + 1}: ${e?.label ?? ''}, ${e?.display ?? ''}`).join('. ')}.`
+      )
     })
   } else if (state.template === 'shell') {
-    state.shell.rounds.forEach((r, i) => {
-      const key = `s${i + 1}`
+    const rounds = asArray<ShellRound>(state.shell?.rounds)
+    // Bardakta Top: CTA videonun EN BAŞINDA (ilk karıştırmadan önce), bir kez
+    if (rounds.length > 0) push('s1-cta', 'cta', H.shellCta)
+    rounds.forEach((r, i) => {
+      const base = `s${i + 1}`
       const moves = shellMoves(r)
       let ball = shellBallStart(r)
       for (const m of moves) {
         if (ball === m.a) ball = m.b
         else if (ball === m.b) ball = m.a
       }
-      items.push({ key, kind: 'question', text: `${r.label}. Topu gözden kaçırma, topu takip et.` })
-      items.push({ key, kind: 'answer', text: `Top ${ball + 1} numaralı bardaktaydı.` })
+      push(`${base}-question`, 'question', `${r?.label ?? ''}. ${H.shellRound}`)
+      push(`${base}-answer`, 'answer', `${H.shellWas}: ${ball + 1}.`)
     })
   } else {
-    state.clue.items.forEach((k, i) => {
-      const key = `k${i + 1}`
-      items.push({ key, kind: 'question', text: k.hint })
-      items.push({ key, kind: 'answer', text: `Cevap: ${k.name}.` })
+    asArray<ClueItem>(state.clue?.items).forEach((k, i) => {
+      const base = `k${i + 1}`
+      push(`${base}-question`, 'question', k?.hint ?? '')
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', `${H.clueAnswer}: ${k?.name ?? ''}.`)
     })
   }
-  return items.filter((it) => it.text.trim().length > 0)
+  return items
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
@@ -269,7 +328,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         template,
         topic,
         count,
-        language: 'tr',
+        language: get().settings.language,
         difficulty,
         nonce: Date.now() % 1000000
       })
@@ -303,6 +362,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     try {
       const pack = await window.studio.audio.synthPack({
         engine: settings.voice.engine,
+        language: settings.language,
         voice: settings.voice.engine === 'gemini' ? settings.voice.geminiVoice : settings.voice.edgeVoice,
         rate: settings.voice.rate,
         volume: settings.voice.volume,
@@ -310,7 +370,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         model: settings.geminiModel,
         items
       })
-      const map: Record<string, { kind: 'question' | 'answer'; file: string; durationSeconds: number }> = {}
+      const map: Record<string, { kind: VoiceItemKind; file: string; durationSeconds: number }> = {}
       for (const f of pack.files) {
         if (f.file) map[f.key] = { kind: f.kind, file: f.file, durationSeconds: f.durationSeconds }
       }
@@ -351,6 +411,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     const res = await window.studio.render.start({
       template: state.template,
       content: clone(contentFor(state)),
+      lang: state.settings.language,
+      channel: channelFor(state.settings.language, state.settings.channelTr, state.settings.channelEn),
       theme: state.settings.theme,
       render: state.settings.render,
       voice: state.settings.voice,

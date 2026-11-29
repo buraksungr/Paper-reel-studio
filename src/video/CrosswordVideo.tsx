@@ -1,18 +1,22 @@
 import React, { useMemo } from 'react'
 import { AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from 'remotion'
+import { channelFor, labels } from '@shared/i18n'
 import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { CrosswordProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
-import { buildCrosswordTimeline } from '@shared/timeline'
+import { buildCrosswordTimeline, countdownEndOf } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import type { PlacedEntry } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
-import { RedBadge } from './components/Badge'
+import { BrandTag, RedBadge  } from './components/Badge'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
 
 export interface CrosswordVideoProps {
+  lang?: 'tr' | 'en'
+  /** Kanal markası (CluePaperTR / CluePaper) */
+  channel?: string
   content: CrosswordProjectContent
   theme: ThemeSettings
   render: RenderSettings
@@ -21,9 +25,11 @@ export interface CrosswordVideoProps {
 
 const PAD_X = 56
 
-type Phase = 'idle' | 'prompt' | 'countdown' | 'reveal'
+type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 
-export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, render, voice }) => {
+export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+  const T = labels(lang)
+  const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
 
@@ -52,13 +58,15 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
     ? 'idle'
     : frame < activeItem.countdownStart
       ? 'prompt'
-      : frame < activeItem.revealStart
+      : frame < countdownEndOf(activeItem)
         ? 'countdown'
-        : 'reveal'
+        : frame < activeItem.revealStart
+          ? 'cta'
+          : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && activeItem
-    ? Math.max(1, Math.ceil((activeItem.revealStart - frame) / fps))
+    ? Math.max(1, Math.ceil((countdownEndOf(activeItem) - frame) / fps))
     : 0
 
   /* ---------------- ızgara yerleşimi ---------------- */
@@ -75,7 +83,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
   const clueOrder = useMemo(() => validation.entries.map((e) => e.id), [validation])
 
   if (!clues.length) {
-    return <EmptyState label="KARE BULMACA" hint="Bu projede henüz kelime yok. Sağdaki editörden kelime ekleyin." background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={T.crossFormat} hint={T.emptyCross} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
   const letterAppearFrame = (row: number, col: number): number => {
@@ -110,9 +118,9 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       {inIntro ? (
-        <CrosswordIntro title={content.title} />
+        <CrosswordIntro T={T} brand={brand} title={content.title} />
       ) : inOutro ? (
-        <CrosswordOutro title={content.title} words={validation.entries.length} />
+        <CrosswordOutro T={T} brand={brand} title={content.title} words={validation.entries.length} />
       ) : (
         <AbsoluteFill>
           {/* Başlık */}
@@ -137,10 +145,10 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
                 lineHeight: 0.9
               }}
             >
-              {content.title || 'KARE BULMACA'}
+              {content.title || T.crossFormat}
             </div>
             <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 8 }}>
-              KARE BULMACA
+              {T.crossFormat}
             </div>
           </div>
 
@@ -191,6 +199,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
             }}
           >
             <ClueCard
+              T={T}
               key={activeClue?.id ?? 'none'}
               clue={activeClue?.clue ?? ''}
               direction={activeEntry?.direction ?? activeClue?.direction ?? 'across'}
@@ -215,7 +224,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
             }}
           >
             <div style={{ ...sans, fontWeight: 800, fontSize: 19, letterSpacing: '0.2em' }}>
-              {phase === 'reveal' ? 'CEVAP' : 'CEVAP GİZLİ'}
+              {phase === 'reveal' ? T.answer : T.answerHidden}
             </div>
             <div style={{ ...display, fontSize: 34, letterSpacing: '0.22em' }}>
               {phase === 'reveal'
@@ -225,18 +234,18 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
           </div>
 
           {/* İpucu dizini */}
-          <ClueIndex clues={clues} validation={validation} activeId={activeClue?.id} top={BOARD_TOP + boardH + 286} />
+          <ClueIndex T={T} clues={clues} validation={validation} activeId={activeClue?.id} top={BOARD_TOP + boardH + 286} />
 
           {/* Geri sayım rozeti */}
           <div style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top - 96 }}>
             <RedBadge
-              value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
-              label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+              label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
               size={158}
               rotate={-8}
               pop={
                 phase === 'countdown' && activeItem
-                  ? 1 - ((activeItem.revealStart - frame) % fps) / fps
+                  ? 1 - ((countdownEndOf(activeItem) - frame) % fps) / fps
                   : 0
               }
             />
@@ -254,6 +263,11 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
           </Sequence>
         ) : null}
           </Sequence>
+          {activeItem.ctaStart !== undefined && activeItem.ctaEnd !== undefined ? (
+            <Sequence from={activeItem.ctaStart} layout="none" durationInFrames={Math.max(2, activeItem.ctaEnd - activeItem.ctaStart)}>
+              <VoiceClip audio={content.audio?.['c1-cta']} volume={voice.enabled ? voice.volume : 0} />
+            </Sequence>
+          ) : null}
           <Sequence from={activeItem.revealStart} layout="none" durationInFrames={activeItem.end - activeItem.revealStart}>
             <VoiceClip audio={content.audio?.[`c${activeItem.index + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
           </Sequence>
@@ -376,11 +390,12 @@ const GridCell: React.FC<{
 }
 
 const ClueCard: React.FC<{
+  T: Record<string, string>
   clue: string
   direction: 'across' | 'down'
   number: number
   phase: Phase
-}> = ({ clue, direction, number, phase }) => {
+}> = ({ T, clue, direction, number, phase }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 20, mass: 0.7 } })
@@ -412,7 +427,7 @@ const ClueCard: React.FC<{
           padding: '6px 15px'
         }}
       >
-        {number} {direction === 'across' ? 'YATAY →' : 'DİKEY ↓'}
+        {number} {direction === 'across' ? `${T.across} →` : `${T.down} ↓`}
       </div>
       <div style={{ ...sans, fontSize: 40, lineHeight: 1.24, fontWeight: 500, marginTop: 8 }}>
         {wrapBalanced(clue, 30).map((line, i) => (
@@ -431,18 +446,19 @@ const ClueCard: React.FC<{
           color: COLORS.inkSoft
         }}
       >
-        {phase === 'prompt' ? 'DÜŞÜN' : phase === 'countdown' ? 'SÜRE İŞLİYOR' : 'ÇÖZÜLDÜ'}
+        {phase === 'prompt' ? T.think : phase === 'countdown' ? T.timeRunning : phase === 'cta' ? T.ctaChip : T.solved}
       </div>
     </div>
   )
 }
 
 const ClueIndex: React.FC<{
+  T: Record<string, string>
   clues: Array<{ id: string; direction: 'across' | 'down'; clue: string }>
   validation: { entries: Array<{ id: string; number: number; direction: 'across' | 'down' }> }
   activeId?: string
   top: number
-}> = ({ clues, validation, activeId, top }) => {
+}> = ({ T, clues, validation, activeId, top }) => {
   const numberFor = (id: string) => validation.entries.find((e) => e.id === id)?.number ?? 0
   const across = clues.filter((c) => c.direction === 'across')
   const down = clues.filter((c) => c.direction === 'down')
@@ -459,8 +475,8 @@ const ClueIndex: React.FC<{
         paddingTop: 14
       }}
     >
-      <ClueColumn title="YATAY" items={across} numberFor={numberFor} activeId={activeId} />
-      <ClueColumn title="DİKEY" items={down} numberFor={numberFor} activeId={activeId} />
+      <ClueColumn title={T.across} items={across} numberFor={numberFor} activeId={activeId} />
+      <ClueColumn title={T.down} items={down} numberFor={numberFor} activeId={activeId} />
     </div>
   )
 }
@@ -503,12 +519,13 @@ const ClueColumn: React.FC<{
   </div>
 )
 
-const CrosswordIntro: React.FC<{ title: string }> = ({ title }) => {
+const CrosswordIntro: React.FC<{ T: Record<string, string>; brand: string; title: string }> = ({ T, brand, title }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const demo = 'KAHVE'.split('')
+  const demo = T.demoWord.split('')
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 52, padding: 80, boxSizing: 'border-box' }}>
+      <BrandTag name={brand} />
       <div style={{ display: 'flex', gap: 10 }}>
         {demo.map((ch, i) => {
           const cellSpring = spring({ frame, fps, delay: i * 4, config: { damping: 12, mass: 0.6 } })
@@ -542,19 +559,20 @@ const CrosswordIntro: React.FC<{ title: string }> = ({ title }) => {
           <div key={i}>{line}</div>
         ))}
       </div>
-      <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.3em' }}>KARE BULMACA</div>
-      <RedBadge label="HAZIR MISIN?" size={240} rotate={-9} />
+      <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.3em' }}>{T.crossFormat}</div>
+      <RedBadge label={T.ready} size={240} rotate={-9} />
     </AbsoluteFill>
   )
 }
 
-const CrosswordOutro: React.FC<{ title: string; words: number }> = ({ title, words }) => {
+const CrosswordOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; words: number }> = ({ T, brand, title, words }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 12 } })
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: 80, gap: 34, boxSizing: 'border-box' }}>
-      <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+      <BrandTag name={brand} />
+      <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
       <div style={{ ...display, fontSize: 88, textAlign: 'center', lineHeight: 1, opacity: s }}>
         {wrapBalanced(title, 15).map((line, i) => (
           <div key={i}>{line}</div>
@@ -572,7 +590,7 @@ const CrosswordOutro: React.FC<{ title: string; words: number }> = ({ title, wor
           padding: '16px 26px'
         }}
       >
-        {words} KELİME ÇÖZÜLDÜ
+        {words} {T.wordsSolved}
       </div>
     </AbsoluteFill>
   )

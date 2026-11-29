@@ -230,12 +230,13 @@ export function ensureSfx(): { dir: string; files: string[] } {
 
 export interface SynthRequest {
   engine: 'gemini' | 'edge'
+  language?: 'tr' | 'en'
   voice: string
   rate: number
   volume: number
   apiKey?: string
   model?: string
-  items: Array<{ key: string; kind: 'question' | 'answer'; text: string }>
+  items: Array<{ key: string; kind: 'question' | 'answer' | 'cta'; text: string }>
 }
 
 export function registerAudioHandlers(store: SettingsStore) {
@@ -300,6 +301,7 @@ export function registerAudioHandlers(store: SettingsStore) {
           rate: req.rate,
           volume: req.volume,
           text: item.text,
+          language: req.language,
           fileName: `${req.engine}-${item.key}`,
           apiKey: req.apiKey,
           model: req.model

@@ -25,7 +25,7 @@ const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
   for (const [k, v] of Object.entries(rec)) {
     const a = asRecord(v)
     out[k] = {
-      kind: a.kind === 'answer' ? 'answer' : 'question',
+      kind: a.kind === 'answer' ? 'answer' : a.kind === 'cta' ? 'cta' : 'question',
       file: asString(a.file),
       durationSeconds: asNumber(a.durationSeconds, 0)
     }
@@ -42,6 +42,9 @@ export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettin
   const next: AppSettings = {
     apiKey: asString(r.apiKey, defaults.apiKey),
     geminiModel: asString(r.geminiModel, defaults.geminiModel),
+    language: r.language === 'en' ? 'en' : 'tr',
+    channelTr: asString(r.channelTr, defaults.channelTr),
+    channelEn: asString(r.channelEn, defaults.channelEn),
     lastExportDir: typeof r.lastExportDir === 'string' ? r.lastExportDir : defaults.lastExportDir,
     theme: { ...defaults.theme, ...theme } as AppSettings['theme'],
     render,

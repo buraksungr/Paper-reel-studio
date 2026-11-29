@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { Player } from '@remotion/player'
 import { SAFE_ZONE, VIDEO } from '@shared/theme'
+import { channelFor } from '@shared/i18n'
 import {
   buildClueTimeline,
   buildCrosswordTimeline,
@@ -50,7 +51,14 @@ export const PreviewPanel: React.FC = () => {
   }, [template, state.quiz, state.crossword, state.duel, state.order, state.shell, state.clue, settings.render])
 
   const inputProps = useMemo(
-    () => ({ content, theme: settings.theme, render: settings.render, voice: settings.voice }),
+    () => ({
+      content,
+      lang: settings.language,
+      channel: channelFor(settings.language, settings.channelTr, settings.channelEn),
+      theme: settings.theme,
+      render: settings.render,
+      voice: settings.voice
+    }),
     [content, settings]
   )
 

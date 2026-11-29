@@ -18,6 +18,8 @@ import type {
 export interface RenderJobPayload {
   template: TemplateId
   content: AnyProjectContent
+  lang?: 'tr' | 'en'
+  channel?: string
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
@@ -27,12 +29,13 @@ export interface RenderJobPayload {
 
 export interface SynthPackRequest {
   engine: 'gemini' | 'edge'
+  language?: 'tr' | 'en'
   voice: string
   rate: number
   volume: number
   apiKey?: string
   model?: string
-  items: Array<{ key: string; kind: 'question' | 'answer'; text: string }>
+  items: Array<{ key: string; kind: 'question' | 'answer' | 'cta'; text: string }>
 }
 
 export interface AppInfo {

@@ -1,16 +1,20 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence } from 'remotion'
+import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { OrderItem, OrderProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
-import { buildOrderTimeline } from '@shared/timeline'
+import { buildOrderTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
-import { RedBadge } from './components/Badge'
+import { BrandTag, RedBadge  } from './components/Badge'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 
 export interface OrderVideoProps {
+  lang?: 'tr' | 'en'
+  /** Kanal markası (CluePaperTR / CluePaper) */
+  channel?: string
   content: OrderProjectContent
   theme: ThemeSettings
   render: RenderSettings
@@ -22,7 +26,9 @@ const ROW_H = 168
 const ROW_GAP = 26
 const LIST_TOP = 660
 
-export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice }) => {
+export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+  const T = labels(lang)
+  const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const timeline = buildOrderTimeline(content, { render })
@@ -36,35 +42,38 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
   const orderItems = asArray<OrderItem>(content?.items)
   const order = orderItems[activeIndex] ?? orderItems[0]
   if (!orderItems.length || !order) {
-    return <EmptyState label="SIRALAMA" hint="Bu projede henüz sıralama turu yok. Sağdaki editörden tur ekleyin." background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={T.orderFormat} hint={T.emptyOrder} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
-  const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
+  const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
     : frame < item.countdownStart
       ? 'prompt'
-      : frame < item.revealStart
+      : frame < countdownEndOf(item)
         ? 'countdown'
-        : 'reveal'
+        : frame < item.revealStart
+          ? 'cta'
+          : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((item.revealStart - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
 
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 44, padding: 90, boxSizing: 'border-box' }}>
+          <BrandTag name={brand} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {[0, 1, 2, 3].map((i) => (
               <div key={i} style={{ width: 420 - i * 30, height: 74, backgroundColor: COLORS.white, border: `6px solid ${COLORS.ink}`, marginLeft: i * 24 }} />
             ))}
           </div>
           <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || 'SIRALAMA', 13).map((l, i) => (
+            {wrapBalanced(content.title || T.orderFormat, 13).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>KRONOLOJİK SIRALA</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.orderFormat}</div>
         </AbsoluteFill>
       </PaperBackground>
     )
@@ -74,7 +83,8 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
-          <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+          <BrandTag name={brand} />
+          <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>
@@ -91,7 +101,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'KRONOLOJİK SIRALA'}</div>
+          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.orderFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {orderItems.length}
           </div>
@@ -119,15 +129,15 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
 
         <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom - 30, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between' }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
-            {phase === 'reveal' ? 'DOĞRU SIRALAMA' : 'KARIŞIK SIRA'}
+            {phase === 'reveal' ? T.correctOrder : phase === 'cta' ? T.ctaChip : T.mixedOrder}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>1 → {order.entries.length}</div>
         </div>
 
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
-            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}
             pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
@@ -149,6 +159,11 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           <Sfx file="gong.wav" volume={voice.sfxVolume * 0.8} />
           <Sfx file="correct.wav" volume={voice.sfxVolume} />
         </>
+      ) : null}
+      {item.ctaStart !== undefined && item.ctaEnd !== undefined ? (
+        <Sequence from={item.ctaStart} layout="none" durationInFrames={Math.max(2, item.ctaEnd - item.ctaStart)}>
+          <VoiceClip audio={content.audio?.['o1-cta']} volume={voice.enabled ? voice.volume : 0} />
+        </Sequence>
       ) : null}
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`o${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
@@ -180,7 +195,7 @@ const OrderRow: React.FC<{
   displayIndex: number
   itemStart: number
   revealStart: number
-  phase: 'prompt' | 'countdown' | 'reveal' | 'idle'
+  phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle'
 }> = ({ label, valueText, rank, displayIndex, itemStart, revealStart, phase }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()

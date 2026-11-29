@@ -160,6 +160,9 @@ export const DEFAULT_THEME: ThemeSettings = {
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   geminiModel: 'gemini-3.8-flash',
+  language: 'tr',
+  channelTr: 'CluePaperTR',
+  channelEn: 'CluePaper',
   theme: DEFAULT_THEME,
   render: { ...DEFAULT_RENDER, fps: VIDEO.fps },
   voice: {
@@ -180,6 +183,19 @@ export const EDGE_VOICES = [
   { id: 'tr-TR-EmelNeural|pitch+50Hz', label: 'Emel — enerjik (perde +)' },
   { id: 'tr-TR-AhmetNeural|pitch+30Hz', label: 'Ahmet — sunucu tonu' }
 ]
+
+/** İngilizce dil modu: ücretsiz Microsoft Neural EN sesleri */
+export const EDGE_VOICES_EN = [
+  { id: 'en-US-AvaNeural', label: 'Ava — female, warm (en-US)' },
+  { id: 'en-US-AndrewNeural', label: 'Andrew — male, clear (en-US)' },
+  { id: 'en-US-AvaNeural|pitch+40Hz', label: 'Ava — upbeat (pitch +)' },
+  { id: 'en-US-AndrewNeural|pitch+30Hz', label: 'Andrew — host tone' }
+]
+
+/** Dil moduna göre ücretsiz Edge ses listesi */
+export function edgeVoicesFor(language?: string) {
+  return language === 'en' ? EDGE_VOICES_EN : EDGE_VOICES
+}
 
 export const GEMINI_VOICES = [
   { id: 'Sadaltager', label: 'Sadaltager — varsayılan, net sunucu' },

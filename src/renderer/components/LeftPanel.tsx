@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { BACKGROUND_PRESETS, FONT_COLOR_PRESETS } from '@shared/theme'
-import { EDGE_VOICES, GEMINI_CONTENT_MODELS, GEMINI_VOICES } from '@shared/demo'
+import { EDGE_VOICES, GEMINI_CONTENT_MODELS, GEMINI_VOICES, edgeVoicesFor } from '@shared/demo'
 import type { TemplateId } from '@shared/types'
 import { useStudio } from '../store'
 
@@ -260,6 +260,23 @@ export const LeftPanel: React.FC = () => {
         </datalist>
         <p className="hint">Model kullanımdan kalkarsa uygulama ücretsiz flash listesinden otomatik geçer.</p>
 
+        <label className="label">Kanal Adı (TR / EN)</label>
+        <div className="row" style={{ gap: 8 }}>
+          <input
+            type="text"
+            value={settings.channelTr}
+            title="Türkçe kanal adı"
+            onChange={(e) => patchSettings({ channelTr: e.target.value })}
+          />
+          <input
+            type="text"
+            value={settings.channelEn}
+            title="English channel name"
+            onChange={(e) => patchSettings({ channelEn: e.target.value })}
+          />
+        </div>
+        <p className="hint">Videolarda uygulama adı değil seçili kanal adı kullanılır; içerik, etiketler ve seslendirme dil modunu üst bardan değiştirin.</p>
+
         <label className="label">Seslendirme Motoru</label>
         <select value={voice.engine} onChange={(e) => patchSettings({ voice: { engine: e.target.value as 'gemini' | 'edge' } })}>
           <option value="edge">Edge TTS (Ücretsiz, kotasız)</option>
@@ -267,8 +284,12 @@ export const LeftPanel: React.FC = () => {
         </select>
         <p className="hint">
           {voice.engine === 'gemini'
-            ? 'Gemini yoğunsa (503) uygulama otomatik olarak ücretsiz Edge TTS yedeğine geçer; Sadaltager → tr-TR-AhmetNeural eşlenir.'
-            : 'Edge motoru tamamen ücretsizdir; Türkçe Neural sesler (Ahmet/Emel) listelenir.'}
+            ? settings.language === 'en'
+              ? 'If Gemini is busy (503) the app falls back to free Edge TTS, then to the built-in Windows voice; Gemini names map to en-US Neural voices.'
+              : 'Gemini yoğunsa (503) uygulama otomatik olarak ücretsiz Edge TTS yedeğine, o da olmazsa Windows’un kendi sesine geçer; Sadaltager → tr-TR-AhmetNeural eşlenir.'
+            : settings.language === 'en'
+              ? 'Edge TTS is completely free; English Neural voices (Ava/Andrew) are listed.'
+              : 'Edge motoru tamamen ücretsizdir; Türkçe Neural sesler (Ahmet/Emel) listelenir.'}
         </p>
 
         <label className="label">Ses</label>
@@ -278,7 +299,7 @@ export const LeftPanel: React.FC = () => {
             patchSettings(voice.engine === 'gemini' ? { voice: { geminiVoice: e.target.value } } : { voice: { edgeVoice: e.target.value } })
           }
         >
-          {(voice.engine === 'gemini' ? GEMINI_VOICES : EDGE_VOICES).map((v) => (
+          {(voice.engine === 'gemini' ? GEMINI_VOICES : edgeVoicesFor(settings.language)).map((v) => (
             <option key={v.id} value={v.id}>
               {v.label}
             </option>

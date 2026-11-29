@@ -1,17 +1,21 @@
 import React, { useMemo } from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence } from 'remotion'
+import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { RenderSettings, ShellProjectContent, ShellRound, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildShellTimeline, shellShuffleSeconds } from '@shared/timeline'
 import { shellBallStart, shellMoves, shellSwapDuration } from '@shared/shell'
 import { PaperBackground, display, sans } from './styles'
-import { RedBadge } from './components/Badge'
+import { BrandTag, RedBadge  } from './components/Badge'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 
 export interface ShellVideoProps {
+  lang?: 'tr' | 'en'
+  /** Kanal markası (CluePaperTR / CluePaper) */
+  channel?: string
   content: ShellProjectContent
   theme: ThemeSettings
   render: RenderSettings
@@ -25,11 +29,13 @@ const SLOT_X = [165, 415, 665] // sol kenar konumları
 const CUP_TOP = 760
 const BALL_R = 62
 
-export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, voice }) => {
+export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+  const T = labels(lang)
+  const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const timeline = buildShellTimeline(content, { render })
-  const { introFrames, items } = timeline
+  const { introFrames, introCtaFrames, items } = timeline
   const lastEnd = items[items.length - 1]?.end ?? introFrames
 
   const inIntro = frame < introFrames
@@ -40,7 +46,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   const round = shellRounds[activeIndex] ?? shellRounds[0]
 
   if (!shellRounds.length || !round) {
-    return <EmptyState label="BARDAKTA TOP" hint="Bu projede henüz tur yok. Sağdaki panelden yerel koreografi üretin." background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={T.shellFormat} hint={T.emptyShell} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
   const moves = useMemo(() => (round ? shellMoves(round) : []), [round])
   const ballStart = useMemo(() => (round ? shellBallStart(round) : 0), [round])
@@ -112,9 +118,30 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   }
 
   if (inIntro) {
+    // Beğen/takip et çağrısı YALNIZCA videonun en başında, ilk karıştırmadan
+    // önce konuşulur; klip gerçek süresi kadar (introCtaFrames) mount olur.
+    const ctaOn = introCtaFrames > 0 && frame < introCtaFrames
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 46, padding: 90, boxSizing: 'border-box' }}>
+          <BrandTag name={brand} />
+          {ctaOn ? (
+            <div
+              style={{
+                ...sans,
+                fontWeight: 800,
+                fontSize: 30,
+                letterSpacing: '0.18em',
+                textTransform: 'uppercase',
+                color: COLORS.ink,
+                backgroundColor: COLORS.white,
+                border: `5px solid ${COLORS.ink}`,
+                padding: '14px 26px'
+              }}
+            >
+              {T.ctaBadge} {T.ctaChip}
+            </div>
+          ) : null}
           <div style={{ display: 'flex', gap: 26 }}>
             {[1, 2, 3].map((n) => (
               <div key={n} style={{ width: 160, height: 190, backgroundColor: COLORS.white, color: COLORS.ink, border: `7px solid ${COLORS.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -124,12 +151,17 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
           </div>
           <div style={{ width: 110, height: 110, borderRadius: '50%', backgroundColor: COLORS.red, border: `6px solid ${COLORS.ink}` }} />
           <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || 'TOP HANGİ BARDAKTA?', 13).map((l, i) => (
+            {wrapBalanced(content.title || T.shellTitle, 13).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>BARDAKTA TOP</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.shellFormat}</div>
         </AbsoluteFill>
+        {ctaOn ? (
+          <Sequence from={0} layout="none" durationInFrames={Math.max(2, introCtaFrames)}>
+            <VoiceClip audio={content.audio?.['s1-cta']} volume={voice.enabled ? voice.volume : 0} />
+          </Sequence>
+        ) : null}
       </PaperBackground>
     )
   }
@@ -138,14 +170,15 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
-          <RedBadge label="HOW WELL" sublabel="DID YOU DO?" size={320} rotate={-9} />
+          <BrandTag name={brand} />
+          <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', color: COLORS.ink, border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
-            {shellRounds.length} TUR BİTTİ
+            {shellRounds.length} {T.roundsDone}
           </div>
         </AbsoluteFill>
       </PaperBackground>
@@ -161,7 +194,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'BARDAKTA TOP'}</div>
+          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.shellFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {shellRounds.length}
           </div>
@@ -175,7 +208,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
         </div>
         <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 118, right: 260 }}>
           <div style={{ ...sans, fontSize: 34, fontWeight: 500, lineHeight: 1.3 }}>
-            {phase === 'reveal' ? 'Top işte buradaydı!' : 'Topu takip et, bardakları karıştırıyorum…'}
+            {phase === 'reveal' ? T.ballWas : T.followBall}
           </div>
         </div>
 
@@ -263,13 +296,13 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
           ))}
         </div>
         <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: CUP_TOP + CUP_H + 200, textAlign: 'center', ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.2em' }}>
-          {phase === 'countdown' ? 'TAHMİNİNİ SEÇ' : phase === 'reveal' ? 'DOĞRU BARDAK' : 'İZLE…'}
+          {phase === 'countdown' ? T.pickGuess : phase === 'reveal' ? T.correctCup : T.watch}
         </div>
 
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : String(countdownSeconds)}
-            label={phase === 'reveal' ? 'TAMAM' : 'SÜRE'}
+            label={phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}
             pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
