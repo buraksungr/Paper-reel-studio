@@ -242,7 +242,11 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
         <>
           <Sequence from={activeItem.start} layout="none" durationInFrames={activeItem.countdownStart - activeItem.start}>
             <VoiceClip audio={content.audio?.[`c${activeItem.index + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
-            {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
+            {voice.sfxEnabled ? (
+          <Sequence from={0} layout="none" durationInFrames={Math.max(2, Math.round(fps * 0.6))}>
+            <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} />
+          </Sequence>
+        ) : null}
           </Sequence>
           <Sequence from={activeItem.revealStart} layout="none" durationInFrames={activeItem.end - activeItem.revealStart}>
             <VoiceClip audio={content.audio?.[`c${activeItem.index + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />

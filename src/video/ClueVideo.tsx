@@ -115,7 +115,11 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
         <VoiceClip audio={content.audio?.[`k${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
-        {voice.sfxEnabled ? <Sfx file="paper.wav" volume={voice.sfxVolume * 0.8} /> : null}
+        {voice.sfxEnabled ? (
+          <Sequence from={0} layout="none" durationInFrames={Math.max(2, Math.round(fps * 0.6))}>
+            <Sfx file="paper.wav" volume={voice.sfxVolume * 0.8} />
+          </Sequence>
+        ) : null}
       </Sequence>
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`k${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />

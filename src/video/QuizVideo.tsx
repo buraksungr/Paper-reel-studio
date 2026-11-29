@@ -63,7 +63,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         <IntroCard title={content.title} />
-        <Sfx file="whoosh.wav" volume={voice.sfxEnabled ? voice.sfxVolume : 0} />
+        {voice.sfxEnabled && frame < Math.round(fps) ? <Sfx file="whoosh.wav" volume={voice.sfxVolume} /> : null}
       </PaperBackground>
     )
   }
@@ -166,7 +166,11 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
-        {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
+        {voice.sfxEnabled ? (
+          <Sequence from={0} layout="none" durationInFrames={Math.max(2, Math.round(fps * 0.6))}>
+            <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} />
+          </Sequence>
+        ) : null}
       </Sequence>
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />

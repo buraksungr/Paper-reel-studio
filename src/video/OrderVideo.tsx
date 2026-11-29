@@ -131,7 +131,11 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
         <VoiceClip audio={content.audio?.[`o${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
-        {voice.sfxEnabled ? <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} /> : null}
+        {voice.sfxEnabled ? (
+          <Sequence from={0} layout="none" durationInFrames={Math.max(2, Math.round(fps * 0.6))}>
+            <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} />
+          </Sequence>
+        ) : null}
       </Sequence>
       {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? <Sfx file="whoosh.wav" volume={voice.sfxVolume * 0.7} /> : null}
       {voice.sfxEnabled && frame >= item.revealStart + Math.round(1.5 * fps) && frame < item.revealStart + Math.round(1.5 * fps) + 2 ? (

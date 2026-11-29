@@ -86,6 +86,7 @@ export const PreviewPanel: React.FC = () => {
             loop
             doubleClickToFullscreen
             spaceKeyToPlayOrPause
+            numberOfSharedAudioTags={24}
             errorFallback={({ error }) => (
               <div className="player-error">
                 <div className="pe-title">⚠ Önizleme Hatası</div>

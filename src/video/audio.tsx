@@ -102,10 +102,14 @@ export const CountdownTicks: React.FC<{
 }> = ({ start, seconds, fps, voice }) => {
   if (!voice.sfxEnabled) return null
   const ticks = []
+  // Her tik YALNIZCA kendi 1 saniyelik penceresinde mount olur: süresiz
+  // Sequence'lar ses etiketlerini biriktirip Player'ın eşzamanlı <Audio>
+  // limitini (5) aşıyordu. Pencereler bitişik, çakışmasızdır.
+  const tickWindow = Math.max(2, Math.round(fps))
   for (let i = 0; i < seconds; i++) {
     const isLast = i === seconds - 1
     ticks.push(
-      <Sequence key={i} from={start + Math.round(i * fps)} layout="none">
+      <Sequence key={i} from={start + Math.round(i * fps)} layout="none" durationInFrames={tickWindow}>
         <Sfx file={isLast ? 'tick-final.wav' : 'tick.wav'} volume={voice.sfxVolume * (isLast ? 0.9 : 0.62)} />
       </Sequence>
     )
