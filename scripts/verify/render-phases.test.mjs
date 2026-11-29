@@ -9,6 +9,7 @@
  * Windows ikilileri mevcut olduğunda tam olarak koşar).
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -39,7 +40,7 @@ const run = (bin, args) =>
     child.on('close', (code) => resolve({ code: code ?? -1, stderr }))
   })
 
-const tmpDir = path.join(process.env.TMPDIR ?? '/tmp', 'prs-verify-phases')
+const tmpDir = path.join(process.env.VERIFY_TMP ?? os.tmpdir(), 'prs-verify-phases')
 fs.mkdirSync(tmpDir, { recursive: true })
 
 // --- faz 1 girdisi: gerçek bir 1080x1920 H.264 + AAC video (varsa render çıktısı)

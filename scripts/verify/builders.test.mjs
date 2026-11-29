@@ -1,6 +1,7 @@
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
-const M = await import('file://' + path.join(VERIFY_DIR, 'builders.mjs'))
+const M = await import(pathToFileURL(path.join(VERIFY_DIR, 'builders.mjs')).href)
 const opts = { render: M.DEFAULT_RENDER }
 const badOpts = [undefined, {}, { render: undefined }, { render: { fps: 'otuz', introSeconds: null, countdownSeconds: -5, revealSeconds: {} } }]
 const cases = [

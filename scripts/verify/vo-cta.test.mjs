@@ -11,8 +11,9 @@
  *  4) TR/EN dil modu hem metinleri hem Edge ses eşlemesini değiştirir.
  */
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
-const M = await import('file://' + path.join(VERIFY_DIR, 'vo.mjs'))
+const M = await import(pathToFileURL(path.join(VERIFY_DIR, 'vo.mjs')).href)
 
 let fail = 0
 const ok = (cond, label, extra = '') => {

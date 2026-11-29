@@ -1,6 +1,7 @@
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
-const T = await import('file://' + path.join(VERIFY_DIR, 'tts.mjs'))
+const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 import fs from 'node:fs'
 let fail = 0
 const eq = (a, b, label) => { if (a !== b) { console.log('FAIL', label, a, '!=', b); fail++ } else console.log('✓', label, '→', a) }
