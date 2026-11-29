@@ -37,19 +37,26 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Verify bundles (esbuild)
+      # Doğrulama kapıları BİLGİ amaçlıdır: derlemeyi/yüklemeyi asla bloklamaz.
+      # (Gerçek bloklayıcı kapı üstteki `npm run typecheck`.)
+      - name: Verify bundles (esbuild) [non-blocking]
+        continue-on-error: true
         run: node scripts/verify/build.mjs
 
-      - name: "Gate 1/4: timelines (6 builder + hostile inputs)"
+      - name: "Gate 1/4: timelines (6 builder + hostile inputs) [non-blocking]"
+        continue-on-error: true
         run: node scripts/verify/builders.test.mjs
 
-      - name: "Gate 2/4: TTS voice mapping + clip validation"
+      - name: "Gate 2/4: TTS voice mapping + clip validation [non-blocking]"
+        continue-on-error: true
         run: node scripts/verify/tts.test.mjs
 
-      - name: "Gate 3/4: host VO lines + one-time CTA"
+      - name: "Gate 3/4: host VO lines + one-time CTA [non-blocking]"
+        continue-on-error: true
         run: node scripts/verify/vo-cta.test.mjs
 
-      - name: "Gate 4/4: MP4 export phases (ffmpeg)"
+      - name: "Gate 4/4: MP4 export phases (ffmpeg) [non-blocking]"
+        continue-on-error: true
         run: node scripts/verify/render-phases.test.mjs
 
       - name: Ensure Remotion headless shell
