@@ -177,25 +177,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   }
 }
 
-export const EDGE_VOICES = [
-  { id: 'tr-TR-EmelNeural', label: 'Emel — kadın, sıcak (tr-TR)' },
-  { id: 'tr-TR-AhmetNeural', label: 'Ahmet — erkek, net (tr-TR)' },
-  { id: 'tr-TR-EmelNeural|pitch+50Hz', label: 'Emel — enerjik (perde +)' },
-  { id: 'tr-TR-AhmetNeural|pitch+30Hz', label: 'Ahmet — sunucu tonu' }
-]
-
-/** İngilizce dil modu: ücretsiz Microsoft Neural EN sesleri */
-export const EDGE_VOICES_EN = [
-  { id: 'en-US-AvaNeural', label: 'Ava — female, warm (en-US)' },
-  { id: 'en-US-AndrewNeural', label: 'Andrew — male, clear (en-US)' },
-  { id: 'en-US-AvaNeural|pitch+40Hz', label: 'Ava — upbeat (pitch +)' },
-  { id: 'en-US-AndrewNeural|pitch+30Hz', label: 'Andrew — host tone' }
-]
-
-/** Dil moduna göre ücretsiz Edge ses listesi */
-export function edgeVoicesFor(language?: string) {
-  return language === 'en' ? EDGE_VOICES_EN : EDGE_VOICES
-}
+export {
+  EDGE_VOICES,
+  EDGE_VOICES_EN,
+  EDGE_VOICE_FEMALE,
+  EDGE_VOICE_MALE,
+  EDGE_VOICE_FEMALE_EN,
+  EDGE_VOICE_MALE_EN,
+  defaultEdgeVoice,
+  edgeVoicesFor,
+  voiceMatchesLanguage
+} from './voices'
 
 export const GEMINI_VOICES = [
   { id: 'Sadaltager', label: 'Sadaltager — varsayılan, net sunucu' },

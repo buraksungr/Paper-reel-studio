@@ -48,7 +48,7 @@ const FILE_PREFIX: Record<TemplateId, string> = {
 }
 import { binariesInfo } from './binaries'
 import { channelFor } from '@shared/i18n'
-import { addSilentAudio, ffmpegStderrTail, meaningfulErrorTail, muxFaststart, probeMediaRetry, remuxAudioUniform } from './mediaTools'
+import { addSilentAudio, extractAudioWav, ffmpegStderrTail, meaningfulErrorTail, muxFaststart, probeMediaRetry, remuxAudioUniform } from './mediaTools'
 
 export interface RenderJob {
   template: TemplateId
@@ -274,6 +274,7 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
 
     const computed = totalFramesFor(job)
     let tmpOut = ''
+    let tmpAudio = ''
     const baseName = sanitizeFileName(
       job.fileName || `${FILE_PREFIX[job.template]}-${(job.content as { title?: string }).title || 'Reel'}`
     )
@@ -381,25 +382,39 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
 
       server.close()
 
-      send({ phase: 'muxing', percent: 99, message: 'MP4 doğrulanıyor ve ses 44.1kHz stereo’ya normalize ediliyor…' })
-      // 2. aşama: dosya tabanlı doğrulama + normalizasyon (ham pipe yok → stream hatası imkânsız)
+      send({ phase: 'muxing', percent: 97, message: 'Geçici video doğrulanıyor…' })
+      // 2. aşama: dosya tabanlı doğrulama (ham pipe yok → stream hatası imkânsız)
       let probe = await probeMediaRetry(tmpOut)
-      if (probe.ok && !probe.audioCodec) {
-        const silent = await addSilentAudio(tmpOut)
-        if (!silent.ok) warnings.push(`Sessiz ses rayı eklenemedi (FFmpeg): ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
-        probe = await probeMediaRetry(tmpOut)
-      } else if (probe.ok && (probe.sampleRate !== 44100 || probe.channels !== 2)) {
-        const remux = await remuxAudioUniform(tmpOut)
-        if (!remux.ok) warnings.push(`Ses 44.1kHz stereo’ya normalize edilemedi (FFmpeg): ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
-        probe = await probeMediaRetry(tmpOut)
-      }
       if (!probe.ok) {
         throw new Error(
-          `MP4 doğrulanamadı (ffprobe): ${probe.width}x${probe.height} ${probe.videoCodec} süre=${probe.duration.toFixed(1)}s\nFFmpeg logu (son satırlar):\n${probe.stderr || ffmpegStderrTail(15) || 'Bilinmeyen ffprobe hatası.'}`
+          `Geçici video doğrulanamadı (ffprobe): ${probe.width}x${probe.height} ${probe.videoCodec} süre=${probe.duration.toFixed(1)}s\nFFmpeg logu (son satırlar):\n${probe.stderr || ffmpegStderrTail(15) || 'Bilinmeyen ffprobe hatası.'}`
         )
       }
-      // 3. faz: hedef MP4'e paketleme (video kopyalanır, ses AAC 192k + faststart)
-      const mux = await muxFaststart(tmpOut, outputPath)
+
+      send({ phase: 'muxing', percent: 98, message: 'Ses 44.1 kHz stereo WAV’a normalize ediliyor…' })
+      // 2b. aşama: TTS + gömülü SFX miksi tek tip temp_audio.wav'a çıkarılır.
+      // Videoda hiç ses yoksa video süresi kadar sessiz ray üretilir; böylece
+      // ses rayı olmayan MP4 üretilemez.
+      tmpAudio = join(tmpdir(), `prs-${stamp}-audio.wav`)
+      const audio = await extractAudioWav(tmpOut, tmpAudio, probe.duration || computed.total / (computed.fps || 30))
+      if (!audio.ok) {
+        warnings.push(`Ses WAV’a çıkarılamadı, video içindeki ses rayı kullanılacak: ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
+        if (!probe.audioCodec) {
+          const silent = await addSilentAudio(tmpOut)
+          if (!silent.ok) warnings.push(`Sessiz ses rayı eklenemedi (FFmpeg): ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
+        } else if (probe.sampleRate !== 44100 || probe.channels !== 2) {
+          const remux = await remuxAudioUniform(tmpOut)
+          if (!remux.ok) warnings.push(`Ses 44.1kHz stereo’ya normalize edilemedi (FFmpeg): ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
+        }
+        probe = await probeMediaRetry(tmpOut)
+      } else if (audio.silent) {
+        warnings.push('Videoda ses rayı yoktu; sessiz stereo ray eklendi (seslendirme kapalı olabilir).')
+      }
+
+      send({ phase: 'muxing', percent: 99, message: 'MP4 paketleniyor (H.264 + AAC 192k, faststart)…' })
+      // 3. aşama: video akışı kopyalanır (yeniden kodlama yok), ses AAC 192k
+      // + faststart ile hedef MP4'e yazılır.
+      const mux = await muxFaststart(tmpOut, outputPath, audio.ok ? tmpAudio : undefined)
       if (!mux.ok) {
         // FFmpeg paketleyemezse (örn. hedef klasör kilidi) ham kopyaya düş
         warnings.push(`Faststart paketleme yapılamadı, dosya kopyalandı: ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
@@ -432,7 +447,9 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
       send({ phase: aborted ? 'done' : 'error', percent: 100, message, error: aborted ? undefined : message })
       return { ok: false, error: message, warnings }
     } finally {
+      // Geçici klasör dosyaları her durumda temizlenir
       if (tmpOut) rmSync(tmpOut, { force: true })
+      if (tmpAudio) rmSync(tmpAudio, { force: true })
       activeJob = null
     }
   })

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { channelFor, hostLines } from '@shared/i18n'
+import { defaultEdgeVoice } from '@shared/voices'
 import type {
   AppSettings,
   AnyProjectContent,
@@ -289,15 +290,25 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   patchSettings: (patch) => {
     const cur = get().settings
+    const voicePatch = { ...(patch.voice ?? {}) }
+    // Dil modu değişince ücretsiz Edge sesi de o dilin Neural sesine geçer:
+    // ses ile metin dili asla ayrışmaz (TR modda en-US, EN modda tr-TR kalmaz).
+    if (patch.language && patch.language !== cur.language) {
+      const current = voicePatch.edgeVoice ?? cur.voice.edgeVoice ?? ''
+      const matches = patch.language === 'en' ? /^en-/i.test(current) : /^tr-/i.test(current)
+      if (!matches) voicePatch.edgeVoice = defaultEdgeVoice(patch.language)
+    }
     const next: AppSettings = {
       ...cur,
       ...patch,
       theme: { ...cur.theme, ...(patch.theme ?? {}) },
-      voice: { ...cur.voice, ...(patch.voice ?? {}) },
+      voice: { ...cur.voice, ...voicePatch },
       render: { ...cur.render, ...(patch.render ?? {}) }
     }
     set({ settings: next })
-    window.studio.settings.patch(patch).catch(() => undefined)
+    window.studio.settings
+      .patch({ ...patch, ...(Object.keys(voicePatch).length ? { voice: voicePatch } : {}) })
+      .catch(() => undefined)
   },
 
   setQuiz: (quiz) => set({ quiz }),

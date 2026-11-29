@@ -170,11 +170,20 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
 
 /* ------------------------- Edge ses eşleme ------------------------ */
 
-export const EDGE_VOICE_FEMALE = 'tr-TR-EmelNeural'
-export const EDGE_VOICE_MALE = 'tr-TR-AhmetNeural'
-/** İngilizce mod: ücretsiz Microsoft Neural EN sesleri */
-export const EDGE_VOICE_FEMALE_EN = 'en-US-AvaNeural'
-export const EDGE_VOICE_MALE_EN = 'en-US-AndrewNeural'
+export {
+  EDGE_VOICE_FEMALE,
+  EDGE_VOICE_MALE,
+  EDGE_VOICE_FEMALE_EN,
+  EDGE_VOICE_MALE_EN,
+  defaultEdgeVoice
+} from '@shared/voices'
+import {
+  EDGE_VOICE_FEMALE,
+  EDGE_VOICE_MALE,
+  EDGE_VOICE_FEMALE_EN,
+  EDGE_VOICE_MALE_EN,
+  defaultEdgeVoice
+} from '@shared/voices'
 
 /** Gemini ön tanımlı sesi → ücretsiz Microsoft Neural Türkçe karşılığı. */
 const GEMINI_TO_EDGE: Record<string, string> = {
@@ -200,12 +209,6 @@ const GEMINI_TO_EDGE_EN: Record<string, string> = {
   Leda: EDGE_VOICE_FEMALE_EN,
   Orus: EDGE_VOICE_MALE_EN,
   Zephyr: EDGE_VOICE_FEMALE_EN
-}
-
-/** Dile göre varsayılan ücretsiz Edge sesi */
-export function defaultEdgeVoice(language?: 'tr' | 'en', female = false): string {
-  if (language === 'en') return female ? EDGE_VOICE_FEMALE_EN : EDGE_VOICE_MALE_EN
-  return female ? EDGE_VOICE_FEMALE : EDGE_VOICE_MALE
 }
 
 /** 'tr-TR-AhmetNeural' gibi geçerli bir Edge ses adı mı? */

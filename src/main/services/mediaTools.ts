@@ -147,15 +147,46 @@ export async function addSilentAudio(file: string): Promise<{ ok: boolean; stder
 }
 
 /**
+ * 2. faz: geçici videodaki ses rayını (TTS + gömülü SFX miksi) tek tip
+ * 44.1 kHz stereo PCM WAV'a çıkarır. Video hiç ses içermiyorsa `fallbackSilent`
+ * ile video süresi kadar sessiz ray üretilir — böylece temp_audio.wav her
+ * durumda geçerlidir ve 3. faz (mux) asla ses rayı olmadan bitmez.
+ */
+export async function extractAudioWav(
+  videoFile: string,
+  outFile: string,
+  fallbackSilentSeconds = 0
+): Promise<{ ok: boolean; silent: boolean; stderr: string }> {
+  const run = await runFfmpeg(['-i', videoFile, '-vn', '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', outFile])
+  if (run.code === 0 && existsSync(outFile) && statSync(outFile).size > 1024) {
+    return { ok: true, silent: false, stderr: run.stderr }
+  }
+  if (fallbackSilentSeconds > 0) {
+    const silent = await runFfmpeg([
+      '-f', 'lavfi',
+      '-i', `anullsrc=r=44100:cl=stereo:d=${Math.max(1, fallbackSilentSeconds).toFixed(3)}`,
+      '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', outFile
+    ])
+    if (silent.code === 0 && existsSync(outFile) && statSync(outFile).size > 1024) {
+      return { ok: true, silent: true, stderr: `${run.stderr}\n${silent.stderr}`.slice(-1200) }
+    }
+    return { ok: false, silent: false, stderr: `${run.stderr}\n${silent.stderr}`.slice(-1200) }
+  }
+  return { ok: false, silent: false, stderr: run.stderr }
+}
+
+/**
  * Son faz: geçici video + ses rayını hedef MP4'e `-c:v copy -c:a aac 192k`
  * ile paketler ve `+faststart` ile web/Reels oynatımına hazırlar.
  * Ham stdin pipe kullanılmaz; her şey dosya üzerinden yürür.
  */
-export async function muxFaststart(input: string, output: string): Promise<{ ok: boolean; stderr: string }> {
+export async function muxFaststart(input: string, output: string, audioInput?: string): Promise<{ ok: boolean; stderr: string }> {
+  const useExternalAudio = Boolean(audioInput && existsSync(audioInput as string))
+  const inputs = useExternalAudio ? ['-i', input, '-i', audioInput as string] : ['-i', input]
   const run = await runFfmpeg([
-    '-i', input,
+    ...inputs,
     '-map', '0:v:0',
-    '-map', '0:a:0?',
+    ...(useExternalAudio ? ['-map', '1:a:0'] : ['-map', '0:a:0?']),
     '-c:v', 'copy',
     '-c:a', 'aac',
     '-b:a', '192k',
