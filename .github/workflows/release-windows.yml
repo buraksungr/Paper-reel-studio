@@ -37,6 +37,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Verify (offline gates)
+        run: npm run verify
+
       - name: Ensure Remotion headless shell
         continue-on-error: true
         run: node scripts/ensure-browser.mjs
