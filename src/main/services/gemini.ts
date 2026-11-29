@@ -4,6 +4,7 @@ import { GEMINI_TTS_MODELS } from '@shared/demo'
 import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
 import { normalizeAnswer } from '@shared/puzzle'
 import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
+import { normalizeContent } from '@shared/normalize'
 
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -618,7 +619,7 @@ export function registerContentHandlers(store: SettingsStore) {
         shell: normalizeShell,
         clue: normalizeClue
       }
-      const content = (normalizers[req.template] ?? normalizeQuiz)(parsed)
+      const content = normalizeContent(req.template, (normalizers[req.template] ?? normalizeQuiz)(parsed)) as AnyProjectContent
       const asRec = content as unknown as Record<string, unknown>
       const len = (key: string) => (Array.isArray(asRec[key]) ? (asRec[key] as unknown[]).length : 0)
       const minLen: Record<string, [string, number]> = {

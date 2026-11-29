@@ -1,10 +1,12 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence } from 'remotion'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
-import type { OrderProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { asArray } from '@shared/safe'
+import type { OrderItem, OrderProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildOrderTimeline } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { RedBadge } from './components/Badge'
+import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 
@@ -31,7 +33,11 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
   const inOutro = !inIntro && frame >= lastEnd
   const activeIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
   const item = activeIndex >= 0 ? items[activeIndex] : undefined
-  const order = content.items[activeIndex] ?? content.items[0]
+  const orderItems = asArray<OrderItem>(content?.items)
+  const order = orderItems[activeIndex] ?? orderItems[0]
+  if (!orderItems.length || !order) {
+    return <EmptyState label="SIRALAMA" hint="Bu projede henüz sıralama turu yok. Sağdaki editörden tur ekleyin." background={theme.background} fontColor={theme.fontColor} />
+  }
 
   const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
@@ -87,7 +93,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'KRONOLOJİK SIRALA'}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
-            {activeIndex + 1} / {content.items.length}
+            {activeIndex + 1} / {orderItems.length}
           </div>
         </div>
 

@@ -1,0 +1,49 @@
+/**
+ * Şema-güvenli yardımcılar.
+ *
+ * Eski localStorage / kayıtlı proje / Gemini yanıtı gibi beklenmeyen şekillerde
+ * veriler geldiğinde bile hiçbir bileşen `undefined.forEach` tarzı bir hata
+ * fırlatmaz: tüm dizi erişimleri asArray, tüm sayısal alanlar asNumber ile
+ * varsayılan şemaya normalize edilir.
+ */
+
+export function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : []
+}
+
+export function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+export function asNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+export function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+}
+
+/** Nesne değilse boş nesne; diziyse ilk eleman vb. için güvenli erişim */
+export function asObject<T extends object>(value: unknown, fallback: T): T {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as T) : fallback
+}
+
+import type { RenderSettings } from './types'
+
+export const DEFAULT_RENDER: RenderSettings = {
+  fps: 30,
+  introSeconds: 2.2,
+  countdownSeconds: 5,
+  revealSeconds: 3.6
+}
+
+/** Eksi/bozuk render ayarlarını güvenli aralıklara çeker. */
+export function sanitizeRender(raw: unknown): RenderSettings {
+  const r = asRecord(raw)
+  return {
+    fps: Math.max(15, Math.min(60, asNumber(r.fps, DEFAULT_RENDER.fps))),
+    introSeconds: Math.max(0.4, Math.min(10, asNumber(r.introSeconds, DEFAULT_RENDER.introSeconds))),
+    countdownSeconds: Math.max(1, Math.min(30, asNumber(r.countdownSeconds, DEFAULT_RENDER.countdownSeconds))),
+    revealSeconds: Math.max(0.8, Math.min(30, asNumber(r.revealSeconds, DEFAULT_RENDER.revealSeconds)))
+  }
+}

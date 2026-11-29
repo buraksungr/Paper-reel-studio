@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence, delayRender, continueRender, Easing } from 'remotion'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
+import { asArray } from '@shared/safe'
 import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildClueTimeline } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
 import { RedBadge } from './components/Badge'
+import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { mulberry32 } from '@shared/shell'
 import { wrapBalanced } from './helpers'
@@ -31,7 +33,11 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
   const inOutro = !inIntro && frame >= lastEnd
   const activeIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
   const item = activeIndex >= 0 ? items[activeIndex] : undefined
-  const entry: ClueItem | undefined = content.items[activeIndex] ?? content.items[0]
+  const clueItems = asArray<ClueItem>(content?.items)
+  const entry: ClueItem | undefined = clueItems[activeIndex] ?? clueItems[0]
+  if (!clueItems.length || !entry) {
+    return <EmptyState label="ÜNLÜYÜ TANI" hint="Bu projede henüz kupür yok. Sağdaki editörden kupür ekleyin." background={theme.background} fontColor={theme.fontColor} />
+  }
 
   const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
@@ -83,7 +89,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'ÜNLÜYÜ TANI'}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
-            {activeIndex + 1} / {content.items.length}
+            {activeIndex + 1} / {clueItems.length}
           </div>
         </div>
 

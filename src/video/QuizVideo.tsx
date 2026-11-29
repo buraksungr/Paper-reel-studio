@@ -8,11 +8,13 @@ import {
   useVideoConfig
 } from 'remotion'
 import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
-import type { QuizProjectContent, ThemeSettings, VoiceSettings } from '@shared/types'
+import { asArray } from '@shared/safe'
+import type { QuizOption, QuizProjectContent, QuizQuestion, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildQuizTimeline } from '@shared/timeline'
 import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
 import { RedBadge, TopStrip } from './components/Badge'
+import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
 
@@ -30,15 +32,19 @@ const PAD_X = 64
 export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, voice }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
+  const questions = asArray<QuizQuestion>(content?.questions)
   const timeline = buildQuizTimeline(content, { render })
   const { introFrames, outroFrames, items } = timeline
   const totalFrames = timeline.totalFrames
 
-  const total = Math.max(1, content.questions.length)
+  const total = Math.max(1, questions.length)
   const currentIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
   const activeIndex = currentIndex === -1 ? (frame >= (items[items.length - 1]?.end ?? 0) ? total - 1 : 0) : currentIndex
   const item = items[activeIndex]
-  const question = content.questions[activeIndex] ?? content.questions[0]
+  const question = questions[activeIndex] ?? questions[0]
+  if (!questions.length || !question) {
+    return <EmptyState label="ÇOKTAN SEÇMELİ" hint="Bu projede henüz soru yok. Sağdaki editörden soru ekleyin veya Gemini ile üretin." background={theme.background} fontColor={theme.fontColor} />
+  }
 
   const inIntro = frame < introFrames
   const inOutro = frame >= (items[items.length - 1]?.end ?? introFrames)
@@ -109,7 +115,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
             gap: 28
           }}
         >
-          {question.options.map((opt, i) => (
+          {asArray<QuizOption>(question.options).map((opt, i) => (
             <OptionCard
               key={`${activeIndex}-${i}`}
               letter={OPTION_LETTERS[i] ?? String(i + 1)}

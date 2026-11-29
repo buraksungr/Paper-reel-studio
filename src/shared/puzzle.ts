@@ -9,6 +9,7 @@
  * üretir. Böylece önizleme ile MP4 çıktısı birbirinden ayrışmaz.
  */
 
+import { asArray, asObject, asString } from './safe'
 import type { CrosswordClue, CrosswordContent, CrosswordValidation, PlacedEntry } from './types'
 
 interface Cell {
@@ -205,8 +206,8 @@ function attemptPlacement(clues: CrosswordClue[]): {
  * yaparak en derli toplu ve en çok kesişen yerleşimi seçer.
  */
 export function buildCrossword(clues: CrosswordClue[]): CrosswordValidation {
-  const usable = clues
-    .map((c) => ({ ...c, answer: normalizeAnswer(c.answer), clue: (c.clue ?? '').trim() }))
+  const usable = asArray<CrosswordClue>(clues)
+    .map((c) => ({ ...asObject(c, { id: '', direction: 'across' as const, number: 0, clue: '', answer: '' }), answer: normalizeAnswer(asString(c?.answer)), clue: asString(c?.clue).trim() }))
     .filter((c) => c.answer.length >= 2)
 
   const skipped: string[] = []
@@ -443,9 +444,10 @@ export function prepareCrossword(content: CrosswordContent): {
   clues: CrosswordClue[]
   grid: CrosswordGrid
 } {
-  const validation = buildCrossword(content.clues)
+  const safeClues = asArray<CrosswordClue>(content?.clues)
+  const validation = buildCrossword(safeClues)
   const placeableIds = new Set(validation.entries.map((e) => e.id))
-  const clues = content.clues
+  const clues = safeClues
     .filter((c) => placeableIds.has(c.id))
     .map((c) => {
       const entry = validation.entries.find((e) => e.id === c.id)

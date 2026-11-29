@@ -24,6 +24,7 @@ import {
 } from '@shared/demo'
 import { prepareCrossword } from '@shared/puzzle'
 import { makeShellContent, shellBallStart, shellMoves } from '@shared/shell'
+import { normalizeContent, sanitizeSettings } from '@shared/normalize'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -101,22 +102,26 @@ function readThemeMode(): ThemeMode {
 }
 
 export function contentFor(state: Pick<StudioState, 'template' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>): AnyProjectContent {
-  switch (state.template) {
-    case 'quiz':
-      return state.quiz
-    case 'crossword':
-      return state.crossword
-    case 'duel':
-      return state.duel
-    case 'order':
-      return state.order
-    case 'shell':
-      return state.shell
-    case 'clue':
-      return state.clue
-    default:
-      return state.quiz
-  }
+  const raw: AnyProjectContent = (() => {
+    switch (state.template) {
+      case 'quiz':
+        return state.quiz
+      case 'crossword':
+        return state.crossword
+      case 'duel':
+        return state.duel
+      case 'order':
+        return state.order
+      case 'shell':
+        return state.shell
+      case 'clue':
+        return state.clue
+      default:
+        return state.quiz
+    }
+  })()
+  // Eski/bozuk şema kalıntılarına karşı her çıkışta varsayılan şemaya normalize et
+  return normalizeContent(state.template, raw) as AnyProjectContent
 }
 
 /** Şablon başına seslendirme metinleri (altyazısız; TTS + SFX miksajı için) */
@@ -201,7 +206,8 @@ export const useStudio = create<StudioState>((set, get) => ({
   init: async () => {
     try {
       const s = await window.studio.settings.get()
-      set({ settings: s, loaded: true, outputDir: s.lastExportDir ?? null })
+      const safe = sanitizeSettings(s, DEFAULT_SETTINGS)
+      set({ settings: safe, loaded: true, outputDir: safe.lastExportDir ?? null })
     } catch {
       set({ loaded: true })
     }
@@ -271,7 +277,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         set({ generateError: res.error ?? 'İçerik üretilemedi.' })
         return
       }
-      const c = res.content
+      const c = normalizeContent(template, res.content)
       if (template === 'quiz') set({ quiz: { ...(c as QuizProjectContent), audio: {} } })
       else if (template === 'crossword') set({ crossword: { ...(c as CrosswordProjectContent), audio: {} } })
       else if (template === 'duel') set({ duel: { ...(c as DuelProjectContent), audio: {} } })

@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react'
 import { AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
+import { asArray } from '@shared/safe'
 import type { CrosswordProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildCrosswordTimeline } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import type { PlacedEntry } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
 import { RedBadge } from './components/Badge'
+import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
 
@@ -71,6 +73,10 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
   const boardH = cellSize * grid.rows
 
   const clueOrder = useMemo(() => validation.entries.map((e) => e.id), [validation])
+
+  if (!clues.length) {
+    return <EmptyState label="KARE BULMACA" hint="Bu projede henüz kelime yok. Sağdaki editörden kelime ekleyin." background={theme.background} fontColor={theme.fontColor} />
+  }
 
   const letterAppearFrame = (row: number, col: number): number => {
     if (!activeItem || !activeEntry) return Infinity

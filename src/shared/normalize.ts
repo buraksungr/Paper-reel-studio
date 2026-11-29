@@ -1,0 +1,196 @@
+/**
+ * İçerik normalizasyonu: eski localStorage kayıtları, bozuk IPC yükleri veya
+ * eksik Gemini yanıtları bileşenlere ASLA ham halde ulaşmaz. Her şablon için
+ * varsayılan şemayla birleştirilmiş, dizileri garantili bir içerik döner.
+ */
+import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
+import type {
+  AppSettings,
+  ClueEffect,
+  ShellSpeed,
+  ClueProjectContent,
+  CrosswordProjectContent,
+  DuelProjectContent,
+  OrderProjectContent,
+  QuizProjectContent,
+  RenderSettings,
+  ShellProjectContent,
+  SyncedAudio,
+  TemplateId
+} from './types'
+
+const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
+  const rec = asRecord(raw)
+  const out: Record<string, SyncedAudio> = {}
+  for (const [k, v] of Object.entries(rec)) {
+    const a = asRecord(v)
+    out[k] = {
+      kind: a.kind === 'answer' ? 'answer' : 'question',
+      file: asString(a.file),
+      durationSeconds: asNumber(a.durationSeconds, 0)
+    }
+  }
+  return out
+}
+
+/** Eski/eksik şemalı ayar kayıtlarını varsayılanlarla birleştirir. */
+export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettings {
+  const r = asRecord(raw)
+  const theme = asRecord(r.theme)
+  const voice = asRecord(r.voice)
+  const render = sanitizeRender({ ...asRecord(defaults.render), ...asRecord(r.render) })
+  const next: AppSettings = {
+    apiKey: asString(r.apiKey, defaults.apiKey),
+    geminiModel: asString(r.geminiModel, defaults.geminiModel),
+    lastExportDir: typeof r.lastExportDir === 'string' ? r.lastExportDir : defaults.lastExportDir,
+    theme: { ...defaults.theme, ...theme } as AppSettings['theme'],
+    render,
+    voice: { ...defaults.voice, ...voice } as AppSettings['voice']
+  }
+  return next
+}
+
+export function normalizeQuizContent(raw: unknown): QuizProjectContent {
+  const c = asRecord(raw)
+  return {
+    title: asString(c.title, 'YARIŞMA'),
+    questions: asArray<Record<string, unknown>>(c.questions)
+      .map((qRaw) => {
+        const q = asRecord(qRaw)
+        const options = asArray<Record<string, unknown>>(q.options).map((o) => ({
+          text: asString(asRecord(o).text, 'Şık'),
+          correct: Boolean(asRecord(o).correct)
+        }))
+        return {
+          id: asString(q.id, `q-${Math.random().toString(36).slice(2, 8)}`),
+          question: asString(q.question, 'Soru?'),
+          explanation: typeof q.explanation === 'string' ? q.explanation : undefined,
+          options: options.length >= 2 ? options : [{ text: 'Şık 1' }, { text: 'Şık 2', correct: true }]
+        }
+      })
+      .slice(0, 8),
+    audio: audioMap(c.audio)
+  }
+}
+
+export function normalizeCrosswordContent(raw: unknown): CrosswordProjectContent {
+  const c = asRecord(raw)
+  return {
+    title: asString(c.title, 'KARE BULMACA'),
+    cols: asNumber(c.cols, 9),
+    rows: asNumber(c.rows, 9),
+    clues: asArray<Record<string, unknown>>(c.clues)
+      .map((k) => ({
+        id: asString(k.id, `c-${Math.random().toString(36).slice(2, 8)}`),
+        direction: k.direction === 'down' ? ('down' as const) : ('across' as const),
+        number: asNumber(k.number, 0),
+        clue: asString(k.clue, 'İpucu'),
+        answer: asString(k.answer, 'CEVAP').toUpperCase()
+      }))
+      .slice(0, 12),
+    audio: audioMap(c.audio)
+  }
+}
+
+export function normalizeDuelContent(raw: unknown): DuelProjectContent {
+  const c = asRecord(raw)
+  const side = (v: unknown, label: string) => {
+    const s = asRecord(v)
+    return {
+      label: asString(s.label, label),
+      value: asNumber(s.value, 0),
+      display: asString(s.display, String(asNumber(s.value, 0)))
+    }
+  }
+  return {
+    title: asString(c.title, 'DÜELLO'),
+    items: asArray<Record<string, unknown>>(c.items)
+      .map((d) => ({
+        id: asString(d.id, `d-${Math.random().toString(36).slice(2, 8)}`),
+        question: asString(d.question, 'Hangisi büyük?'),
+        compare: d.compare === 'lower' ? ('lower' as const) : ('higher' as const),
+        a: side(d.a, 'A'),
+        b: side(d.b, 'B')
+      }))
+      .slice(0, 6),
+    audio: audioMap(c.audio)
+  }
+}
+
+export function normalizeOrderContent(raw: unknown): OrderProjectContent {
+  const c = asRecord(raw)
+  return {
+    title: asString(c.title, 'SIRALAMA'),
+    items: asArray<Record<string, unknown>>(c.items)
+      .map((o) => ({
+        id: asString(o.id, `o-${Math.random().toString(36).slice(2, 8)}`),
+        prompt: asString(o.prompt, 'Sırala'),
+        entries: asArray<Record<string, unknown>>(o.entries)
+          .map((e, ei) => ({
+            id: asString(e.id, `e-${Math.random().toString(36).slice(2, 8)}`),
+            label: asString(e.label, `Öğe ${ei + 1}`),
+            display: asString(e.display, String(ei + 1)),
+            rank: Math.max(1, Math.min(4, asNumber(e.rank, ei + 1)))
+          }))
+          .slice(0, 4)
+      }))
+      .slice(0, 4),
+    audio: audioMap(c.audio)
+  }
+}
+
+export function normalizeShellContent(raw: unknown): ShellProjectContent {
+  const c = asRecord(raw)
+  const rounds = asArray<Record<string, unknown>>(c.rounds)
+    .map((r, i) => ({
+      id: asString(r.id, `r-${Math.random().toString(36).slice(2, 8)}`),
+      label: asString(r.label, `${i + 1}. TUR`),
+      speed: (r.speed === 'slow' || r.speed === 'fast' ? r.speed : 'medium') as ShellSpeed,
+      swaps: Math.max(1, Math.min(12, asNumber(r.swaps, 4))),
+      seed: Math.max(1, Math.min(99999, asNumber(r.seed, 1234)))
+    }))
+    .slice(0, 3)
+  return {
+    title: asString(c.title, 'TOP HANGİ BARDAKTA?'),
+    rounds: rounds.length ? rounds : [{ id: 'r-1', label: '1. TUR', speed: 'medium', swaps: 4, seed: 1234 }],
+    audio: audioMap(c.audio)
+  }
+}
+
+export function normalizeClueContent(raw: unknown): ClueProjectContent {
+  const c = asRecord(raw)
+  return {
+    title: asString(c.title, 'ÜNLÜYÜ TANI'),
+    items: asArray<Record<string, unknown>>(c.items)
+      .map((k) => ({
+        id: asString(k.id, `k-${Math.random().toString(36).slice(2, 8)}`),
+        hint: asString(k.hint, 'İpucu'),
+        name: asString(k.name, 'AD SOYAD').toUpperCase(),
+        effect: (k.effect === 'pixel' || k.effect === 'zoom' ? k.effect : 'halftone') as ClueEffect,
+        photo: asString(k.photo)
+      }))
+      .slice(0, 5),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır. */
+export function normalizeContent(template: TemplateId, raw: unknown): never {
+  switch (template) {
+    case 'quiz':
+      return normalizeQuizContent(raw) as never
+    case 'crossword':
+      return normalizeCrosswordContent(raw) as never
+    case 'duel':
+      return normalizeDuelContent(raw) as never
+    case 'order':
+      return normalizeOrderContent(raw) as never
+    case 'shell':
+      return normalizeShellContent(raw) as never
+    default:
+      return normalizeClueContent(raw) as never
+  }
+}
+
+/** Nesne doğrulama yardımcısı (editörler için) */
+export { asObject }

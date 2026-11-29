@@ -1,11 +1,13 @@
 import React, { useMemo } from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence } from 'remotion'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
-import type { RenderSettings, ShellProjectContent, ThemeSettings, VoiceSettings } from '@shared/types'
+import { asArray } from '@shared/safe'
+import type { RenderSettings, ShellProjectContent, ShellRound, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildShellTimeline, shellShuffleSeconds } from '@shared/timeline'
 import { shellBallStart, shellMoves, shellSwapDuration } from '@shared/shell'
 import { PaperBackground, display, sans } from './styles'
 import { RedBadge } from './components/Badge'
+import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 
@@ -34,8 +36,12 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   const inOutro = !inIntro && frame >= lastEnd
   const activeIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
   const item = activeIndex >= 0 ? items[activeIndex] : undefined
-  const round = content.rounds[activeIndex] ?? content.rounds[0]
+  const shellRounds = asArray<ShellRound>(content?.rounds)
+  const round = shellRounds[activeIndex] ?? shellRounds[0]
 
+  if (!shellRounds.length || !round) {
+    return <EmptyState label="BARDAKTA TOP" hint="Bu projede henüz tur yok. Sağdaki panelden yerel koreografi üretin." background={theme.background} fontColor={theme.fontColor} />
+  }
   const moves = useMemo(() => (round ? shellMoves(round) : []), [round])
   const ballStart = useMemo(() => (round ? shellBallStart(round) : 0), [round])
 
@@ -139,7 +145,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
             ))}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', color: COLORS.ink, border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
-            {content.rounds.length} TUR BİTTİ
+            {shellRounds.length} TUR BİTTİ
           </div>
         </AbsoluteFill>
       </PaperBackground>
@@ -157,7 +163,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || 'BARDAKTA TOP'}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
-            {activeIndex + 1} / {content.rounds.length}
+            {activeIndex + 1} / {shellRounds.length}
           </div>
         </div>
 

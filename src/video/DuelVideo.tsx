@@ -1,10 +1,12 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
-import type { DuelProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { asArray } from '@shared/safe'
+import type { DuelItem, DuelProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildDuelTimeline } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { RedBadge } from './components/Badge'
+import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 import { Sequence } from 'remotion'
@@ -29,7 +31,11 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
   const inOutro = !inIntro && frame >= lastEnd
   const activeIndex = items.findIndex((it) => frame >= it.start && frame < it.end)
   const item = activeIndex >= 0 ? items[activeIndex] : undefined
-  const duel = content.items[activeIndex] ?? content.items[0]
+  const duelItems = asArray<DuelItem>(content?.items)
+  const duel = duelItems[activeIndex] ?? duelItems[0]
+  if (!duelItems.length || !duel) {
+    return <EmptyState label="DÜELLO" hint="Bu projede henüz düello yok. Sağdaki editörden öğe ekleyin." background={theme.background} fontColor={theme.fontColor} />
+  }
 
   const phase: 'prompt' | 'countdown' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
@@ -83,7 +89,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
             ))}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 28, letterSpacing: '0.14em', color: COLORS.ink, border: `5px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '16px 26px' }}>
-            {content.items.length} DÜELLO BİTTİ
+            {duelItems.length} DÜELLO BİTTİ
           </div>
         </AbsoluteFill>
       </PaperBackground>
@@ -99,7 +105,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{content.title || 'İKİLİ DÜELLO'}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
-            {activeIndex + 1} / {content.items.length}
+            {activeIndex + 1} / {duelItems.length}
           </div>
         </div>
 

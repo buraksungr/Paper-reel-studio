@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AppSettings, SettingsPatch } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/demo'
+import { sanitizeSettings } from '@shared/normalize'
 
 interface PersistedSettings extends AppSettings {
   /** Şifrelenmiş API anahtarı (safeStorage) */
@@ -27,13 +28,8 @@ export function createSettingsStore() {
     } catch {
       raw = null
     }
-    const merged: AppSettings = {
-      ...DEFAULT_SETTINGS,
-      ...(raw ?? {}),
-      theme: { ...DEFAULT_SETTINGS.theme, ...(raw?.theme ?? {}) },
-      render: { ...DEFAULT_SETTINGS.render, ...(raw?.render ?? {}) },
-      voice: { ...DEFAULT_SETTINGS.voice, ...(raw?.voice ?? {}) }
-    }
+    // Eski sürüm kayıtları eksik/bozuk alanlar içerse bile varsayılan şemayla birleştir
+    const merged: AppSettings = sanitizeSettings(raw ?? {}, DEFAULT_SETTINGS)
     const persisted = merged as PersistedSettings
     if (raw?.apiKeyEnc) {
       try {
