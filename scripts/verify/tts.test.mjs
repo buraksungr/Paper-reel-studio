@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
 const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 import fs from 'node:fs'
+import os from 'node:os'
 let fail = 0
 const eq = (a, b, label) => { if (a !== b) { console.log('FAIL', label, a, '!=', b); fail++ } else console.log('✓', label, '→', a) }
 
@@ -53,8 +54,9 @@ eq(threw, true, 'retry-edilemez hata hemen fırlar')
 
 // 6) WAV yardımcıları: oynatılabilir başlık
 const wav = T.pcmToWav(Buffer.alloc(44100 * 4), 44100, 2)
-fs.writeFileSync('/tmp/tts-check.wav', wav)
-const dur = T.wavDurationSeconds('/tmp/tts-check.wav')
+const wavPath = path.join(os.tmpdir(), 'prs-tts-check.wav')
+fs.writeFileSync(wavPath, wav)
+const dur = T.wavDurationSeconds(wavPath)
 if (Math.abs(dur - 1) > 0.01) { console.log('FAIL wav süre', dur); fail++ } else console.log('✓ wav 1.0sn oynatılabilir başlık')
 
 // 7) Dil modu: EN sesleri (Gemini adı asla edge'e gitmez, locale asla ayrışmaz)
