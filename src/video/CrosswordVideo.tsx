@@ -71,7 +71,8 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
 
   /* ---------------- ızgara yerleşimi ---------------- */
   const BOARD_TOP = SAFE_ZONE.top + 62
-  const maxBoardH = 760
+  // Alt bölümde ipucu listesi OKUNAKLI olsun diye ızgara yüksekliği düşürüldü
+  const maxBoardH = 620
   const maxBoardW = 1080 - PAD_X * 2
   const cellSize = Math.max(
     34,
@@ -80,39 +81,61 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
   const boardW = cellSize * grid.cols
   const boardH = cellSize * grid.rows
 
-  const clueOrder = useMemo(() => validation.entries.map((e) => e.id), [validation])
+  /**
+   * KALICI HARF PLANI — kesişim düzeltmesi.
+   *
+   * Eski sürümde bir hücrenin dolu görünmesi "aktif kelime" hesabına
+   * bağlıydı; aktif kelime listede bulunamayınca daha önce açılmış harfler
+   * (özellikle kesişimler) ekrandan SİLİNİYORDU. Artık her hücre için
+   * "hangi karede açıldı" değeri TÜM öğeler üzerinden bir kez hesaplanır ve
+   * kesişimlerde en erken açılış esas alınır → harf bir kez geldiyse video
+   * sonuna kadar kalır.
+   */
+  const revealPlan = useMemo(() => {
+    const map = new Map<string, number>()
+    items.forEach((it, idx) => {
+      const id = clues[idx]?.id
+      const entry = id ? validation.entries.find((e) => e.id === id) : undefined
+      if (!it || !entry) return
+      const dr = entry.direction === 'down' ? 1 : 0
+      const dc = entry.direction === 'across' ? 1 : 0
+      const step = staggerStep(fps, entry.answer.length, Math.max(1, it.end - it.revealStart))
+      for (let i = 0; i < entry.answer.length; i++) {
+        const key = `${entry.row + dr * i}:${entry.col + dc * i}`
+        const at = it.revealStart + i * step
+        const prev = map.get(key)
+        if (prev === undefined || at < prev) map.set(key, at)
+      }
+    })
+    return map
+  }, [items, clues, validation.entries, fps])
+
+  /** Çözülmüş ipuçları (reveal'i geçmiş öğeler) — listede ✓ ile soluk gösterilir */
+  const solvedIds = useMemo(() => {
+    const out = new Set<string>()
+    items.forEach((it, idx) => {
+      const id = clues[idx]?.id
+      if (id && frame >= it.revealStart + 2) out.add(id)
+    })
+    return out
+  }, [items, clues, frame])
 
   if (!clues.length) {
     return <EmptyState label={T.crossFormat} hint={T.emptyCross} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
-  const letterAppearFrame = (row: number, col: number): number => {
-    if (!activeItem || !activeEntry) return Infinity
-    const dr = activeEntry.direction === 'down' ? 1 : 0
-    const dc = activeEntry.direction === 'across' ? 1 : 0
-    for (let i = 0; i < activeEntry.answer.length; i++) {
-      if (activeEntry.row + dr * i === row && activeEntry.col + dc * i === col) {
-        const step = staggerStep(fps, activeEntry.answer.length, activeItem.end - activeItem.revealStart)
-        return activeItem.revealStart + i * step
-      }
-    }
-    return Infinity
-  }
+  /** Hücrenin açılma karesi (hiç açılmıyorsa Infinity) */
+  const letterAppearFrame = (row: number, col: number): number => revealPlan.get(`${row}:${col}`) ?? Infinity
 
-  /** Daha önce çözülmüş kelimelerin kareleri (yumuşak yeşil) */
+  /**
+   * Hücre daha önceki bir öğede çözüldü mü? (yumuşak yeşil + kalıcı)
+   * Aktif öğenin reveal'i başlamadıysa bile önceki harfler ekranda kalır.
+   */
   const completedBefore = (row: number, col: number): boolean => {
-    if (!activeClue) return false
-    const activeOrder = clueOrder.indexOf(activeClue.id)
-    return validation.entries.some((e) => {
-      const order = clueOrder.indexOf(e.id)
-      if (order < 0 || order >= activeOrder) return false
-      const dr = e.direction === 'down' ? 1 : 0
-      const dc = e.direction === 'across' ? 1 : 0
-      for (let i = 0; i < e.answer.length; i++) {
-        if (e.row + dr * i === row && e.col + dc * i === col) return true
-      }
-      return false
-    })
+    const at = revealPlan.get(`${row}:${col}`)
+    if (at === undefined) return false
+    if (!activeItem) return frame >= at
+    return at < activeItem.revealStart
   }
 
   return (
@@ -233,8 +256,15 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
             </div>
           </div>
 
-          {/* İpucu dizini */}
-          <ClueIndex T={T} clues={clues} validation={validation} activeId={activeClue?.id} top={BOARD_TOP + boardH + 286} />
+          {/* İpucu dizini — 9:16 için büyük punto, yüksek kontrast */}
+          <ClueIndex
+            T={T}
+            clues={clues}
+            validation={validation}
+            activeId={activeClue?.id}
+            solvedIds={solvedIds}
+            top={BOARD_TOP + boardH + 286}
+          />
 
           {/* Geri sayım rozeti */}
           <div style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top - 96 }}>
@@ -452,13 +482,17 @@ const ClueCard: React.FC<{
   )
 }
 
+/** Listede sütun başına gösterilecek azami satır (9:16'da okunaklı kalsın) */
+const MAX_CLUE_ROWS = 5
+
 const ClueIndex: React.FC<{
   T: Record<string, string>
   clues: Array<{ id: string; direction: 'across' | 'down'; clue: string }>
   validation: { entries: Array<{ id: string; number: number; direction: 'across' | 'down' }> }
   activeId?: string
+  solvedIds: Set<string>
   top: number
-}> = ({ T, clues, validation, activeId, top }) => {
+}> = ({ T, clues, validation, activeId, solvedIds, top }) => {
   const numberFor = (id: string) => validation.entries.find((e) => e.id === id)?.number ?? 0
   const across = clues.filter((c) => c.direction === 'across')
   const down = clues.filter((c) => c.direction === 'down')
@@ -470,54 +504,100 @@ const ClueIndex: React.FC<{
         right: PAD_X,
         top,
         display: 'flex',
-        gap: 30,
-        borderTop: `4px solid ${COLORS.ink}`,
+        gap: 26,
+        borderTop: `5px solid ${COLORS.ink}`,
         paddingTop: 14
       }}
     >
-      <ClueColumn title={T.across} items={across} numberFor={numberFor} activeId={activeId} />
-      <ClueColumn title={T.down} items={down} numberFor={numberFor} activeId={activeId} />
+      <ClueColumn title={T.across} items={across} numberFor={numberFor} activeId={activeId} solvedIds={solvedIds} />
+      <ClueColumn title={T.down} items={down} numberFor={numberFor} activeId={activeId} solvedIds={solvedIds} />
     </div>
   )
 }
 
+/**
+ * YATAY / DİKEY ipucu listesi.
+ * - Punto 9:16 dikey ekranda okunacak kadar büyük (26 px), satır aralığı 1.42.
+ * - Aktif satır: kalın + sarı vurgu zemini + sol kenarda kırmızı şerit.
+ * - Çözülmüş satır: soluk + ✓ işareti (kaybolmaz, üstü çizilmez).
+ */
 const ClueColumn: React.FC<{
   title: string
   items: Array<{ id: string; clue: string }>
   numberFor: (id: string) => number
   activeId?: string
-}> = ({ title, items, numberFor, activeId }) => (
-  <div style={{ flex: 1 }}>
-    <div style={{ ...sans, fontWeight: 800, fontSize: 18, letterSpacing: '0.22em', marginBottom: 8 }}>{title}</div>
-    {items.map((c) => (
+  solvedIds: Set<string>
+}> = ({ title, items, numberFor, activeId, solvedIds }) => {
+  const shown = items.slice(0, MAX_CLUE_ROWS)
+  const hidden = Math.max(0, items.length - shown.length)
+  return (
+    <div style={{ flex: 1, minWidth: 0 }}>
       <div
-        key={c.id}
         style={{
           ...sans,
-          fontSize: 16,
-          fontWeight: c.id === activeId ? 700 : 500,
-          lineHeight: 1.28,
-          marginBottom: 5,
-          display: 'flex',
-          gap: 6,
-          opacity: c.id === activeId ? 1 : 0.66
+          fontWeight: 900,
+          fontSize: 22,
+          letterSpacing: '0.2em',
+          marginBottom: 8,
+          borderBottom: `3px solid ${COLORS.ink}`,
+          paddingBottom: 6,
+          color: COLORS.ink
         }}
       >
-        <span style={{ fontWeight: 800, minWidth: 22 }}>{numberFor(c.id)}.</span>
-        <span
-          style={{
-            overflow: 'hidden',
-            display: '-webkit-box',
-            WebkitLineClamp: 1,
-            WebkitBoxOrient: 'vertical'
-          }}
-        >
-          {c.clue}
-        </span>
+        {title}
       </div>
-    ))}
-  </div>
-)
+      {shown.map((c) => {
+        const isActive = c.id === activeId
+        const isSolved = solvedIds.has(c.id)
+        return (
+          <div
+            key={c.id}
+            style={{
+              ...sans,
+              fontSize: 25,
+              fontWeight: isActive ? 900 : isSolved ? 600 : 500,
+              lineHeight: 1.34,
+              marginBottom: 5,
+              paddingLeft: 10,
+              paddingRight: 8,
+              paddingTop: 2,
+              paddingBottom: 2,
+              display: 'flex',
+              gap: 9,
+              alignItems: 'baseline',
+              backgroundColor: isActive ? COLORS.highlight : 'transparent',
+              borderLeft: isActive ? `6px solid ${COLORS.red}` : '6px solid transparent',
+              color: COLORS.ink,
+              opacity: isActive ? 1 : isSolved ? 0.55 : 0.86
+            }}
+          >
+            <span style={{ fontWeight: 900, minWidth: 40, fontVariantNumeric: 'tabular-nums' }}>
+              {isSolved ? '✓' : `${numberFor(c.id)}.`}
+            </span>
+            <span
+              style={{
+                flex: 1,
+                minWidth: 0,
+                overflow: 'hidden',
+                display: '-webkit-box',
+                WebkitLineClamp: 1,
+                WebkitBoxOrient: 'vertical',
+                textDecoration: isSolved ? 'line-through' : 'none'
+              }}
+            >
+              {c.clue}
+            </span>
+          </div>
+        )
+      })}
+      {hidden > 0 ? (
+        <div style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.1em', opacity: 0.7, paddingLeft: 10 }}>
+          +{hidden} {title}
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 const CrosswordIntro: React.FC<{ T: Record<string, string>; brand: string; title: string }> = ({ T, brand, title }) => {
   const frame = useCurrentFrame()

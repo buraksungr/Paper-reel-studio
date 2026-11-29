@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react'
+import { APP_VERSION } from '@shared/version'
 import { useStudio } from './store'
+import { stopAllPreviewAudio } from './audioGuard'
 import { LeftPanel } from './components/LeftPanel'
 import { PreviewPanel } from './components/PreviewPanel'
 import { RightPanel } from './components/RightPanel'
@@ -10,15 +12,35 @@ const TEMPLATE_NAMES: Record<string, string> = {
   duel: 'İkili Düello',
   order: 'Kronolojik Sıralama',
   shell: 'Bardakta Top',
-  clue: 'Gazete Kupürü'
+  clue: 'Ünlüyü Tanı',
+  arrowword: 'Gazete Kupürü — Çengel Bulmaca',
+  passaparola: 'Pasaparola'
 }
 
 export const App: React.FC = () => {
-  const { init, loaded, themeMode, setThemeMode, template, toast, notify, settings, patchSettings } = useStudio()
+  const { init, loaded, themeMode, setThemeMode, template, toast, notify, settings, patchSettings, audioEpoch } = useStudio()
 
   useEffect(() => {
     void init()
   }, [init])
+
+  /**
+   * Şablon geçişinde önizlemede çalan TÜM sesler anında durdurulur; eski
+   * şablonun seslendirmesi yeni şablonun üstüne binmez.
+   */
+  useEffect(() => {
+    stopAllPreviewAudio()
+  }, [template, audioEpoch])
+
+  // Sekme/pencere odağı kaybolunca önizleme sesleri durur (ses taşması olmaz)
+  useEffect(() => {
+    const onHide = () => {
+      if (document.hidden) stopAllPreviewAudio()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', () => stopAllPreviewAudio())
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [])
 
   useEffect(() => {
     if (!toast) return
@@ -50,7 +72,9 @@ export const App: React.FC = () => {
           <span className="play" />
         </div>
         <div>
-          <h1>Paper Reel Studio</h1>
+          <h1>
+            Paper Reel Studio <span className="version-badge" title="Sürüm">v{APP_VERSION}</span>
+          </h1>
         </div>
         <span className="sub">{TEMPLATE_NAMES[template]}</span>
         <div className="spacer" />

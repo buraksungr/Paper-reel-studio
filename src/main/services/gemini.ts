@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { SettingsStore } from '../store'
-import { GEMINI_TTS_MODELS } from '@shared/demo'
+import { DEFAULT_GEMINI_MODEL, GEMINI_TEXT_MODEL_CHAIN } from '@shared/demo'
 import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
 import { normalizeAnswer } from '@shared/puzzle'
 import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
@@ -54,6 +54,18 @@ function difficultyBlock(template: string, difficulty: string): string {
 - medium: slow/3, medium/5, fast/6.
 - hard: medium/4, fast/6, fast/8.
 - ultra: fast/6, fast/8, fast/10 (seri aldatmacalı).`
+    case 'arrowword':
+      return `${head}
+- easy: 3-5 harfli çok bilinen kelimeler, dolaysız çengel ipuçları.
+- medium: 4-6 harf, hafif dolaylı ipuçları; kesişim harfleri bol olsun.
+- hard: 5-7 harf, çağrışımlı/espriili çengel ipuçları.
+- ultra: 6-8 harfli niş kelimeler, bilmece gibi ipuçları.`
+    case 'passaparola':
+      return `${head}
+- easy: Herkesin bildiği tek kelimelik cevaplar, doğrudan tanımlar.
+- medium: Biraz düşündüren ama bilinen kelimeler.
+- hard: Daha az bilinen kelimeler, dolaylı tanımlar.
+- ultra: Niş/uzman seviye kelimeler, tanım ince bir ipucu versin.`
     case 'clue':
       return `${head}
 - easy: Neredeyse doğrudan, tek hamlede tanınan ipucu.
@@ -215,6 +227,62 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
+function arrowwordPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe gazete bulmaca editörüsün. Instagram Reels için ÇENGEL BULMACA (arrowword) hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Kelime sayısı: ${count}
+${difficultyBlock('arrowword', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI kelimeler/ipuçları kur.` : ''}
+
+Kurallar:
+- Cevaplar TÜRKÇE, TEK KELİME, BÜYÜK HARF, yalnızca harf (boşluk/tire/rakam yok). Türkçe karakterler serbest (Ç Ğ İ Ö Ş Ü).
+- Her cevap 3-7 harf olmalı; kelimeler birbiriyle KESİŞEBİLSİN diye ortak harfler bol olsun (aynı tema).
+- "clue": çengel bulmaca üslubunda ÇOK KISA ipucu (en fazla 34 karakter) — bu metin ızgaranın İÇİNDEKİ küçük kutuda yazacak, o yüzden kısa olmalı.
+- "direction": "right" (sağa) veya "down" (aşağı); yaklaşık yarısı right, yarısı down olsun.
+- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÇENGEL BULMACA").
+- "dateline": gazete künyesi şeridi, en fazla 26 karakter (örn. "PAZAR BULMACA SAYFASI").
+- "photo" alanını BOŞ string bırak (kullanıcı isterse fotoğraf yükler).
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "ÇENGEL BULMACA",
+  "dateline": "PAZAR BULMACA SAYFASI",
+  "photo": "",
+  "entries": [
+    { "id": "a1", "clue": "Kısa çengel ipucu", "answer": "CEVAP", "direction": "right" }
+  ]
+}`
+}
+
+function passaparolaPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe yarışma metin yazarısın. Instagram Reels için PASAPAROLA (harf çarkı) turu hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Tur (harf) sayısı: ${count}
+${difficultyBlock('passaparola', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki turlardan FARKLI harf/kelime seç.` : ''}
+
+Kurallar:
+- Her tur FARKLI bir Türkçe harf kullanmalı (Türkçe alfabe: A B C Ç D E F G Ğ H I İ J K L M N O Ö P R S Ş T U Ü V Y Z). Aynı harf iki kez kullanılamaz.
+- "letter": tek BÜYÜK harf.
+- "rule": turların çoğunda "starts" (kelime bu harfle başlar); en fazla 2 turda "contains" (harf kelimenin içinde geçer) kullan.
+- "answer": TEK KELİME, BÜYÜK HARF, Türkçe; rule "starts" ise cevap MUTLAKA o harfle başlamalı, "contains" ise cevap o harfi İÇERMELİ (başta olmak zorunda değil).
+- "clue": sunucunun okuyacağı tanım — en fazla 80 karakter, cevabı harf harf söylemeden tanıtmalı.
+- Kelimeler konu ile ilgili olsun; 4-9 harf arası tercih edilir.
+- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "PASAPAROLA").
+- "wheelSize": tur sayısıyla aynı olsun (${count}).
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "PASAPAROLA",
+  "wheelSize": ${count},
+  "rounds": [
+    { "id": "p1", "letter": "B", "rule": "starts", "clue": "Tanım metni", "answer": "CEVAP" }
+  ]
+}`
+}
+
 /* ------------------------------------------------------------------ */
 /* Gemini çağrısı                                                      */
 /* ------------------------------------------------------------------ */
@@ -245,9 +313,11 @@ function languageBlock(language: string, template: string): string {
   const en = language === 'en'
   if (en) {
     const extra =
-      template === 'crossword'
-        ? '\n- Every answer MUST be a single ENGLISH word of 4-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters).'
-        : ''
+      template === 'crossword' || template === 'arrowword'
+        ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be very short (max 34 characters) because they are printed inside tiny grid boxes.'
+        : template === 'passaparola'
+          ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that satisfies its rule ("starts" = answer begins with that letter, "contains" = answer includes that letter). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü).'
+          : ''
     return `
 
 OUTPUT LANGUAGE: ENGLISH (strict).
@@ -281,7 +351,7 @@ export async function listFreeFlashModel(apiKey: string): Promise<string | null>
     const ids = (json?.models ?? [])
       .map((m) => (m.name ?? '').replace(/^models\//, ''))
       .filter((id) => id.includes('flash') && !/tts|live|image|video|audio|embedding/i.test(id))
-    const priority = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.5-flash-lite']
+    const priority = GEMINI_TEXT_MODEL_CHAIN
     for (const p of priority) if (ids.includes(p)) return p
     return ids.sort().reverse()[0] ?? null
   } catch {
@@ -301,7 +371,7 @@ export async function listFreeFlashModels(apiKey: string): Promise<string[]> {
       .filter((m) => (m.supportedGenerationMethods ?? ['generateContent']).includes('generateContent'))
       .map((m) => (m.name ?? '').replace(/^models\//, ''))
       .filter((id) => id.includes('flash') && !/tts|live|image|video|audio|embedding/i.test(id))
-    const priority = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.5-flash-lite']
+    const priority = GEMINI_TEXT_MODEL_CHAIN
     const rest = ids.filter((i) => !priority.includes(i)).sort().reverse()
     return [...priority.filter((p) => ids.includes(p)), ...rest]
   } catch {
@@ -334,7 +404,10 @@ export async function generateTextResilient(params: {
   onNotice?: (msg: string | null) => void
 }): Promise<ResilientResult> {
   const { apiKey, prompt, onNotice } = params
-  const chain = [params.primaryModel]
+  // Katmanlı ÜCRETSİZ zincir: ayarlardaki model → sabit flash zinciri
+  // (2.5-flash → 2.5-flash-lite → 2.0-flash → 2.0-flash-lite → 1.5-flash) →
+  // API'nin gerçekten listelediği diğer ücretsiz flash modeller.
+  const chain = [params.primaryModel, ...GEMINI_TEXT_MODEL_CHAIN]
   for (const m of await listFreeFlashModels(apiKey)) {
     if (!chain.includes(m)) chain.push(m)
   }
@@ -608,6 +681,65 @@ function normalizeClue(obj: unknown): AnyProjectContent {
   return { title: asString(src.title, 'ÜNLÜYÜ TANI').trim().toUpperCase(), items }
 }
 
+function normalizeArrowword(obj: unknown): AnyProjectContent {
+  const src = obj as { title?: unknown; dateline?: unknown; photo?: unknown; entries?: unknown }
+  const dirs: Array<'right' | 'down' | 'left' | 'up'> = ['right', 'down', 'left', 'up']
+  const entries = (Array.isArray(src.entries) ? src.entries : [])
+    .map((it, i) => {
+      const o = it as { id?: unknown; clue?: unknown; answer?: unknown; direction?: unknown }
+      const answer = normalizeAnswer(asString(o.answer))
+      return {
+        id: asString(o.id, `a${i + 1}`) || `a${i + 1}`,
+        clue: asString(o.clue).trim().slice(0, 60),
+        answer,
+        direction: dirs.includes(o.direction as 'right') ? (o.direction as 'right' | 'down' | 'left' | 'up') : i % 2 === 0 ? 'right' : 'down'
+      }
+    })
+    .filter((it) => it.clue.length > 0 && it.answer.length >= 2)
+  return {
+    title: asString(src.title, 'ÇENGEL BULMACA').trim().toUpperCase().slice(0, 30),
+    dateline: asString(src.dateline, '').trim().slice(0, 40),
+    photo: asString(src.photo, ''),
+    entries
+  }
+}
+
+function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent {
+  const src = obj as { title?: unknown; wheelSize?: unknown; rounds?: unknown }
+  const alphabet = language === 'en'
+    ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+    : ['A','B','C','Ç','D','E','F','G','Ğ','H','I','İ','J','K','L','M','N','O','Ö','P','R','S','Ş','T','U','Ü','V','Y','Z']
+  const used = new Set<string>()
+  const rounds = (Array.isArray(src.rounds) ? src.rounds : [])
+    .map((it, i) => {
+      const o = it as { id?: unknown; letter?: unknown; rule?: unknown; clue?: unknown; answer?: unknown }
+      const answer = normalizeAnswer(asString(o.answer)).slice(0, 24)
+      let letter = asString(o.letter).trim().toUpperCase().slice(0, 2)
+      if (!alphabet.includes(letter)) letter = alphabet.includes(answer[0]) ? answer[0] : ''
+      if (!letter || used.has(letter)) {
+        const alt = answer[0] ?? ''
+        letter = alphabet.includes(alt) && !used.has(alt) ? alt : ''
+      }
+      if (!letter) return null
+      used.add(letter)
+      return {
+        id: asString(o.id, `p${i + 1}`) || `p${i + 1}`,
+        letter,
+        rule: o.rule === 'contains' ? ('contains' as const) : ('starts' as const),
+        clue: asString(o.clue).trim().slice(0, 110),
+        answer
+      }
+    })
+    .filter((r): r is { id: string; letter: string; rule: 'starts' | 'contains'; clue: string; answer: string } =>
+      Boolean(r) && (r as { clue: string }).clue.length > 0 && (r as { answer: string }).answer.length > 0
+    )
+  return {
+    title: asString(src.title, 'PASAPAROLA').trim().toUpperCase().slice(0, 30),
+    wheelSize: Math.max(4, Math.min(12, Math.round(Number(src.wheelSize) || Math.max(4, rounds.length)))),
+    rounds
+  }
+}
+
 export function registerContentHandlers(store: SettingsStore) {
   ipcMain.handle('content:generate', async (_e, req: GenerateContentRequest): Promise<GenerateContentResult> => {
     const settings = store.get()
@@ -622,7 +754,9 @@ export function registerContentHandlers(store: SettingsStore) {
       duel: duelPrompt,
       order: orderPrompt,
       shell: shellPrompt,
-      clue: cluePrompt
+      clue: cluePrompt,
+      arrowword: arrowwordPrompt,
+      passaparola: passaparolaPrompt
     }
     const difficulty = req.difficulty ?? 'medium'
     const prompt =
@@ -631,7 +765,7 @@ export function registerContentHandlers(store: SettingsStore) {
     try {
       const resilient = await generateTextResilient({
         apiKey: settings.apiKey,
-        primaryModel: settings.geminiModel || 'gemini-3.8-flash',
+        primaryModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
         prompt,
         onNotice: (msg) => {
           if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
@@ -647,7 +781,9 @@ export function registerContentHandlers(store: SettingsStore) {
         duel: normalizeDuel,
         order: normalizeOrder,
         shell: normalizeShell,
-        clue: normalizeClue
+        clue: normalizeClue,
+        arrowword: normalizeArrowword,
+        passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr')
       }
       const content = normalizeContent(req.template, (normalizers[req.template] ?? normalizeQuiz)(parsed)) as AnyProjectContent
       const asRec = content as unknown as Record<string, unknown>
@@ -658,7 +794,9 @@ export function registerContentHandlers(store: SettingsStore) {
         duel: ['items', 1],
         order: ['items', 1],
         shell: ['rounds', 1],
-        clue: ['items', 1]
+        clue: ['items', 1],
+        arrowword: ['entries', 3],
+        passaparola: ['rounds', 3]
       }
       const [key, min] = minLen[req.template] ?? ['questions', 1]
       if (len(key) < min) {

@@ -1,6 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
-import type { ClueEffect, CrosswordClue, QuizQuestion, ShellSpeed } from '@shared/types'
+import { buildArrowword } from '@shared/arrowword'
+import { MAX_WHEEL_SIZE, MIN_WHEEL_SIZE, alphabetFor, sanitizeWheelSize } from '@shared/passaparola'
+import type {
+  ArrowDirection,
+  ArrowEntry,
+  ClueEffect,
+  CrosswordClue,
+  LetterRule,
+  PassaparolaRound,
+  QuizQuestion,
+  ShellSpeed
+} from '@shared/types'
 import { useStudio } from '../store'
 import type { Difficulty } from '@shared/types'
 
@@ -14,15 +25,32 @@ const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 export const RightPanel: React.FC = () => {
-  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synth, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
+  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
     useStudio()
+  /** TTS durumu ŞABLON BAŞINA izole: mesajlar şablonlar arasında taşınmaz. */
+  const synth = useStudio((s) => s.synthByTemplate[s.template]) ?? { status: 'idle' as const, message: '' }
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(4)
+  const en = settings.language === 'en'
 
-  // Bardakta Top: tur sayısı kesinlikle 1–3 (diğer şablonlardan kalan değer kırpılır)
+  // Şablon başına öğe sayısı sınırları (başka şablondan kalan değer kırpılır)
   useEffect(() => {
     if (template === 'shell') setCount((c) => Math.min(3, Math.max(1, c)))
+    else if (template === 'arrowword') setCount((c) => Math.min(10, Math.max(3, c)))
+    else if (template === 'passaparola') setCount((c) => Math.min(MAX_WHEEL_SIZE, Math.max(MIN_WHEEL_SIZE, c)))
+    else setCount((c) => Math.min(12, Math.max(1, c)))
   }, [template])
+
+  const countLabel =
+    template === 'crossword' || template === 'arrowword'
+      ? 'Kelime sayısı'
+      : template === 'passaparola'
+        ? 'Çarktaki harf sayısı'
+        : template === 'clue'
+          ? 'Kupür sayısı'
+          : 'Öğe sayısı'
+  const countMax = template === 'shell' ? 3 : template === 'arrowword' ? 10 : template === 'passaparola' ? MAX_WHEEL_SIZE : 12
+  const countMin = template === 'passaparola' ? MIN_WHEEL_SIZE : 1
 
   const difficultySegmented = (
     <div className="segmented" style={{ width: '100%' }}>
@@ -71,18 +99,24 @@ export const RightPanel: React.FC = () => {
             <h2>Gemini ile İçerik Üret</h2>
             <label className="label">Konu / Kategori</label>
             <input type="text" value={topic} placeholder="örn. Türk Kahvesi Kültürü" onChange={(e) => setTopic(e.target.value)} />
-            <label className="label">{template === 'crossword' ? 'Kelime sayısı' : 'Öğe sayısı'}</label>
-            <input type="number" min={1} max={12} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} />
+            <label className="label">{countLabel}</label>
+            <input
+              type="number"
+              min={countMin}
+              max={countMax}
+              value={count}
+              onChange={(e) => setCount(Math.min(countMax, Math.max(countMin, Number(e.target.value) || countMin)))}
+            />
             <label className="label">Zorluk Seviyesi</label>
             {difficultySegmented}
             <div className="row" style={{ marginTop: 10 }}>
               <button className="btn primary block" disabled={generating || !topic.trim()} onClick={() => generate(topic.trim(), count)}>
-                {generating ? 'Üretiliyor…' : 'Türkçe İçerik Üret'}
+                {generating ? (en ? 'Generating…' : 'Üretiliyor…') : en ? 'Generate English Content' : 'Türkçe İçerik Üret'}
               </button>
             </div>
             {lastGen ? (
               <button className="btn block" style={{ marginTop: 6 }} disabled={generating} onClick={regenerate}>
-                ↻ Yeniden Üret (farklı sorular)
+                {en ? '↻ Regenerate (different questions)' : '↻ Yeniden Üret (farklı sorular)'}
               </button>
             ) : null}
             {!settings.apiKey ? <p className="hint">Gemini üretimi için soldaki Ayarlar bölümüne API anahtarı ekleyin.</p> : null}
@@ -92,7 +126,13 @@ export const RightPanel: React.FC = () => {
         )}
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn small block" disabled={synth.status === 'working'} onClick={synthesize}>
-            {synth.status === 'working' ? 'Seslendiriliyor…' : 'Seslendirmeyi Üret / Yenile (TR, altyazısız)'}
+            {synth.status === 'working'
+              ? en
+                ? 'Synthesizing voice…'
+                : 'Seslendiriliyor…'
+              : en
+                ? 'Generate / refresh voiceover (no subtitles)'
+                : 'Seslendirmeyi Üret / Yenile (altyazısız)'}
           </button>
         </div>
         {synth.message ? <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div> : null}
@@ -106,6 +146,8 @@ export const RightPanel: React.FC = () => {
         {template === 'order' ? <OrderEditor /> : null}
         {template === 'shell' ? <ShellEditor /> : null}
         {template === 'clue' ? <ClueEditor /> : null}
+        {template === 'arrowword' ? <ArrowwordEditor /> : null}
+        {template === 'passaparola' ? <PassaparolaEditor /> : null}
       </div>
 
       <div className="card">
@@ -498,6 +540,235 @@ const ClueEditor: React.FC = () => {
         onClick={() => setClue({ ...clue, items: [...clue.items, { id: uid(), hint: 'Yeni ipucu', name: 'AD SOYAD', effect: 'halftone', photo: '' }] })}
       >
         + Kupür Ekle
+      </button>
+    </>
+  )
+}
+
+/* --------------------------- Arrowword (Çengel) --------------------------- */
+
+const ARROW_DIRECTIONS: Array<{ id: ArrowDirection; label: string }> = [
+  { id: 'right', label: 'Sağa →' },
+  { id: 'down', label: 'Aşağı ↓' },
+  { id: 'left', label: 'Sola ←' },
+  { id: 'up', label: 'Yukarı ↑' }
+]
+
+const ArrowwordEditor: React.FC = () => {
+  const { arrowword, setArrowword, notify, settings } = useStudio()
+  const [busy, setBusy] = useState(false)
+  const layout = useMemo(() => buildArrowword(arrowword, { withPhoto: Boolean((arrowword.photo ?? '').trim()) }), [arrowword])
+  const patchEntry = (id: string, patch: Partial<ArrowEntry>) =>
+    setArrowword({ ...arrowword, entries: arrowword.entries.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input type="text" value={arrowword.title} onChange={(e) => setArrowword({ ...arrowword, title: e.target.value })} />
+      <label className="label">Tarih / Editoryal Şerit</label>
+      <input
+        type="text"
+        placeholder={settings.language === 'en' ? 'SUNDAY PUZZLE PAGE' : 'PAZAR BULMACA SAYFASI'}
+        value={arrowword.dateline ?? ''}
+        onChange={(e) => setArrowword({ ...arrowword, dateline: e.target.value })}
+      />
+      <p className="hint">
+        Izgara otomatik: {layout.rows}×{layout.cols} · {layout.order.length} kelime yerleşti · ipuçları ızgara içinde oklarla
+        gösterilir.
+      </p>
+      {layout.unplaced.length ? (
+        <ul className="warn-list">
+          {layout.unplaced.map((u, i) => (
+            <li key={i}>Yerleşemedi: {u}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="row" style={{ marginBottom: 8 }}>
+        <button
+          className="btn small"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            const res = await window.studio.photo.importFile()
+            setBusy(false)
+            if (res.ok && res.file) {
+              setArrowword({ ...arrowword, photo: res.file })
+              notify('Fotoğraf sol üst kareye yerleştirildi.')
+            }
+          }}
+        >
+          {busy ? '…' : arrowword.photo ? 'Fotoğrafı Değiştir' : 'Fotoğraf Ekle (sol üst kare)'}
+        </button>
+        {arrowword.photo ? (
+          <button className="btn small" onClick={() => setArrowword({ ...arrowword, photo: '' })}>
+            Fotoğrafı Kaldır
+          </button>
+        ) : null}
+      </div>
+      <p className="hint">
+        Fotoğraf yoksa o alan bulmacaya dahil edilir; fotoğraf varsa ok ile ilk kelimeye bağlanır.
+      </p>
+      {arrowword.entries.map((e, ei) => (
+        <div className="c-item" key={e.id}>
+          <div className="head">
+            <span className="num">#{ei + 1}</span>
+            <select
+              style={{ width: 110 }}
+              value={e.direction}
+              onChange={(ev) => patchEntry(e.id, { direction: ev.target.value as ArrowDirection })}
+            >
+              {ARROW_DIRECTIONS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+            <div style={{ flex: 1 }} />
+            <button
+              className="btn small"
+              disabled={arrowword.entries.length <= 3}
+              onClick={() => setArrowword({ ...arrowword, entries: arrowword.entries.filter((x) => x.id !== e.id) })}
+            >
+              Sil
+            </button>
+          </div>
+          <input
+            type="text"
+            value={e.clue}
+            placeholder="İpucu (ızgara kutusunda yazar)"
+            onChange={(ev) => patchEntry(e.id, { clue: ev.target.value })}
+          />
+          <div style={{ height: 6 }} />
+          <input
+            type="text"
+            value={e.answer}
+            placeholder="CEVAP"
+            style={{ textTransform: 'uppercase', fontWeight: 700 }}
+            onChange={(ev) => patchEntry(e.id, { answer: ev.target.value.toUpperCase() })}
+          />
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={arrowword.entries.length >= 10}
+        onClick={() =>
+          setArrowword({
+            ...arrowword,
+            entries: [
+              ...arrowword.entries,
+              {
+                id: uid(),
+                clue: 'Yeni ipucu',
+                answer: 'YENI',
+                direction: arrowword.entries.length % 2 === 0 ? 'right' : 'down'
+              }
+            ]
+          })
+        }
+      >
+        + Kelime Ekle (max 10)
+      </button>
+    </>
+  )
+}
+
+/* --------------------------- Passaparola (Çark) --------------------------- */
+
+const PassaparolaEditor: React.FC = () => {
+  const { passaparola, setPassaparola, settings } = useStudio()
+  const lang = settings.language
+  const alphabet = alphabetFor(lang)
+  const patchRound = (id: string, patch: Partial<PassaparolaRound>) =>
+    setPassaparola({ ...passaparola, rounds: passaparola.rounds.map((r) => (r.id === id ? { ...r, ...patch } : r)) })
+  return (
+    <>
+      <label className="label">Başlık</label>
+      <input
+        type="text"
+        value={passaparola.title}
+        onChange={(e) => setPassaparola({ ...passaparola, title: e.target.value })}
+      />
+      <label className="label">Çarktaki Harf Sayısı ({MIN_WHEEL_SIZE}–{MAX_WHEEL_SIZE})</label>
+      <input
+        type="number"
+        min={MIN_WHEEL_SIZE}
+        max={MAX_WHEEL_SIZE}
+        value={sanitizeWheelSize(passaparola.wheelSize)}
+        onChange={(e) => setPassaparola({ ...passaparola, wheelSize: sanitizeWheelSize(Number(e.target.value)) })}
+      />
+      <p className="hint">
+        {lang === 'en'
+          ? 'Wheel uses A–Z. Active letter is enlarged and highlighted; answered letters turn green.'
+          : 'Çark Türkçe alfabe kullanır (Ç Ğ İ Ö Ş Ü dahil). Aktif harf büyür ve vurgulanır; cevaplanan harf yeşile döner.'}
+      </p>
+      {passaparola.rounds.map((r, ri) => (
+        <div className="c-item" key={r.id}>
+          <div className="head">
+            <span className="num">{ri + 1}. tur</span>
+            <select
+              style={{ width: 86 }}
+              value={r.letter}
+              onChange={(e) => patchRound(r.id, { letter: e.target.value })}
+            >
+              {alphabet.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+              {alphabet.includes(r.letter) ? null : <option value={r.letter}>{r.letter}</option>}
+            </select>
+            <select
+              style={{ width: 140 }}
+              value={r.rule}
+              onChange={(e) => patchRound(r.id, { rule: e.target.value as LetterRule })}
+            >
+              <option value="starts">{lang === 'en' ? 'Starts with' : 'Harfle başlar'}</option>
+              <option value="contains">{lang === 'en' ? 'Contains letter' : 'İçinde geçer'}</option>
+            </select>
+            <div style={{ flex: 1 }} />
+            <button
+              className="btn small"
+              disabled={passaparola.rounds.length <= 1}
+              onClick={() => setPassaparola({ ...passaparola, rounds: passaparola.rounds.filter((x) => x.id !== r.id) })}
+            >
+              Sil
+            </button>
+          </div>
+          <input
+            type="text"
+            value={r.clue}
+            placeholder={lang === 'en' ? 'Definition read by the host' : 'Sunucunun okuduğu tanım'}
+            onChange={(e) => patchRound(r.id, { clue: e.target.value })}
+          />
+          <div style={{ height: 6 }} />
+          <input
+            type="text"
+            value={r.answer}
+            placeholder={lang === 'en' ? 'ANSWER' : 'CEVAP'}
+            style={{ textTransform: 'uppercase', fontWeight: 700 }}
+            onChange={(e) => patchRound(r.id, { answer: e.target.value.toUpperCase() })}
+          />
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={passaparola.rounds.length >= MAX_WHEEL_SIZE}
+        onClick={() =>
+          setPassaparola({
+            ...passaparola,
+            rounds: [
+              ...passaparola.rounds,
+              {
+                id: uid(),
+                letter: alphabet[passaparola.rounds.length % alphabet.length],
+                rule: 'starts',
+                clue: lang === 'en' ? 'New definition' : 'Yeni tanım',
+                answer: 'CEVAP'
+              }
+            ]
+          })
+        }
+      >
+        + Tur Ekle (max {MAX_WHEEL_SIZE})
       </button>
     </>
   )

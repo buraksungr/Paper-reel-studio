@@ -1,4 +1,13 @@
 export { binariesInfo } from '../../../src/main/services/binaries'
+export { runFfmpeg } from '../../../src/main/services/mediaTools'
+export {
+  timelineFor,
+  collectExportClips,
+  buildExportAudio,
+  AUDIO_PREFIX
+} from '../../../src/main/services/exportAudio'
+export * from '../../../src/shared/timeline'
+export * from '../../../src/shared/demo'
 export {
   probeMedia,
   probeMediaRetry,

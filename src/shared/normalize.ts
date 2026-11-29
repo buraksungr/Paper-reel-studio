@@ -6,7 +6,11 @@
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import type {
   AppSettings,
+  ArrowDirection,
+  ArrowwordProjectContent,
   ClueEffect,
+  LetterRule,
+  PassaparolaProjectContent,
   ShellSpeed,
   ClueProjectContent,
   CrosswordProjectContent,
@@ -177,6 +181,51 @@ export function normalizeClueContent(raw: unknown): ClueProjectContent {
   }
 }
 
+export function normalizeArrowwordContent(raw: unknown): ArrowwordProjectContent {
+  const c = asRecord(raw)
+  const entries = asArray<Record<string, unknown>>(c.entries)
+    .map((e, i) => {
+      const dirRaw = asString(e.direction, 'right')
+      const direction: ArrowDirection =
+        dirRaw === 'down' || dirRaw === 'left' || dirRaw === 'up' ? (dirRaw as ArrowDirection) : 'right'
+      return {
+        id: asString(e.id, `a${i + 1}`) || `a${i + 1}`,
+        clue: asString(e.clue, 'İpucu'),
+        answer: asString(e.answer, 'CEVAP').toUpperCase(),
+        direction
+      }
+    })
+    .filter((e) => e.answer.length >= 2 && e.clue.length > 0)
+    .slice(0, 10)
+  return {
+    title: asString(c.title, 'ÇENGEL BULMACA'),
+    dateline: asString(c.dateline, ''),
+    photo: asString(c.photo, ''),
+    entries,
+    audio: audioMap(c.audio)
+  }
+}
+
+export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectContent {
+  const c = asRecord(raw)
+  const rounds = asArray<Record<string, unknown>>(c.rounds)
+    .map((r, i) => ({
+      id: asString(r.id, `p${i + 1}`) || `p${i + 1}`,
+      letter: asString(r.letter, 'A').toUpperCase().slice(0, 2),
+      rule: (r.rule === 'contains' ? 'contains' : 'starts') as LetterRule,
+      clue: asString(r.clue, 'Tanım'),
+      answer: asString(r.answer, 'CEVAP').toUpperCase()
+    }))
+    .filter((r) => r.letter.length > 0 && r.clue.length > 0 && r.answer.length > 0)
+    .slice(0, 12)
+  return {
+    title: asString(c.title, 'PASAPAROLA'),
+    wheelSize: Math.max(4, Math.min(12, asNumber(c.wheelSize, 7))),
+    rounds,
+    audio: audioMap(c.audio)
+  }
+}
+
 /** Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır. */
 export function normalizeContent(template: TemplateId, raw: unknown): never {
   switch (template) {
@@ -190,6 +239,10 @@ export function normalizeContent(template: TemplateId, raw: unknown): never {
       return normalizeOrderContent(raw) as never
     case 'shell':
       return normalizeShellContent(raw) as never
+    case 'arrowword':
+      return normalizeArrowwordContent(raw) as never
+    case 'passaparola':
+      return normalizePassaparolaContent(raw) as never
     default:
       return normalizeClueContent(raw) as never
   }

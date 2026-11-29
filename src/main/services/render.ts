@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { createServer, type Server } from 'node:http'
-import { copyFileSync, createReadStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { accessSync, constants as fsConstants, createReadStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { cpus, tmpdir } from 'node:os'
 import type { SettingsStore } from '../store'
@@ -13,21 +13,7 @@ import type {
   ThemeSettings,
   VoiceSettings
 } from '@shared/types'
-import {
-  buildClueTimeline,
-  buildCrosswordTimeline,
-  buildDuelTimeline,
-  buildOrderTimeline,
-  buildQuizTimeline,
-  buildShellTimeline
-} from '@shared/timeline'
-import { prepareCrossword } from '@shared/puzzle'
-import type {
-  ClueProjectContent,
-  DuelProjectContent,
-  OrderProjectContent,
-  ShellProjectContent
-} from '@shared/types'
+import { timelineFor, collectExportClips, buildExportAudio } from './exportAudio'
 
 export const COMPOSITION_IDS: Record<TemplateId, string> = {
   quiz: 'QuizReel',
@@ -35,7 +21,9 @@ export const COMPOSITION_IDS: Record<TemplateId, string> = {
   duel: 'DuelReel',
   order: 'OrderReel',
   shell: 'ShellReel',
-  clue: 'ClueReel'
+  clue: 'ClueReel',
+  arrowword: 'ArrowwordReel',
+  passaparola: 'PassaparolaReel'
 }
 
 const FILE_PREFIX: Record<TemplateId, string> = {
@@ -44,11 +32,17 @@ const FILE_PREFIX: Record<TemplateId, string> = {
   duel: 'Duello',
   order: 'Siralama',
   shell: 'Bardakta-Top',
-  clue: 'Unluyu-Tani'
+  clue: 'Unluyu-Tani',
+  arrowword: 'Cengel-Bulmaca',
+  passaparola: 'Pasaparola'
 }
-import { binariesInfo } from './binaries'
+
+/** Kare dizisi biçimi: JPEG (disk dostu) — kalite yüksek tutulur. */
+const FRAME_FORMAT = 'jpeg' as const
+const FRAME_QUALITY = 96
+import { binariesInfo, resolveFfmpeg, resolveFfprobe } from './binaries'
 import { channelFor } from '@shared/i18n'
-import { addSilentAudio, extractAudioWav, ffmpegStderrTail, meaningfulErrorTail, muxFaststart, probeMediaRetry, remuxAudioUniform } from './mediaTools'
+import { ffmpegStderrTail, meaningfulErrorTail, muxFaststart, probeMediaRetry, runFfmpeg } from './mediaTools'
 
 export interface RenderJob {
   template: TemplateId
@@ -194,30 +188,7 @@ function sanitizeFileName(name: string): string {
 }
 
 function totalFramesFor(job: RenderJob): { total: number; fps: number } {
-  const opts = { render: job.render }
-  switch (job.template) {
-    case 'quiz':
-      return pick(buildQuizTimeline(job.content as never, opts))
-    case 'crossword': {
-      const prepared = prepareCrossword(job.content as CrosswordProjectContent)
-      return pick(
-        buildCrosswordTimeline({ ...(job.content as CrosswordProjectContent), clues: prepared.clues }, opts)
-      )
-    }
-    case 'duel':
-      return pick(buildDuelTimeline(job.content as DuelProjectContent, opts))
-    case 'order':
-      return pick(buildOrderTimeline(job.content as OrderProjectContent, opts))
-    case 'shell':
-      return pick(buildShellTimeline(job.content as ShellProjectContent, opts))
-    case 'clue':
-      return pick(buildClueTimeline(job.content as ClueProjectContent, opts))
-    default:
-      return { total: 300, fps: job.render.fps }
-  }
-}
-
-function pick(t: { totalFrames: number; fps: number }): { total: number; fps: number } {
+  const t = timelineFor(job.template, job.content, job.render)
   return { total: t.totalFrames, fps: t.fps }
 }
 
@@ -272,9 +243,8 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
     }
     mkdirSync(outputDir, { recursive: true })
 
-    const computed = totalFramesFor(job)
-    let tmpOut = ''
-    let tmpAudio = ''
+    const timeline = timelineFor(job.template, job.content, job.render)
+    const computed = { total: timeline.totalFrames, fps: timeline.fps }
     const baseName = sanitizeFileName(
       job.fileName || `${FILE_PREFIX[job.template]}-${(job.content as { title?: string }).title || 'Reel'}`
     )
@@ -284,22 +254,26 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
       .replace(/[:T]/g, '-')
     const outputPath = join(outputDir, `${baseName}-${stamp}.mp4`)
 
+    /**
+     * Geçici çalışma klasörü: kare dizisi + ara video/ses dosyaları burada
+     * tutulur ve render bittiğinde (başarılı/başarısız/iptal) komple silinir.
+     */
+    const workDir = join(tmpdir(), `prs-render-${stamp}-${process.pid}`)
+    const framesDir = join(workDir, 'frames')
+    const tmpVideo = join(workDir, 'temp_video.mp4')
+    const tmpAudio = join(workDir, 'temp_audio.wav')
+
     try {
       send({ phase: 'preparing', percent: 0, message: 'Render motoru hazırlanıyor…' })
 
-      // FFmpeg/FFprobe ikililerinin gerçek yolunu başlangıçta doğrula
-      // (paketlenmiş uygulama: resources/ffmpeg → app.asar.unpacked dışında)
-      const bins = binariesInfo()
-      const binOk = (p: string) => p === 'ffmpeg' || p === 'ffprobe' || existsSync(p)
-      if (!binOk(bins.ffmpeg) || !binOk(bins.ffprobe)) {
-        throw new Error(
-          `FFmpeg/FFprobe ikilileri doğrulanamadı:\nffmpeg: ${bins.ffmpeg}\nffprobe: ${bins.ffprobe}\nUygulamayı yeniden yükleyin; geliştirme ortamında "npm install" gereklidir.`
-        )
-      }
+      // FFmpeg/FFprobe ikilileri: VAR MI + ÇALIŞTIRILABİLİR Mİ (paketlenmiş
+      // uygulamada resources/ffmpeg → app.asar.unpacked dışında olmalı)
+      assertFfmpegUsable()
+      mkdirSync(framesDir, { recursive: true })
 
       // Dinamik import: ağır modül yalnızca gerektiğinde yüklenir
       const renderer = await import('@remotion/renderer')
-      const { selectComposition, renderMedia } = renderer
+      const { selectComposition, renderFrames } = renderer
 
       send({ phase: 'preparing', percent: 3, message: 'Video paketi servis ediliyor…' })
       const { server, url } = await startBundleServer()
@@ -330,30 +304,34 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         logLevel: 'error'
       })
 
-      send({ phase: 'rendering', percent: 8, message: 'Kareler render ediliyor…' })
+      /* ---------------------------------------------------------------- */
+      /* 1. AŞAMA — kareler DISKE yazılır (Remotion → FFmpeg ham pipe YOK) */
+      /* ---------------------------------------------------------------- */
+      send({ phase: 'rendering', percent: 8, message: 'Kareler diske yazılıyor…' })
       let lastPercent = 8
-      // 1. aşama: Remotion kareleri GEÇİCİ dosyaya yazar (ham pipe yok)
-      tmpOut = join(tmpdir(), `prs-${stamp}-video.mp4`)
-      try {
-        await renderMedia({
-          serveUrl: url,
-          composition,
-          inputProps,
-          codec: 'h264',
-          outputLocation: tmpOut,
+      const framesOut = await renderFrames({
+        serveUrl: url,
+        composition,
+        inputProps,
+        imageFormat: FRAME_FORMAT,
+        jpegQuality: FRAME_QUALITY,
+        outputDir: framesDir,
+        imageSequencePattern: 'frame-[frame].[ext]',
+        everyNthFrame: 1,
+        muted: true,
+        concurrency: Math.max(1, Math.min(4, Math.floor(cpus().length / 2))),
         browserExecutable,
         chromiumOptions,
-        concurrency: Math.max(1, Math.min(4, Math.floor(cpus().length / 2))),
-        onProgress: ({ progress, renderedFrames, encodedFrames }) => {
-          const percent = Math.min(99, Math.max(lastPercent, 8 + Math.round(progress * 90)))
+        timeoutInMilliseconds: 180000,
+        onStart: () => undefined,
+        onFrameUpdate: (framesRendered: number) => {
+          const percent = Math.min(78, Math.max(lastPercent, 8 + Math.round((framesRendered / Math.max(1, computed.total)) * 70)))
           if (percent > lastPercent) {
             lastPercent = percent
             send({
               phase: 'rendering',
               percent,
-              message: `Kareler render ediliyor… (${renderedFrames}/${computed.total}${
-                encodedFrames ? ` · kodlanan ${encodedFrames}` : ''
-              })`
+              message: `Kareler diske yazılıyor… (${framesRendered}/${computed.total})`
             })
           }
         },
@@ -363,75 +341,110 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
             cb()
           }
         },
-        logLevel: 'error',
-        x264Preset: 'medium',
-        audioBitrate: '192k',
-        videoBitrate: null,
-        everyNthFrame: 1,
-        overwrite: true,
-        muted: false,
-        enforceAudioTrack: true
-        })
-      } catch (renderErr) {
-        // Remotion hata bildirse bile geçici dosya geçerliyse devam et:
-        // boru hattı/stream hatası içerik hatası demek değildir
-        const partial = await probeMediaRetry(tmpOut, 3, 800)
-        if (!partial.ok) throw renderErr
-        warnings.push(`Render motoru hata bildirdi ancak çıktı geçerli — devam ediliyor: ${(renderErr as Error).message.split('\n')[0]}`)
-      }
+        logLevel: 'error'
+      })
 
       server.close()
 
-      send({ phase: 'muxing', percent: 97, message: 'Geçici video doğrulanıyor…' })
-      // 2. aşama: dosya tabanlı doğrulama (ham pipe yok → stream hatası imkânsız)
-      let probe = await probeMediaRetry(tmpOut)
+      const sequence = framesOut?.assetsInfo?.imageSequenceName ?? join(framesDir, 'frame-%05d.jpeg')
+      const startNumber = framesOut?.assetsInfo?.firstFrameIndex ?? 0
+      if (job_.aborted) throw new Error('Render iptal edildi.')
+      if (!existsSync(framesDir)) throw new Error(`Kare klasörü oluşmadı: ${framesDir}`)
+
+      /* 1b. AŞAMA — kare dizisi H.264 videoya kodlanır (dosya girdi/çıktı) */
+      send({ phase: 'encoding', percent: 80, message: 'Kareler H.264 olarak kodlanıyor…' })
+      const encodeArgs = [
+        '-framerate',
+        String(computed.fps),
+        '-start_number',
+        String(startNumber),
+        '-i',
+        sequence,
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-preset',
+        'medium',
+        '-crf',
+        '18',
+        '-movflags',
+        '+faststart',
+        tmpVideo
+      ]
+      const encode = await runFfmpeg(encodeArgs)
+      if (encode.code !== 0 || !existsSync(tmpVideo) || statSync(tmpVideo).size < 1024) {
+        throw new Error(ffmpegFailure('Kare dizisi videoya kodlanamadı', encodeArgs, encode.stderr))
+      }
+
+      const probe = await probeMediaRetry(tmpVideo)
       if (!probe.ok) {
         throw new Error(
-          `Geçici video doğrulanamadı (ffprobe): ${probe.width}x${probe.height} ${probe.videoCodec} süre=${probe.duration.toFixed(1)}s\nFFmpeg logu (son satırlar):\n${probe.stderr || ffmpegStderrTail(15) || 'Bilinmeyen ffprobe hatası.'}`
+          `Geçici video doğrulanamadı (ffprobe): ${probe.width}x${probe.height} ${probe.videoCodec} süre=${probe.duration.toFixed(1)}s\nFFmpeg logu (son 15 satır):\n${
+            probe.stderr || ffmpegStderrTail(15) || 'Bilinmeyen ffprobe hatası.'
+          }`
+        )
+      }
+      const videoSeconds = probe.duration > 0 ? probe.duration : computed.total / (computed.fps || 30)
+
+      /* ---------------------------------------------------------------- */
+      /* 2. AŞAMA — TTS + SFX tek temp_audio.wav'a mikser (44.1k stereo)  */
+      /* ---------------------------------------------------------------- */
+      send({ phase: 'audio', percent: 90, message: 'Seslendirme ve efektler miksleniyor…' })
+      const bundleDir = resolveBundleDir()
+      const clips = collectExportClips({
+        template: job.template,
+        content: job.content,
+        timeline,
+        voice: job.voice,
+        render: job.render,
+        bundleDir,
+        durationSeconds: videoSeconds
+      })
+      let mix = await buildExportAudio(clips, tmpAudio, videoSeconds)
+      if (!mix.ok) {
+        warnings.push(
+          `Ses miksi oluşturulamadı (${clips.length} klip), sessiz stereo ray kullanıldı: ${stderrTail(mix.stderr)}`
+        )
+        mix = await buildExportAudio([], tmpAudio, videoSeconds)
+      }
+      if (mix.clips === 0 && job.voice.enabled) {
+        warnings.push('Bu projede seslendirme dosyası bulunamadı; video sessiz rayla dışa aktarıldı.')
+      }
+      if (!existsSync(tmpAudio)) {
+        throw new Error('Ses rayı (temp_audio.wav) oluşturulamadı; FFmpeg miksi başarısız.')
+      }
+
+      /* ---------------------------------------------------------------- */
+      /* 3. AŞAMA — video kopyalanır + ses AAC 192k, faststart ile mux    */
+      /* ---------------------------------------------------------------- */
+      send({ phase: 'muxing', percent: 96, message: 'MP4 paketleniyor (H.264 + AAC 192k, faststart)…' })
+      const mux = await muxFaststart(tmpVideo, outputPath, tmpAudio)
+      if (!mux.ok) {
+        throw new Error(
+          ffmpegFailure('Video ve ses paketlenemedi (mux)', ['-i', tmpVideo, '-i', tmpAudio, outputPath], mux.stderr)
         )
       }
 
-      send({ phase: 'muxing', percent: 98, message: 'Ses 44.1 kHz stereo WAV’a normalize ediliyor…' })
-      // 2b. aşama: TTS + gömülü SFX miksi tek tip temp_audio.wav'a çıkarılır.
-      // Videoda hiç ses yoksa video süresi kadar sessiz ray üretilir; böylece
-      // ses rayı olmayan MP4 üretilemez.
-      tmpAudio = join(tmpdir(), `prs-${stamp}-audio.wav`)
-      const audio = await extractAudioWav(tmpOut, tmpAudio, probe.duration || computed.total / (computed.fps || 30))
-      if (!audio.ok) {
-        warnings.push(`Ses WAV’a çıkarılamadı, video içindeki ses rayı kullanılacak: ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
-        if (!probe.audioCodec) {
-          const silent = await addSilentAudio(tmpOut)
-          if (!silent.ok) warnings.push(`Sessiz ses rayı eklenemedi (FFmpeg): ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
-        } else if (probe.sampleRate !== 44100 || probe.channels !== 2) {
-          const remux = await remuxAudioUniform(tmpOut)
-          if (!remux.ok) warnings.push(`Ses 44.1kHz stereo’ya normalize edilemedi (FFmpeg): ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
-        }
-        probe = await probeMediaRetry(tmpOut)
-      } else if (audio.silent) {
-        warnings.push('Videoda ses rayı yoktu; sessiz stereo ray eklendi (seslendirme kapalı olabilir).')
-      }
-
-      send({ phase: 'muxing', percent: 99, message: 'MP4 paketleniyor (H.264 + AAC 192k, faststart)…' })
-      // 3. aşama: video akışı kopyalanır (yeniden kodlama yok), ses AAC 192k
-      // + faststart ile hedef MP4'e yazılır.
-      const mux = await muxFaststart(tmpOut, outputPath, audio.ok ? tmpAudio : undefined)
-      if (!mux.ok) {
-        // FFmpeg paketleyemezse (örn. hedef klasör kilidi) ham kopyaya düş
-        warnings.push(`Faststart paketleme yapılamadı, dosya kopyalandı: ${ffmpegStderrTail(6).split('\n').join(' | ')}`)
-        copyFileSync(tmpOut, outputPath)
-      }
       const size = existsSync(outputPath) ? statSync(outputPath).size : 0
       const finalProbe = await probeMediaRetry(outputPath)
       if (!finalProbe.ok || size < 1024) {
-        throw new Error(`Hedef dosya doğrulanamadı (${size} B): ${finalProbe.stderr || ffmpegStderrTail(15) || 'ffprobe hatası'}`)
+        throw new Error(
+          `Hedef dosya doğrulanamadı (${size} B): ${finalProbe.stderr || ffmpegStderrTail(15) || 'ffprobe hatası'}`
+        )
+      }
+      if (!finalProbe.videoCodec) {
+        throw new Error(`Çıktıda video akışı yok (ffprobe): ${ffmpegStderrTail(15) || 'video akışı bulunamadı'}`)
       }
       if (!finalProbe.audioCodec) {
-        throw new Error(`Çıktıda ses rayı yok (ffprobe): ${ffmpegStderrTail(15) || 'ses akışı bulunamadı'}`)
+        throw new Error(`Çıktıda ses akışı yok (ffprobe): ${ffmpegStderrTail(15) || 'ses akışı bulunamadı'}`)
       }
       send({
         phase: 'done',
         percent: 100,
-        message: `Hazır! ${(size / 1024 / 1024).toFixed(1)} MB`,
+        message: `Hazır! ${(size / 1024 / 1024).toFixed(1)} MB · ${finalProbe.width}x${finalProbe.height} · ${
+          finalProbe.videoCodec
+        } + ${finalProbe.audioCodec}`,
         outputPath
       })
       return { ok: true, outputPath, warnings }
@@ -447,9 +460,12 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
       send({ phase: aborted ? 'done' : 'error', percent: 100, message, error: aborted ? undefined : message })
       return { ok: false, error: message, warnings }
     } finally {
-      // Geçici klasör dosyaları her durumda temizlenir
-      if (tmpOut) rmSync(tmpOut, { force: true })
-      if (tmpAudio) rmSync(tmpAudio, { force: true })
+      // Geçici klasör (kare dizisi dahil) her durumda temizlenir
+      try {
+        rmSync(workDir, { recursive: true, force: true, maxRetries: 3 })
+      } catch {
+        /* temizlik hatası render sonucunu etkilemez */
+      }
       activeJob = null
     }
   })
@@ -477,6 +493,65 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
   })
 
   ipcMain.handle('render:exporting', () => Boolean(activeJob))
+}
+
+
+/** FFmpeg stderr kuyruğunu tek satırda özetler (hata mesajı için). */
+function stderrTail(stderr: string, lines = 15): string {
+  return (stderr || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 2)
+    .slice(-lines)
+    .join('\n')
+}
+
+/**
+ * FFmpeg hatasında GERÇEK komutu ve logun son 15 satırını birleştirir;
+ * kullanıcı neyin çalıştırıldığını ve neden patladığını görebilir.
+ */
+function ffmpegFailure(what: string, args: string[], stderr: string): string {
+  return `${what}.\nKomut: ${resolveFfmpeg()} ${args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' ')}\nFFmpeg logu (son 15 satır):\n${
+    stderrTail(stderr) || ffmpegStderrTail(15) || '(log yok)'
+  }`
+}
+
+/** Bir ikilinin varlığını ve (POSIX'ta) çalıştırılabilirliğini tanımlar. */
+function describeBinary(path: string): { ok: boolean; detail: string } {
+  if (!path) return { ok: false, detail: '(yol boş)' }
+  if (path === 'ffmpeg' || path === 'ffprobe') {
+    return { ok: false, detail: `${path} → sistem PATH'inde aranacak ama paketle doğrulanamadı` }
+  }
+  if (!existsSync(path)) return { ok: false, detail: `${path} → DOSYA YOK` }
+  try {
+    accessSync(path, fsConstants.X_OK)
+    return { ok: true, detail: `${path} → var, çalıştırılabilir` }
+  } catch {
+    if (process.platform === 'win32') {
+      return { ok: true, detail: `${path} → var (Windows: izin bit'i kontrol edilmez)` }
+    }
+    return { ok: false, detail: `${path} → var ama ÇALIŞTIRILAMAZ (izin yok)` }
+  }
+}
+
+/**
+ * FFmpeg + FFprobe ikililerini render'dan ÖNCE doğrular. Paketlenmiş
+ * uygulamada dosyalar `resources/ffmpeg` (asar dışı) altında olmalıdır; eksik
+ * veya izinsiz ikili, anlaşılır bir hata mesajıyla erkenden yakalanır.
+ */
+function assertFfmpegUsable(): void {
+  const ffmpeg = describeBinary(resolveFfmpeg())
+  const ffprobe = describeBinary(resolveFfprobe())
+  if (ffmpeg.ok && ffprobe.ok) return
+  throw new Error(
+    [
+      'FFmpeg/FFprobe ikilileri kullanılamıyor:',
+      `  ffmpeg : ${ffmpeg.detail}`,
+      `  ffprobe: ${ffprobe.detail}`,
+      'Kurulumda resources/ffmpeg klasörünün app.asar.unpacked içine açıldığından emin olun;',
+      'geliştirme ortamında "npm install" çalıştırın.'
+    ].join('\n')
+  )
 }
 
 /**

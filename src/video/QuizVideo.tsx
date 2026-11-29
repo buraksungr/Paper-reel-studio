@@ -8,7 +8,7 @@ import {
   useVideoConfig
 } from 'remotion'
 import { channelFor, labels } from '@shared/i18n'
-import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
+import { COLORS, FONTS, SAFE_ZONE, VIDEO } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { QuizOption, QuizProjectContent, QuizQuestion, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildQuizTimeline, countdownEndOf } from '@shared/timeline'
@@ -98,6 +98,34 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
     extrapolateRight: 'clamp'
   })
 
+  /* ------------------------------------------------------------------ */
+  /* Esnek dikey yerleşim                                                */
+  /* ------------------------------------------------------------------ */
+  /**
+   * Eski sürümde soru kartı ve şıklar SABİT `top` değerleriyle konumlanıyordu;
+   * uzun bir soru 4. satıra taşınca A şıkkının üstüne biniyordu. Artık tek bir
+   * flex sütunu var: soru yüksekliği satır sayısından hesaplanır, kalan alan
+   * şıklara eşit dağıtılır ve aralarındaki boşluk ASLA sıfırlanmaz.
+   */
+  const COLUMN_TOP = 356
+  const COLUMN_BOTTOM = VIDEO.height - SAFE_ZONE.bottom - 26
+  const columnHeight = Math.max(560, COLUMN_BOTTOM - COLUMN_TOP)
+  const options = asArray<QuizOption>(question.options)
+  const optionCount = Math.max(1, options.length)
+  const qLines = wrapBalanced(question.question ?? '', 22)
+  const questionFont = qLines.length >= 6 ? 38 : qLines.length === 5 ? 42 : qLines.length === 4 ? 48 : qLines.length === 3 ? 55 : 62
+  const questionHeight = Math.round(qLines.length * questionFont * 1.12 + 96)
+  const mainGap = 28
+  const remaining = Math.max(optionCount * 104, columnHeight - questionHeight - mainGap)
+  const optionGap = Math.max(
+    14,
+    Math.min(28, Math.floor((remaining - optionCount * 104) / Math.max(1, optionCount - 1)) || 14)
+  )
+  const optionHeight = Math.max(
+    96,
+    Math.floor((remaining - optionGap * Math.max(0, optionCount - 1)) / optionCount)
+  )
+
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
@@ -106,36 +134,54 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
           <TopStrip text={content.title || T.quizFallbackTitle} right={`${activeIndex + 1} / ${total}`} />
         </div>
 
-        {/* soru kartı */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X + 54, top: 380 }}>
-          <QuestionCard tag={`${T.questionNo} ${String(activeIndex + 1).padStart(2, '0')}`} text={question.question} />
-        </div>
-
-        {/* şıklar */}
+        {/* soru + şıklar: TEK esnek sütun (sabit top yok → taşma/örtüşme yok) */}
         <div
           style={{
             position: 'absolute',
             left: PAD_X,
             right: PAD_X,
-            top: 706,
+            top: COLUMN_TOP,
+            height: columnHeight,
             display: 'flex',
             flexDirection: 'column',
-            gap: 28
+            gap: mainGap,
+            boxSizing: 'border-box'
           }}
         >
-          {asArray<QuizOption>(question.options).map((opt, i) => (
-            <OptionCard
-              key={`${activeIndex}-${i}`}
-              T={T}
-              letter={OPTION_LETTERS[i] ?? String(i + 1)}
-              text={opt.text}
-              index={i}
-              itemStart={item.start}
-              isCorrect={i === correctIndex}
-              phase={phase}
-              revealProgress={revealProgress}
+          <div style={{ flex: '0 0 auto', paddingRight: 54 }}>
+            <QuestionCard
+              tag={`${T.questionNo} ${String(activeIndex + 1).padStart(2, '0')}`}
+              text={question.question ?? ''}
+              fontSize={questionFont}
+              minHeight={questionHeight}
             />
-          ))}
+          </div>
+
+          <div
+            style={{
+              flex: '1 1 auto',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: optionGap,
+              justifyContent: 'flex-start'
+            }}
+          >
+            {options.map((opt, i) => (
+              <OptionCard
+                key={`${activeIndex}-${i}`}
+                T={T}
+                letter={OPTION_LETTERS[i] ?? String(i + 1)}
+                text={opt?.text ?? ''}
+                index={i}
+                itemStart={item.start}
+                isCorrect={i === correctIndex}
+                phase={phase}
+                revealProgress={revealProgress}
+                height={optionHeight}
+              />
+            ))}
+          </div>
         </div>
 
         {/* geri sayım rozeti — sağ üst köşe (Reels üst barı ile sağ ray arasında) */}
@@ -286,12 +332,18 @@ const OutroCard: React.FC<{ T: Record<string, string>; brand: string; title: str
   )
 }
 
-const QuestionCard: React.FC<{ text: string; tag: string }> = ({ text, tag }) => {
+const QuestionCard: React.FC<{ text: string; tag: string; fontSize?: number; minHeight?: number }> = ({
+  text,
+  tag,
+  fontSize: fontSizeProp,
+  minHeight = 0
+}) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, delay: 2, config: { damping: 18, mass: 0.9 } })
   const lines = wrapBalanced(text, 22)
-  const fontSize = lines.length > 4 ? 50 : lines.length > 3 ? 55 : 62
+  // Yazı boyutu satır sayısına göre kendiliğinden küçülür (min 34px)
+  const fontSize = Math.max(34, fontSizeProp ?? (lines.length > 4 ? 50 : lines.length > 3 ? 55 : 62))
   return (
     <div
       style={{
@@ -302,7 +354,9 @@ const QuestionCard: React.FC<{ text: string; tag: string }> = ({ text, tag }) =>
         boxShadow: `12px 12px 0 ${COLORS.ink}`,
         transform: `translateY(${interpolate(s, [0, 1], [26, 0])}px)`,
         opacity: s,
-        position: 'relative'
+        position: 'relative',
+        minHeight: minHeight > 0 ? minHeight : undefined,
+        boxSizing: 'border-box'
       }}
     >
       <div
@@ -339,7 +393,9 @@ const OptionCard: React.FC<{
   isCorrect: boolean
   phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle'
   revealProgress: number
-}> = ({ T, letter, text, index, itemStart, isCorrect, phase, revealProgress }) => {
+  /** Esnek sütunun verdiği satır yüksekliği (px) */
+  height?: number
+}> = ({ T, letter, text, index, itemStart, isCorrect, phase, revealProgress, height = 140 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const delay = 4 + index * 5
@@ -349,6 +405,14 @@ const OptionCard: React.FC<{
   const correctNow = phase === 'reveal' && isCorrect
 
   const scalePop = correctNow ? interpolate(revealProgress, [0, 0.5, 1], [1, 1.045, 1.02]) : 1
+
+  // Harf kutusu ve yazı boyutu satır yüksekliğine uyum sağlar (asla 0 boşluk)
+  const rowHeight = Math.max(88, Math.min(190, height))
+  const letterBox = Math.round(Math.max(78, Math.min(116, rowHeight * 0.78)))
+  const letterFont = Math.round(Math.max(38, Math.min(62, rowHeight * 0.44)))
+  const baseFont = text.length > 30 ? 30 : text.length > 22 ? 36 : text.length > 14 ? 42 : 50
+  const textFont = Math.max(26, Math.min(baseFont, Math.round(rowHeight * 0.34)))
+  const padY = Math.max(10, Math.round(rowHeight * 0.14))
 
   return (
     <div
@@ -363,8 +427,8 @@ const OptionCard: React.FC<{
     >
       <div
         style={{
-          width: 116,
-          minHeight: 128,
+          width: letterBox,
+          minHeight: rowHeight - 12,
           boxSizing: 'border-box',
           backgroundColor: correctNow ? COLORS.greenDeep : COLORS.white,
           border: `6px solid ${COLORS.ink}`,
@@ -377,7 +441,7 @@ const OptionCard: React.FC<{
         <span
           style={{
             ...display,
-            fontSize: 62,
+            fontSize: letterFont,
             lineHeight: 1,
             color: correctNow ? COLORS.white : COLORS.ink
           }}
@@ -394,8 +458,9 @@ const OptionCard: React.FC<{
           boxShadow: correctNow ? `9px 9px 0 ${COLORS.greenDeep}` : `9px 9px 0 ${COLORS.ink}`,
           display: 'flex',
           alignItems: 'center',
-          padding: '24px 30px',
-          minHeight: 140,
+          gap: 14,
+          padding: `${padY}px 26px`,
+          minHeight: rowHeight - 12,
           marginRight: correctNow ? 0 : 9,
           marginBottom: correctNow ? 0 : 9
         }}
@@ -403,12 +468,18 @@ const OptionCard: React.FC<{
         <span
           style={{
             ...display,
-            fontSize: text.length > 22 ? 40 : text.length > 14 ? 46 : 52,
-            lineHeight: 1.06,
-            color: correctNow ? COLORS.white : COLORS.ink
+            fontSize: textFont,
+            lineHeight: 1.08,
+            color: correctNow ? COLORS.white : COLORS.ink,
+            flex: '1 1 auto',
+            minWidth: 0
           }}
         >
-          {text}
+          {wrapBalanced(text, textFont > 40 ? 20 : textFont > 32 ? 24 : 30).map((line, li) => (
+            <span key={li} style={{ display: 'block' }}>
+              {line}
+            </span>
+          ))}
         </span>
         {correctNow ? (
           <span
@@ -416,12 +487,13 @@ const OptionCard: React.FC<{
               marginLeft: 'auto',
               ...sans,
               fontWeight: 800,
-              fontSize: 24,
+              fontSize: Math.max(18, Math.min(24, Math.round(rowHeight * 0.16))),
               letterSpacing: '0.16em',
               color: COLORS.white,
               border: `3px solid ${COLORS.white}`,
               padding: '6px 12px',
-              opacity: revealProgress
+              opacity: revealProgress,
+              flex: '0 0 auto'
             }}
           >
             {T.correct}

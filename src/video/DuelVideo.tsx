@@ -2,7 +2,7 @@ import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
-import { asArray } from '@shared/safe'
+import { asArray, asNumber, asString } from '@shared/safe'
 import type { DuelItem, DuelProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildDuelTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
@@ -39,6 +39,24 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
   const item = activeIndex >= 0 ? items[activeIndex] : undefined
   const duelItems = asArray<DuelItem>(content?.items)
   const duel = duelItems[activeIndex] ?? duelItems[0]
+  /**
+   * GÜVENLİ ERİŞİM: şablon geçişinde içerik yarım/boş gelebilir. Eski sürümde
+   * `duel.a.value` doğrudan okunduğu için "Cannot read properties of undefined
+   * (reading 'value')" hatası tüm şablonları kilitliyordu; artık her alan
+   * varsayılanıyla okunur.
+   */
+  const sideA = {
+    label: asString(duel?.a?.label, 'A'),
+    display: asString(duel?.a?.display, ''),
+    value: asNumber(duel?.a?.value, 0)
+  }
+  const sideB = {
+    label: asString(duel?.b?.label, 'B'),
+    display: asString(duel?.b?.display, ''),
+    value: asNumber(duel?.b?.value, 0)
+  }
+  const title = asString(content?.title, '') || T.duelFormat
+  const compare = duel?.compare === 'lower' ? 'lower' : 'higher'
   if (!duelItems.length || !duel) {
     return <EmptyState label={T.duelFormat} hint={T.emptyDuel} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
@@ -57,11 +75,11 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
   const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
 
   const winner: 'a' | 'b' | null = duel
-    ? duel.compare === 'higher'
-      ? duel.a.value >= duel.b.value
+    ? compare === 'higher'
+      ? sideA.value >= sideB.value
         ? 'a'
         : 'b'
-      : duel.a.value <= duel.b.value
+      : sideA.value <= sideB.value
         ? 'a'
         : 'b'
     : null
@@ -77,7 +95,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
             <DuelMiniCard letter="B" />
           </div>
           <div style={{ ...display, fontSize: 96, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || T.duelFormat, 13).map((l, i) => (
+            {wrapBalanced(title, 13).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
@@ -94,7 +112,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
           <BrandTag name={brand} />
           <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
-            {wrapBalanced(content.title, 15).map((l, i) => (
+            {wrapBalanced(title, 15).map((l, i) => (
               <div key={i}>{l}</div>
             ))}
           </div>
@@ -113,7 +131,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
       <AbsoluteFill>
         {/* üst künye */}
         <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{content.title || T.duelFormat}</div>
+          <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{title}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {duelItems.length}
           </div>
@@ -121,29 +139,31 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
 
         {/* soru */}
         <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 }}>
-          <QuestionPlate text={duel.question} />
+          <QuestionPlate text={asString(duel?.question, '')} />
         </div>
 
         {/* iki kart + VS */}
         <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: 640, height: 700 }}>
           <div style={{ display: 'flex', gap: 34, height: '100%', position: 'relative' }}>
+            {/* Geri sayım sırasında kartlar SAKİN ve sabit durur: yanıp sönen
+                sarı ton kaldırıldı, sonuç yalnızca reveal anında renklenir. */}
             <DuelCard
               side="A"
-              label={duel.a.label}
-              display={duel.a.display}
+              label={sideA.label}
+              display={sideA.display}
               phase={phase}
               revealStart={item.revealStart}
               isWinner={winner === 'a'}
-              tint={phase === 'countdown' ? Math.sin(frame * 0.18) > 0.6 : false}
+              winnerLabel={T.duelWinner}
             />
             <DuelCard
               side="B"
-              label={duel.b.label}
-              display={duel.b.display}
+              label={sideB.label}
+              display={sideB.display}
               phase={phase}
               revealStart={item.revealStart}
               isWinner={winner === 'b'}
-              tint={phase === 'countdown' ? Math.sin(frame * 0.18) <= -0.6 : false}
+              winnerLabel={T.duelWinner}
             />
             <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
               <RedBadge value="VS" size={150} rotate={-10} />
@@ -157,7 +177,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
             {phase === 'prompt' ? T.decide : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.result}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>
-            {duel.compare === 'higher' ? T.biggerWins : T.smallerWins}
+            {compare === 'higher' ? T.biggerWins : T.smallerWins}
           </div>
         </div>
 
@@ -249,8 +269,9 @@ const DuelCard: React.FC<{
   phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle'
   revealStart: number
   isWinner: boolean
-  tint: boolean
-}> = ({ side, label, display: displayText, phase, revealStart, isWinner, tint }) => {
+  /** "KAZANAN" / "WINNER" — dil moduna göre */
+  winnerLabel: string
+}> = ({ side, label, display: displayText, phase, revealStart, isWinner, winnerLabel }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, delay: side === 'A' ? 3 : 9, config: { damping: 16, mass: 0.8 } })
@@ -290,7 +311,7 @@ const DuelCard: React.FC<{
           color: win ? COLORS.white : COLORS.inkSoft,
           border: `3px solid ${win ? COLORS.white : COLORS.ink}`,
           padding: '2px 12px',
-          backgroundColor: tint && !win ? COLORS.highlight : 'transparent'
+          backgroundColor: 'transparent'
         }}
       >
         {side}
@@ -304,7 +325,7 @@ const DuelCard: React.FC<{
           color: win ? COLORS.white : COLORS.ink
         }}
       >
-        {wrapBalanced(label, 14).map((l, i) => (
+        {wrapBalanced(label || side, 14).map((l, i) => (
           <div key={i}>{l}</div>
         ))}
       </div>
@@ -326,7 +347,7 @@ const DuelCard: React.FC<{
       </div>
       {win ? (
         <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.2em', color: COLORS.white, opacity: valueSpring }}>
-          KAZANAN
+          {winnerLabel}
         </div>
       ) : null}
     </div>

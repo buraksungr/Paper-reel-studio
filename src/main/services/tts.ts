@@ -11,7 +11,6 @@ import {
   isValidAudioClip,
   normalizeToWav,
   probeDurationSeconds,
-  sapiTts,
   withTtsRetry
 } from './ttsCore'
 
@@ -49,11 +48,19 @@ function safeName(fileName: string): string {
 }
 
 interface SynthesizeOptions extends VoiceRequest {
-  /** Denenmesi gereken sıra: verilmezse istenen motor önce denenir */
+  /** @deprecated v1.0.1: motorlar arası otomatik yedek KALDIRILDI. */
   fallback?: boolean
 }
 
-/** Tek bir metni seslendirir; Gemini başarısızsa edge-tts'e düşer. */
+/**
+ * Tek bir metni seslendirir.
+ *
+ * v1.0.1: OTOMATİK YEDEK YOKTUR. Kullanıcı hangi motoru seçtiyse yalnızca o
+ * motor kullanılır:
+ *  - `gemini` → ücretsiz Gemini TTS model zinciri (kısa bekleme + retry +
+ *    bir alt model). Hepsi başarısızsa net hata mesajı döner, Edge'e düşülmez.
+ *  - `edge`   → yalnızca elle seçildiğinde çalışır (ücretsiz Microsoft Neural).
+ */
 export async function synthesizeVoice(
   opts: SynthesizeOptions,
   settings: ReturnType<SettingsStore['get']>
@@ -118,39 +125,20 @@ export async function synthesizeVoice(
     }
   }
 
-  /**
-   * ÜÇÜNCÜ yedek: Windows'un kendi sesi (System.Speech / SAPI). İnternet ve
-   * API anahtarı gerektirmez; Gemini ve edge-tts ikisi de düşerse devreye
-   * girer, böylece seslendirme Windows'ta asla tamamen sessiz kalmaz.
-   */
-  const attemptSapi = async () => {
-    const raw = join(tmpDir, `${base}-sapi-${Date.now()}.wav`)
-    const buf = await sapiTts({
-      text: opts.text,
-      language: opts.language ?? settings.language ?? 'tr',
-      rate: opts.rate,
-      volume: opts.volume,
-      outFile: raw
-    })
-    try {
-      const written = await finishAudio(raw, base, 'sapi')
-      return { ...written, fallbackUsed: true }
-    } finally {
-      rmSync(raw, { force: true })
-      void buf
-    }
+  // Motor izolasyonu: gemini → yalnızca Gemini zinciri, edge → yalnızca Edge.
+  const attempt = opts.engine === 'edge' ? attemptEdge : attemptGemini
+  try {
+    return await attempt()
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err))
   }
-
-  const order =
-    opts.engine === 'gemini' ? [attemptGemini, attemptEdge, attemptSapi] : [attemptEdge, attemptGemini, attemptSapi]
-  for (const attempt of order) {
-    try {
-      return await attempt()
-    } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err))
-    }
+  return {
+    ok: false,
+    error:
+      opts.engine === 'edge'
+        ? `Edge TTS başarısız oldu (elle seçildi): ${errors.join(' | ')}`
+        : errors.join(' | ')
   }
-  return { ok: false, error: errors.join(' | ') }
 }
 
 async function finishAudio(rawPath: string, base: string, engine: 'gemini' | 'edge' | 'sapi'): Promise<GeneratedAudio> {

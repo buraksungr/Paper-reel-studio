@@ -1,10 +1,12 @@
 import React from 'react'
 import { Composition } from 'remotion'
 import type {
+  ArrowwordProjectContent,
   ClueProjectContent,
   CrosswordProjectContent,
   DuelProjectContent,
   OrderProjectContent,
+  PassaparolaProjectContent,
   QuizProjectContent,
   Language,
   RenderSettings,
@@ -40,6 +42,12 @@ interface ShellCompositionProps extends BaseCompositionProps {
 interface ClueCompositionProps extends BaseCompositionProps {
   content: ClueProjectContent
 }
+interface ArrowwordCompositionProps extends BaseCompositionProps {
+  content: ArrowwordProjectContent
+}
+interface PassaparolaCompositionProps extends BaseCompositionProps {
+  content: PassaparolaProjectContent
+}
 
 import { QuizVideo } from './QuizVideo'
 import { CrosswordVideo } from './CrosswordVideo'
@@ -47,20 +55,26 @@ import { DuelVideo } from './DuelVideo'
 import { OrderVideo } from './OrderVideo'
 import { ShellVideo } from './ShellVideo'
 import { ClueVideo } from './ClueVideo'
+import { ArrowwordVideo } from './ArrowwordVideo'
+import { PassaparolaVideo } from './PassaparolaVideo'
 import {
+  SAMPLE_ARROWWORD,
   SAMPLE_CLUE,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
   SAMPLE_ORDER,
+  SAMPLE_PASSAPAROLA,
   SAMPLE_QUIZ,
   SAMPLE_SHELL,
   DEFAULT_SETTINGS
 } from '@shared/demo'
 import {
+  buildArrowwordTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
   buildOrderTimeline,
+  buildPassaparolaTimeline,
   buildQuizTimeline,
   buildShellTimeline
 } from '@shared/timeline'
@@ -146,6 +160,32 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={{ ...baseProps, content: SAMPLE_SHELL } satisfies ShellCompositionProps}
         calculateMetadata={({ props }) => {
           const t = buildShellTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="ArrowwordReel"
+        component={ArrowwordVideo as unknown as React.ComponentType<ArrowwordCompositionProps>}
+        durationInFrames={buildArrowwordTimeline(SAMPLE_ARROWWORD, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_ARROWWORD } satisfies ArrowwordCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildArrowwordTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="PassaparolaReel"
+        component={PassaparolaVideo as unknown as React.ComponentType<PassaparolaCompositionProps>}
+        durationInFrames={buildPassaparolaTimeline(SAMPLE_PASSAPAROLA, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_PASSAPAROLA } satisfies PassaparolaCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildPassaparolaTimeline(props.content, { render: props.render })
           return { durationInFrames: t.totalFrames, fps: t.fps, props }
         }}
       />

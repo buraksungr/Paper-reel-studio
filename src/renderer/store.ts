@@ -5,10 +5,12 @@ import type {
   AppSettings,
   AnyProjectContent,
   Difficulty,
+  ArrowwordProjectContent,
   ClueProjectContent,
   CrosswordProjectContent,
   DuelProjectContent,
   OrderProjectContent,
+  PassaparolaProjectContent,
   QuizProjectContent,
   RenderProgressEvent,
   SettingsPatch,
@@ -21,20 +23,27 @@ import type {
   OrderItem,
   OrderEntry,
   ShellRound,
-  ClueItem
+  ClueItem,
+  ArrowEntry,
+  PassaparolaRound
 } from '@shared/types'
+import { TEMPLATE_IDS } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
+  SAMPLE_ARROWWORD,
   SAMPLE_CLUE,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
   SAMPLE_ORDER,
+  SAMPLE_PASSAPAROLA,
   SAMPLE_QUIZ,
   SAMPLE_SHELL
 } from '@shared/demo'
 import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
+import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellBallStart, shellMoves } from '@shared/shell'
+import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings } from '@shared/normalize'
 
 export type ThemeMode = 'light' | 'dark'
@@ -53,24 +62,55 @@ export interface SynthUiState {
   message: string
 }
 
-interface StudioState {
-  loaded: boolean
-  settings: AppSettings
-  template: TemplateId
-  themeMode: ThemeMode
+/** Şablon başına TTS durumu — mesajlar şablonlar arasında TAŞINMAZ. */
+export type SynthByTemplate = Record<TemplateId, SynthUiState>
+
+/** Şablon başına içerik revizyonu — Player/ErrorBoundary key'i için. */
+export type RevisionByTemplate = Record<TemplateId, number>
+
+const IDLE_SYNTH: SynthUiState = { status: 'idle', message: '' }
+
+function emptySynthMap(): SynthByTemplate {
+  const out = {} as SynthByTemplate
+  for (const id of TEMPLATE_IDS) out[id] = { ...IDLE_SYNTH }
+  return out
+}
+
+function emptyRevisionMap(): RevisionByTemplate {
+  const out = {} as RevisionByTemplate
+  for (const id of TEMPLATE_IDS) out[id] = 0
+  return out
+}
+
+/** Şablon verilerinin tutulduğu alan adları (izolasyon anahtarları). */
+export interface ContentSlots {
   quiz: QuizProjectContent
   crossword: CrosswordProjectContent
   duel: DuelProjectContent
   order: OrderProjectContent
   shell: ShellProjectContent
   clue: ClueProjectContent
+  arrowword: ArrowwordProjectContent
+  passaparola: PassaparolaProjectContent
+}
+
+interface StudioState extends ContentSlots {
+  loaded: boolean
+  settings: AppSettings
+  template: TemplateId
+  themeMode: ThemeMode
+  /** Şablon başına seslendirme durumu (izole) */
+  synthByTemplate: SynthByTemplate
+  /** Şablon başına içerik revizyonu (Player key'i;ErrorBoundary sıfırlama) */
+  revisionByTemplate: RevisionByTemplate
+  /** Şablon değiştiğinde artar → tüm önizleme sesleri durdurulur */
+  audioEpoch: number
   safeZone: boolean
   difficulty: Difficulty
   lastGen: { topic: string; count: number } | null
   generating: boolean
   generateError: string | null
   genNotice: string | null
-  synth: SynthUiState
   render: RenderUiState
   outputDir: string | null
   toast: string | null
@@ -85,6 +125,8 @@ interface StudioState {
   setOrder: (o: OrderProjectContent) => void
   setShell: (s: ShellProjectContent) => void
   setClue: (c: ClueProjectContent) => void
+  setArrowword: (a: ArrowwordProjectContent) => void
+  setPassaparola: (p: PassaparolaProjectContent) => void
   setSafeZone: (v: boolean) => void
   setDifficulty: (d: Difficulty) => void
   generateShellLocal: (rounds: number, difficulty: Difficulty) => void
@@ -112,7 +154,9 @@ function readThemeMode(): ThemeMode {
   return 'light'
 }
 
-export function contentFor(state: Pick<StudioState, 'template' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>): AnyProjectContent {
+type SlotsOnly = Pick<StudioState, keyof ContentSlots | 'template'>
+
+export function contentFor(state: SlotsOnly): AnyProjectContent {
   const raw: AnyProjectContent = (() => {
     switch (state.template) {
       case 'quiz':
@@ -125,6 +169,10 @@ export function contentFor(state: Pick<StudioState, 'template' | 'quiz' | 'cross
         return state.order
       case 'shell':
         return state.shell
+      case 'arrowword':
+        return state.arrowword
+      case 'passaparola':
+        return state.passaparola
       case 'clue':
         return state.clue
       default:
@@ -138,20 +186,17 @@ export function contentFor(state: Pick<StudioState, 'template' | 'quiz' | 'cross
 /**
  * Şablon başına seslendirme metinleri — SUNUCU (host) ağzıyla.
  *
- * - Çoktan seçmeli: soru + TÜM şıklar bir yarışma sunucusu gibi okunur
- *   ("…? A: Cezve. B: Tencere…").
- * - Diğer şablonlar: ipucu/seçenekler doğal biçimde okunur.
- * - Beğen/takip et çağrısı (CTA) YALNIZCA BİR KEZ konuşulur:
- *   çok sorulu şablonlarda 1. soruda geri sayım bitip cevap açıklanmadan
- *   hemen önce; Bardakta Top'ta videonun en başında, ilk karıştırmadan önce.
+ * - Çoktan seçmeli: soru + TÜM şıklar bir yarışma sunucusu gibi okunur.
+ * - İkili Düello: soru + doğal düello kalıbı ("A mı, yoksa B mi?").
+ * - Pasaparola: harf + yönlendirme + tanım ("B harfiyle başlar: …").
+ * - Beğen/takip et çağrısı (CTA) YALNIZCA BİR KEZ konuşulur.
  * - Anahtarlar zaman çizelgesinin beklediği biçimdedir: `q1-question`,
- *   `q1-cta`, `q1-answer` (faz süreleri gerçek klip sürelerinden hesaplanır).
- * - Altyazı YOKTUR; metinler yalnızca seslendirme içindir.
+ *   `q1-cta`, `q1-answer`.
  */
 export type VoiceItemKind = 'question' | 'answer' | 'cta'
 
 export function voiceItemsFor(
-  state: Pick<StudioState, 'template' | 'settings' | 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'>
+  state: Pick<StudioState, 'template' | 'settings'> & ContentSlots
 ): Array<{ key: string; kind: VoiceItemKind; text: string }> {
   const lang = state.settings?.language ?? 'tr'
   const H = hostLines(lang)
@@ -166,7 +211,8 @@ export function voiceItemsFor(
     asArray<QuizQuestion>(state.quiz?.questions).forEach((q, i) => {
       const base = `q${i + 1}`
       const opts = asArray<QuizOption>(q?.options)
-      const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' ')
+      const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' '
+      )
       push(`${base}-question`, 'question', `${q?.question ?? ''} ${readOptions}`)
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
       const correct = opts.find((o) => o?.correct)
@@ -197,7 +243,13 @@ export function voiceItemsFor(
           : (a?.value ?? 0) <= (b?.value ?? 0)
             ? a
             : b
-      push(`${base}-question`, 'question', `${d?.question ?? ''} A: ${a?.label ?? ''}. B: ${b?.label ?? ''}.`)
+      // Sunucu seçenekleri doğal düello kalıbıyla okur:
+      // TR "…? Ahmet mi, yoksa Gündüz mü?"  EN "…? Is it Ahmet, or Gündüz?"
+      push(
+        `${base}-question`,
+        'question',
+        `${d?.question ?? ''} ${H.duelChoices(a?.label ?? '', b?.label ?? '')}`
+      )
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
       push(`${base}-answer`, 'answer', `${H.duelAnswer}: ${winner?.label ?? ''}, ${winner?.display ?? ''}.`)
     })
@@ -230,6 +282,22 @@ export function voiceItemsFor(
       push(`${base}-question`, 'question', `${r?.label ?? ''}. ${H.shellRound}`)
       push(`${base}-answer`, 'answer', `${H.shellWas}: ${ball + 1}.`)
     })
+  } else if (state.template === 'arrowword') {
+    sanitizeArrowEntries(state.arrowword).forEach((e: ArrowEntry, i: number) => {
+      const base = `a${i + 1}`
+      push(`${base}-question`, 'question', e?.clue ?? '')
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', `${H.arrowAnswer}: ${e?.answer ?? ''}.`)
+    })
+  } else if (state.template === 'passaparola') {
+    const rounds = sanitizeRounds(state.passaparola, state.settings?.language ?? 'tr')
+    rounds.forEach((r: PassaparolaRound, i: number) => {
+      const base = `p${i + 1}`
+      // Sunucu her turda harfi ve tanımı okur: "B harfiyle başlar: …"
+      push(`${base}-question`, 'question', `${ruleLabel(r, lang)}: ${r?.clue ?? ''}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.passCta)
+      push(`${base}-answer`, 'answer', `${H.passAnswer}: ${r?.answer ?? ''}.`)
+    })
   } else {
     asArray<ClueItem>(state.clue?.items).forEach((k, i) => {
       const base = `k${i + 1}`
@@ -252,13 +320,17 @@ export const useStudio = create<StudioState>((set, get) => ({
   order: { ...clone(SAMPLE_ORDER), audio: {} },
   shell: { ...clone(SAMPLE_SHELL), audio: {} },
   clue: { ...clone(SAMPLE_CLUE), audio: {} },
+  arrowword: { ...clone(SAMPLE_ARROWWORD), audio: {} },
+  passaparola: { ...clone(SAMPLE_PASSAPAROLA), audio: {} },
+  synthByTemplate: emptySynthMap(),
+  revisionByTemplate: emptyRevisionMap(),
+  audioEpoch: 0,
   safeZone: true,
   difficulty: 'medium',
   lastGen: null,
   generating: false,
   generateError: null,
   genNotice: null,
-  synth: { status: 'idle', message: '' },
   render: { active: false, percent: 0, phase: null, message: '', outputPath: null, error: null },
   outputDir: null,
   toast: null,
@@ -276,7 +348,21 @@ export const useStudio = create<StudioState>((set, get) => ({
     window.studio.content.onNotice((msg) => set({ genNotice: msg }))
   },
 
-  setTemplate: (template) => set({ template }),
+  /**
+   * Şablon geçişi: içerik/ses haritası/TTS durumu zaten şablon anahtarı altında
+   * izole; burada ayrıca `audioEpoch` artırılır ki önizlemede çalan TÜM sesler
+   * (Player, <audio>, Web Audio) anında dursun ve Player temiz mount olsun.
+   */
+  setTemplate: (template) => {
+    const prev = get().template
+    if (prev === template) return
+    set((s) => ({
+      template,
+      audioEpoch: s.audioEpoch + 1,
+      generateError: null,
+      genNotice: null
+    }))
+  },
 
   setThemeMode: (themeMode) => {
     try {
@@ -291,8 +377,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   patchSettings: (patch) => {
     const cur = get().settings
     const voicePatch = { ...(patch.voice ?? {}) }
-    // Dil modu değişince ücretsiz Edge sesi de o dilin Neural sesine geçer:
-    // ses ile metin dili asla ayrışmaz (TR modda en-US, EN modda tr-TR kalmaz).
+    // Dil modu değişince ücretsiz Edge sesi de o dilin Neural sesine geçer
     if (patch.language && patch.language !== cur.language) {
       const current = voicePatch.edgeVoice ?? cur.voice.edgeVoice ?? ''
       const matches = patch.language === 'en' ? /^en-/i.test(current) : /^tr-/i.test(current)
@@ -311,18 +396,25 @@ export const useStudio = create<StudioState>((set, get) => ({
       .catch(() => undefined)
   },
 
-  setQuiz: (quiz) => set({ quiz }),
-  setCrossword: (crossword) => set({ crossword }),
-  setDuel: (duel) => set({ duel }),
-  setOrder: (order) => set({ order }),
-  setShell: (shell) => set({ shell }),
-  setClue: (clue) => set({ clue }),
+  setQuiz: (quiz) => set(bumpPatch('quiz', { quiz })),
+  setCrossword: (crossword) => set(bumpPatch('crossword', { crossword })),
+  setDuel: (duel) => set(bumpPatch('duel', { duel })),
+  setOrder: (order) => set(bumpPatch('order', { order })),
+  setShell: (shell) => set(bumpPatch('shell', { shell })),
+  setClue: (clue) => set(bumpPatch('clue', { clue })),
+  setArrowword: (arrowword) => set(bumpPatch('arrowword', { arrowword })),
+  setPassaparola: (passaparola) => set(bumpPatch('passaparola', { passaparola })),
   setSafeZone: (safeZone) => set({ safeZone }),
   setDifficulty: (difficulty) => set({ difficulty }),
   generateShellLocal: (rounds, difficulty) => {
     const seedBase = Date.now() % 99991
     const content = makeShellContent(rounds, difficulty, seedBase, get().shell.title)
-    set({ shell: { ...content, audio: {} }, toast: 'Yeni koreografi üretildi (yerel, API çağrısı yok).' })
+    set(
+      bumpPatch('shell', {
+        shell: { ...content, audio: {} },
+        toast: 'Yeni koreografi üretildi (yerel, API çağrısı yok).'
+      })
+    )
   },
   regenerate: async () => {
     const last = get().lastGen
@@ -348,12 +440,12 @@ export const useStudio = create<StudioState>((set, get) => ({
         return
       }
       const c = normalizeContent(template, res.content)
-      if (template === 'quiz') set({ quiz: { ...(c as QuizProjectContent), audio: {} } })
-      else if (template === 'crossword') set({ crossword: { ...(c as CrosswordProjectContent), audio: {} } })
-      else if (template === 'duel') set({ duel: { ...(c as DuelProjectContent), audio: {} } })
-      else if (template === 'order') set({ order: { ...(c as OrderProjectContent), audio: {} } })
-      else if (template === 'shell') set({ shell: { ...(c as ShellProjectContent), audio: {} } })
-      else set({ clue: { ...(c as ClueProjectContent), audio: {} } })
+      // İçerik YALNIZCA kendi şablonunun alanına yazılır (izolasyon)
+      set(
+        bumpPatch(template, {
+          [slotFor(template)]: { ...(c as object), audio: {} }
+        } as Partial<ContentSlots>)
+      )
       set({ toast: 'İçerik üretildi ve editöre dolduruldu.' })
       if (get().settings.voice.enabled) await get().synthesize()
     } catch (err) {
@@ -366,10 +458,13 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   synthesize: async () => {
     const state = get()
+    // Üretim hangi şablon için başlatıldıysa sonuç YALNIZCA ona yazılır;
+    // kullanıcı bu arada şablon değiştirirse başka şablona sızma olmaz.
+    const targetTemplate = state.template
     const items = voiceItemsFor(state)
     if (items.length === 0) return
     const { settings } = state
-    set({ synth: { status: 'working', message: `Seslendirme üretiliyor (0/${items.length})…` } })
+    set(setSynth(targetTemplate, { status: 'working', message: `Seslendirme üretiliyor (0/${items.length})…` }))
     try {
       const pack = await window.studio.audio.synthPack({
         engine: settings.voice.engine,
@@ -385,21 +480,26 @@ export const useStudio = create<StudioState>((set, get) => ({
       for (const f of pack.files) {
         if (f.file) map[f.key] = { kind: f.kind, file: f.file, durationSeconds: f.durationSeconds }
       }
-      const t = get().template
-      if (t === 'quiz') set({ quiz: { ...get().quiz, audio: map } })
-      else if (t === 'crossword') set({ crossword: { ...get().crossword, audio: map } })
-      else if (t === 'duel') set({ duel: { ...get().duel, audio: map } })
-      else if (t === 'order') set({ order: { ...get().order, audio: map } })
-      else if (t === 'shell') set({ shell: { ...get().shell, audio: map } })
-      else set({ clue: { ...get().clue, audio: map } })
-      set({
-        synth: {
+      const slot = slotFor(targetTemplate)
+      const current = get()[slot] as { audio?: unknown }
+      set(
+        bumpPatch(targetTemplate, {
+          [slot]: { ...(current as object), audio: map }
+        } as Partial<ContentSlots>)
+      )
+      set(
+        setSynth(targetTemplate, {
           status: pack.ok ? 'done' : 'error',
           message: pack.summary ?? (pack.ok ? 'Ses dosyaları üretildi.' : pack.warnings[0] ?? 'Ses üretilemedi.')
-        }
-      })
+        })
+      )
     } catch (err) {
-      set({ synth: { status: 'error', message: err instanceof Error ? err.message : String(err) } })
+      set(
+        setSynth(targetTemplate, {
+          status: 'error',
+          message: err instanceof Error ? err.message : String(err)
+        })
+      )
     }
   },
 
@@ -447,3 +547,42 @@ export const useStudio = create<StudioState>((set, get) => ({
     await window.studio.render.cancel()
   }
 }))
+
+/* ------------------------------------------------------------------ */
+/* İzolasyon yardımcıları                                              */
+/* ------------------------------------------------------------------ */
+
+/** Şablon → state alanı adı */
+export function slotFor(template: TemplateId): keyof ContentSlots {
+  return (TEMPLATE_IDS as string[]).includes(template) ? (template as keyof ContentSlots) : 'quiz'
+}
+
+/**
+ * İçerik/ses haritası güncellendiğinde ilgili şablonun REVİZYONUNU da artırır.
+ * Revizyon, PreviewPanel'deki `<Player key>` ve hata kalkanı anahtarına girer:
+ * içerik değişince önizleme temiz mount olur, yarım kalmış frame/ses sıfırlanır.
+ */
+function bumpPatch(template: TemplateId, patch: Partial<StudioState>): (s: StudioState) => Partial<StudioState> {
+  return (s) => ({
+    ...patch,
+    revisionByTemplate: {
+      ...s.revisionByTemplate,
+      [template]: (s.revisionByTemplate?.[template] ?? 0) + 1
+    }
+  })
+}
+
+/**
+ * TTS durumunu YALNIZCA ilgili şablon için günceller — "11/11 ses üretildi"
+ * gibi mesajlar şablonlar arasında taşınmaz.
+ */
+function setSynth(template: TemplateId, state: SynthUiState): (s: StudioState) => Partial<StudioState> {
+  return (s) => ({
+    synthByTemplate: { ...s.synthByTemplate, [template]: state }
+  })
+}
+
+/** Aktif şablonun TTS durumu (sağ panel bunu gösterir). */
+export function synthFor(state: Pick<StudioState, 'template' | 'synthByTemplate'>): SynthUiState {
+  return state.synthByTemplate?.[state.template] ?? IDLE_SYNTH
+}

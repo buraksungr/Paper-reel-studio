@@ -325,16 +325,17 @@ export function registerAudioHandlers(store: SettingsStore) {
       }
     }
     const made = files.filter((f) => Boolean(f.file)).length
+    // v1.0.1: motorlar arası OTOMATİK yedek yok — mesaj hangi motorun
+    // kullanıldığını söyler, hepsi başarısızsa tekrar deneme önerir.
+    const engineLabel = req.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS (elle seçildi)'
     const summary =
       made === 0
-        ? `Ses üretilemedi (${failedCount} klip başarısız). İnternet bağlantınızı ve API anahtarınızı kontrol edin.`
-        : `${made}/${req.items.length} ses üretildi${
-            edgeFallbackCount > 0
-              ? ` (Gemini yoğun olduğu için ${edgeFallbackCount} klipte ücretsiz Edge TTS yedeği kullanıldı)`
-              : geminiCount > 0
-                ? ' (Gemini TTS)'
-                : ' (ücretsiz Edge TTS)'
-          }${failedCount > 0 ? ` · ${failedCount} klip sessiz kaldı` : ''}.`
+        ? `${engineLabel} ile hiç ses üretilemedi (${failedCount} klip başarısız). Tüm ücretsiz Gemini modelleri denendi; Edge TTS'e otomatik geçilmedi. Birkaç dakika sonra "Seslendirmeyi Üret / Yenile" ile tekrar deneyin.`
+        : `${made}/${req.items.length} ses üretildi (${engineLabel})${
+            failedCount > 0 ? ` · ${failedCount} klip sessiz kaldı — tekrar deneyebilirsiniz` : ''
+          }.`
+    void edgeFallbackCount
+    void geminiCount
     return { ok: made > 0, summary, files, warnings }
   })
 }

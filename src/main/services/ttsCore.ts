@@ -74,26 +74,48 @@ interface GeminiInlineData {
 }
 
 /**
- * Gemini TTS — güncel ücretsiz model zinciri.
- * Model bulunamadı/kaldırıldı hatasında sıradaki modeli dener;
- * kota/ağ hatalarında çağrı yapan katman edge-tts'e düşer.
+ * Gemini TTS — KATMANLI ÜCRETSİZ MODEL ZİNCİRİ.
+ *
+ * Sıra: ayarlardaki model (varsayılan gemini-2.5-flash-preview-tts) →
+ * GEMINI_TTS_MODELS listesi. Her model için:
+ *   1) 503/429/ağ hatası/boş yanıt → kısa bekleme (1.2 sn) + aynı modelde retry
+ *   2) hâlâ başarısızsa veya 404/model kaldırılmış → bir alttaki model
+ * Zincir tükenirse NET bir kullanıcı mesajı döner; Edge TTS'e OTOMATİK
+ * GEÇİLMEZ (Edge yalnızca kullanıcı elle seçerse kullanılır).
  */
 export async function geminiTts(params: VoiceParams): Promise<Buffer> {
   const apiKey = params.apiKey
   if (!apiKey) throw new Error('Gemini TTS için Google AI Studio API anahtarı gerekli.')
   const models = params.model ? [params.model, ...GEMINI_TTS_MODELS.filter((m) => m !== params.model)] : [...GEMINI_TTS_MODELS]
-  let lastErr: unknown = null
+  const errors: string[] = []
   for (const model of models) {
-    try {
-      return await geminiTtsOnce(params, model)
-    } catch (err) {
-      lastErr = err
-      const msg = err instanceof Error ? err.message : String(err)
-      const unavailable = /no longer available|not found|does not exist|deprecated|retired|404/i.test(msg)
-      if (!unavailable) throw err
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const buf = await geminiTtsOnce(params, model)
+        if (isValidAudioClip(buf)) return buf
+        throw new Error('Gemini TTS boş/geçersiz ses verisi döndürdü.')
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        errors.push(`${model}: ${msg.split('\n')[0]}`)
+        const modelGone = /no longer available|not found|does not exist|deprecated|retired|404/i.test(msg)
+        if (!isBusyTtsError(err) && !modelGone) throw err
+        if (attempt === 0 && !modelGone) {
+          await sleepMs(1200)
+          continue
+        }
+        await sleepMs(700)
+        break
+      }
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('Gemini TTS modeli bulunamadı.')
+  throw new Error(
+    [
+      'Tüm ücretsiz Gemini TTS modelleri şu anda yanıt vermedi.',
+      'Edge TTS\'e otomatik geçilmez; birkaç dakika sonra "Seslendirmeyi Üret / Yenile" ile tekrar deneyin',
+      'veya Ayarlar → Seslendirme Motoru\'ndan motoru elle değiştirin.',
+      `Denenen modeller: ${errors.slice(-6).join(' | ')}`
+    ].join('\n')
+  )
 }
 
 async function geminiTtsOnce(params: VoiceParams, model: string): Promise<Buffer> {

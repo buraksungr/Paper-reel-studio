@@ -2,10 +2,12 @@ import type { StudioApi } from '../preload'
 import type { AppSettings, RenderProgressEvent, SettingsPatch } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
+  SAMPLE_ARROWWORD,
   SAMPLE_CLUE,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
   SAMPLE_ORDER,
+  SAMPLE_PASSAPAROLA,
   SAMPLE_QUIZ,
   SAMPLE_SHELL
 } from '@shared/demo'
@@ -61,6 +63,10 @@ export function installMockStudio(): void {
             return { ok: true, content: { ...SAMPLE_SHELL, title } }
           case 'clue':
             return { ok: true, content: { ...SAMPLE_CLUE, title } }
+          case 'arrowword':
+            return { ok: true, content: { ...SAMPLE_ARROWWORD, title } }
+          case 'passaparola':
+            return { ok: true, content: { ...SAMPLE_PASSAPAROLA, title } }
           default:
             return { ok: true, content: { ...SAMPLE_QUIZ, title } }
         }

@@ -169,11 +169,86 @@ export interface ClueContent {
   items: ClueItem[]
 }
 
-export type TemplateId = 'quiz' | 'crossword' | 'duel' | 'order' | 'shell' | 'clue'
+/* ------------------------------------------------------------------ */
+/* Gazete Kupürü — Çengel Bulmaca (Arrowword)                          */
+/* ------------------------------------------------------------------ */
+
+export type ArrowDirection = 'right' | 'down' | 'left' | 'up'
+
+export interface ArrowEntry {
+  id: string
+  /** Izgara içindeki ipucu kutusunda yazan metin */
+  clue: string
+  /** Büyük harfli cevap (tek kelime) */
+  answer: string
+  /** Cevap hücrelerinin ilerleme yönü (ok bu yöne bakar) */
+  direction: ArrowDirection
+}
+
+export interface ArrowwordContent {
+  title: string
+  /** Gazete başlığı / tarih şeridi (opsiyonel) */
+  dateline?: string
+  /** Sol üst fotoğraf karesi (public/ altındaki yol). Boşsa fotoğrafsız mod. */
+  photo?: string
+  entries: ArrowEntry[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Pasaparola (Alphabet Wheel)                                         */
+/* ------------------------------------------------------------------ */
+
+export type LetterRule = 'starts' | 'contains'
+
+export interface PassaparolaRound {
+  id: string
+  /** Tek büyük harf (TR: Ç Ğ İ Ö Ş Ü dahil) */
+  letter: string
+  /** "B harfiyle başlar" / "İçinde B harfi geçer" */
+  rule: LetterRule
+  /** Tanım / ipucu */
+  clue: string
+  /** Tek kelimelik cevap */
+  answer: string
+}
+
+export interface PassaparolaContent {
+  title: string
+  /** Çarktaki harf sayısı (6–8 önerilir; editörden değiştirilebilir) */
+  wheelSize?: number
+  rounds: PassaparolaRound[]
+}
+
+export type TemplateId =
+  | 'quiz'
+  | 'crossword'
+  | 'duel'
+  | 'order'
+  | 'shell'
+  | 'clue'
+  | 'arrowword'
+  | 'passaparola'
+
+/** Tüm şablon kimlikleri (sıra = soldaki paneldeki sıra). */
+export const TEMPLATE_IDS: TemplateId[] = [
+  'quiz',
+  'crossword',
+  'duel',
+  'order',
+  'shell',
+  'clue',
+  'arrowword',
+  'passaparola'
+]
 
 export interface VoiceSettings {
   enabled: boolean
-  /** "gemini" = Google AI Studio TTS, "edge" = ücretsiz edge-tts */
+  /**
+   * "gemini" = Google AI Studio TTS (varsayılan; kendi içinde ücretsiz Gemini
+   * TTS modelleri arasında kademeli zincir kurar).
+   * "edge" = YALNIZCA kullanıcı elle seçerse kullanılan ücretsiz edge-tts.
+   * Uygulama gemini modunda kendiliğinden edge'e DÜŞMEZ.
+   */
   engine: 'gemini' | 'edge'
   /** edge-tts ses adı */
   edgeVoice: string
@@ -241,6 +316,16 @@ export interface ClueProjectContent extends ClueContent {
   audio?: Record<string, SyncedAudio>
 }
 
+export interface ArrowwordProjectContent extends ArrowwordContent {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface PassaparolaProjectContent extends PassaparolaContent {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
 export type AnyProjectContent =
   | QuizProjectContent
   | CrosswordProjectContent
@@ -248,6 +333,8 @@ export type AnyProjectContent =
   | OrderProjectContent
   | ShellProjectContent
   | ClueProjectContent
+  | ArrowwordProjectContent
+  | PassaparolaProjectContent
 
 /* ------------------------------------------------------------------ */
 /* Değerlendirme (bulmaca doğrulama)                                   */
@@ -284,7 +371,16 @@ export interface CrosswordValidation {
 /* Render işi                                                          */
 /* ------------------------------------------------------------------ */
 
-export type RenderPhase = 'preparing' | 'audio' | 'bundling' | 'rendering' | 'muxing' | 'done' | 'error'
+export type RenderPhase =
+  | 'preparing'
+  | 'audio'
+  | 'bundling'
+  | 'rendering'
+  /** Kare dizisi → H.264 kodlama aşaması (dosya tabanlı, pipe yok) */
+  | 'encoding'
+  | 'muxing'
+  | 'done'
+  | 'error'
 
 export interface RenderProgressEvent {
   phase: RenderPhase

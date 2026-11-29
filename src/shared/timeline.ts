@@ -377,3 +377,116 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
   return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }
+
+/* ------------------------------------------------------------------ */
+/* Gazete Kupürü — Çengel Bulmaca (Arrowword)                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Çengel bulmaca zaman çizelgesi. Her kelime bir öğedir:
+ * ipucu okunur → geri sayım → (yalnızca 1. kelimede CTA) → harfler ok
+ * yönünde tek tek açılır. Kesişen harfler bir kez açıldığında video sonuna
+ * kadar kalıcıdır (CrosswordVideo ile aynı kural).
+ */
+export function buildArrowwordTimeline(
+  content: { entries?: unknown; audio?: Record<string, SyncedAudio> },
+  options: TimelineOptions
+): Timeline {
+  const rs = sanitizeRender(options?.render)
+  const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
+  const introFrames = Math.round(rs.introSeconds * fps)
+  const outroFrames = Math.round(2.8 * fps)
+  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  asArray<Record<string, unknown>>(content?.entries).forEach((entry, index) => {
+    const prefix = 'a'
+    const cueAudio = audioFrames(
+      content2audio(content as { audio?: Record<string, SyncedAudio> }, `a${index + 1}-question`),
+      fps
+    )
+    const ansAudio = audioFrames(
+      content2audio(content as { audio?: Record<string, SyncedAudio> }, `a${index + 1}-answer`),
+      fps
+    )
+    const letters = Math.max(3, asString(entry?.answer, 'CEVAP').length)
+    const prompt = clampFrames(
+      Math.max(cueAudio + Math.round(0.5 * fps), Math.round(1.9 * fps)),
+      Math.round(1.2 * fps),
+      Math.round(20 * fps)
+    )
+    const fill = clampFrames(
+      Math.max(Math.round(letters * 1.6 + 10), ansAudio + Math.round(0.7 * fps), Math.round((rs.revealSeconds + 0.4) * fps)),
+      Math.round(1.6 * fps),
+      Math.round(24 * fps)
+    )
+    const start = cursor
+    const countdownStart = start + prompt
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
+    const end = revealStart + fill
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
+    cursor = end
+  })
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pasaparola (Alphabet Wheel)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Pasaparola zaman çizelgesi. Her harf bir turdur:
+ * harf + tanım okunur → geri sayım → (yalnızca İLK harfte CTA) → onay SFX'i
+ * + cevap seslendirmesiyle kelime açılır, çarktaki harf yeşile döner.
+ */
+export function buildPassaparolaTimeline(
+  content: { rounds?: unknown; audio?: Record<string, SyncedAudio> },
+  options: TimelineOptions
+): Timeline {
+  const rs = sanitizeRender(options?.render)
+  const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
+  const introFrames = Math.round(rs.introSeconds * fps)
+  const outroFrames = Math.round(2.8 * fps)
+  const revealBase = Math.round(rs.revealSeconds * fps)
+  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  asArray<Record<string, unknown>>(content?.rounds).forEach((_round, index) => {
+    const prefix = 'p'
+    const cueAudio = audioFrames(
+      content2audio(content as { audio?: Record<string, SyncedAudio> }, `p${index + 1}-question`),
+      fps
+    )
+    const ansAudio = audioFrames(
+      content2audio(content as { audio?: Record<string, SyncedAudio> }, `p${index + 1}-answer`),
+      fps
+    )
+    const prompt = clampFrames(
+      Math.max(cueAudio + Math.round(0.5 * fps), Math.round(2 * fps)),
+      Math.round(1.4 * fps),
+      Math.round(22 * fps)
+    )
+    const reveal = clampFrames(
+      Math.max(revealBase, ansAudio + Math.round(0.9 * fps)),
+      Math.round(1.8 * fps),
+      Math.round(22 * fps)
+    )
+    const start = cursor
+    const countdownStart = start + prompt
+    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
+    cursor = end
+  })
+  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+}

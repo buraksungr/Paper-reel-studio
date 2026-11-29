@@ -73,8 +73,33 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
     )
   },
   {
+    id: 'arrowword',
+    name: 'Çengel Bulmaca',
+    desc: 'Gazete bulmaca sayfası: ipuçları ızgara içinde, oklarla.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 14, height: 14, background: 'repeating-linear-gradient(-45deg,#d9d5c8 0 2px,#fff 2px 5px)' }} />
+        <i style={{ width: 12, height: 12 }} />
+        <i style={{ width: 12, height: 12, background: '#DCFCE7' }} />
+        <i className="dot" style={{ background: '#E6392E', width: 8, height: 8 }} />
+      </span>
+    )
+  },
+  {
+    id: 'passaparola',
+    name: 'Pasaparola',
+    desc: 'Harf çarkı, tanım, geri sayım, yeşil harf.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 13, height: 13, borderRadius: '50%' }} />
+        <i style={{ width: 17, height: 17, borderRadius: '50%', background: '#F4D35E' }} />
+        <i style={{ width: 13, height: 13, borderRadius: '50%', background: '#22C55E' }} />
+      </span>
+    )
+  },
+  {
     id: 'clue',
-    name: 'Gazete Kupürü',
+    name: 'Ünlüyü Tanı',
     desc: 'Fotoğraf efekti, ipucu, isim açılışı.',
     glyph: (
       <span className="glyph" style={{ alignItems: 'center' }}>
@@ -258,7 +283,10 @@ export const LeftPanel: React.FC = () => {
             </option>
           ))}
         </datalist>
-        <p className="hint">Model kullanımdan kalkarsa uygulama ücretsiz flash listesinden otomatik geçer.</p>
+        <p className="hint">
+          Model kullanımdan kalkarsa veya 503/429 dönerse uygulama ücretsiz Gemini zincirinde bir alt modele geçer
+          (2.5-flash → 2.5-flash-lite → 2.0-flash → 2.0-flash-lite → 1.5-flash).
+        </p>
 
         <label className="label">Kanal Adı (TR / EN)</label>
         <div className="row" style={{ gap: 8 }}>
@@ -279,17 +307,17 @@ export const LeftPanel: React.FC = () => {
 
         <label className="label">Seslendirme Motoru</label>
         <select value={voice.engine} onChange={(e) => patchSettings({ voice: { engine: e.target.value as 'gemini' | 'edge' } })}>
-          <option value="edge">Edge TTS (Ücretsiz, kotasız)</option>
-          <option value="gemini">Gemini TTS (AI Studio)</option>
+          <option value="gemini">Gemini TTS (varsayılan, ücretsiz katman)</option>
+          <option value="edge">Edge TTS (yalnızca elle seçilirse)</option>
         </select>
         <p className="hint">
           {voice.engine === 'gemini'
             ? settings.language === 'en'
-              ? 'If Gemini is busy (503) the app falls back to free Edge TTS, then to the built-in Windows voice; Gemini names map to en-US Neural voices.'
-              : 'Gemini yoğunsa (503) uygulama otomatik olarak ücretsiz Edge TTS yedeğine, o da olmazsa Windows’un kendi sesine geçer; Sadaltager → tr-TR-AhmetNeural eşlenir.'
+              ? 'Gemini TTS walks a chain of free models (2.5-flash → 2.5-flash-lite → 2.5-pro → 3.8-flash) with short retries on 503/429/404. It NEVER drops to Edge TTS automatically; if every Gemini model fails you get a clear message and a retry button.'
+              : 'Gemini TTS ücretsiz modeller arasında sırayla dener (2.5-flash → 2.5-flash-lite → 2.5-pro → 3.8-flash); 503/429/404 durumunda kısa bekleyip tekrar dener. Edge TTS’e OTOMATİK geçilmez; tüm Gemini modelleri başarısız olursa net bir uyarı ve tekrar deneme düğmesi gösterilir.'
             : settings.language === 'en'
-              ? 'Edge TTS is completely free; English Neural voices (Ava/Andrew) are listed.'
-              : 'Edge motoru tamamen ücretsizdir; Türkçe Neural sesler (Ahmet/Emel) listelenir.'}
+              ? 'Edge TTS is used only because you selected it manually. English Neural voices (Ava/Andrew) are listed.'
+              : 'Edge motoru yalnızca siz elle seçtiğiniz için kullanılır; Türkçe Neural sesler (Ahmet/Emel) listelenir.'}
         </p>
 
         <label className="label">Ses</label>

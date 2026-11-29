@@ -64,6 +64,8 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Paper Reel Studio
   deleteAppDataOnUninstall: false
-  artifactName: Paper-Reel-Studio-Setup.${ext}
+  # v1.0.1'den itibaren kurulum dosyası adı sürümü taşır:
+  # Paper-Reel-Studio-Setup-v1.0.1.exe
+  artifactName: Paper-Reel-Studio-Setup-v${version}.${ext}
 
 publish: null

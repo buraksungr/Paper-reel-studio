@@ -4,6 +4,9 @@ const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
 const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 import fs from 'node:fs'
 import os from 'node:os'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const ok = (cond, label, extra = '') => { if (!cond) { console.log('FAIL', label, extra); fail++ } else console.log('✓', label, extra ? `→ ${extra}` : '') }
 let fail = 0
 const eq = (a, b, label) => { if (a !== b) { console.log('FAIL', label, a, '!=', b); fail++ } else console.log('✓', label, '→', a) }
 
@@ -78,6 +81,41 @@ eq(T.isValidAudioClip(Buffer.alloc(100)), false, '1KB altı reddedilir')
 eq(T.isValidAudioClip(Buffer.concat([Buffer.from('MP3FAKEHEADER'), Buffer.alloc(4096)])), false, 'bozuk başlık reddedilir')
 eq(T.isValidAudioClip(Buffer.concat([Buffer.from('MP3FAKEHEADER'), Buffer.alloc(4096)]), false), true, 'mp3 için başlık şart değil')
 eq(T.isValidAudioClip(null), false, 'null reddedilir')
+
+// 9) v1.0.1: motor izolasyonu + katmanlı ÜCRETSİZ Gemini zincirleri
+eq(T.DEFAULT_SETTINGS.voice.engine, 'gemini', 'varsayılan motor Gemini (Edge yalnızca elle seçilirse)')
+ok(Array.isArray(T.GEMINI_TTS_MODELS) && T.GEMINI_TTS_MODELS.length >= 4, 'Gemini TTS zinciri en az 4 model', `${T.GEMINI_TTS_MODELS.length} model`)
+ok(T.GEMINI_TTS_MODELS.every((m) => /tts/i.test(m)), 'zincirdeki tüm modeller TTS modeli', T.GEMINI_TTS_MODELS.join(', '))
+eq(new Set(T.GEMINI_TTS_MODELS).size, T.GEMINI_TTS_MODELS.length, 'TTS zincirinde tekrar yok')
+eq(T.GEMINI_TEXT_MODEL_CHAIN[0], 'gemini-2.5-flash', 'metin zinciri 2.5-flash ile başlar')
+ok(
+  T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash-lite') > T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash') &&
+    T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.0-flash') > T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash-lite'),
+  'metin zinciri katmanlı: 2.5-flash → 2.5-flash-lite → 2.0-flash',
+  T.GEMINI_TEXT_MODEL_CHAIN.join(' → ')
+)
+eq(new Set(T.GEMINI_TEXT_MODEL_CHAIN).size, T.GEMINI_TEXT_MODEL_CHAIN.length, 'metin zincirinde tekrar yok')
+ok(T.GEMINI_CONTENT_MODELS.every((m) => T.GEMINI_TEXT_MODEL_CHAIN.includes(m.id)), 'Ayarlar listesi zincirin alt kümesi')
+
+// Gemini anahtarı yoksa: NET hata, Edge'e OTOMATİK geçiş YOK
+{
+  const settings = { ...T.DEFAULT_SETTINGS, apiKey: '' }
+  const res = await T.synthesizeVoice(
+    { engine: 'gemini', voice: 'Sadaltager', rate: 1, volume: 1, text: 'Deneme metni', fileName: 'verify-nokey', language: 'tr' },
+    settings
+  )
+  eq(res.ok, false, 'anahtarsız Gemini → başarısız (sessiz dosya üretilmez)')
+  ok(/anahtar/i.test(res.error ?? ''), 'hata mesajı API anahtarını işaret ediyor', (res.error ?? '').split('\n')[0])
+  ok(!/edge/i.test(res.error ?? ''), 'hata mesajında Edge yedeği YOK (otomatik geçiş kalktı)')
+  eq(res.engine, undefined, 'başarısız çağrıda motor damgası yok')
+}
+
+// Edge anahtarsız/elle seçildiğinde de Gemini'ye düşmez (kaynak seviyesinde doğrulandı)
+{
+  const src = require('node:fs').readFileSync(new URL('../../src/main/services/tts.ts', import.meta.url), 'utf8')
+  ok(/engine === 'edge' \? attemptEdge : attemptGemini/.test(src), 'tts.ts: tek motor çalışır (çapraz yedek yok)')
+  ok(!/sapiTts\(/.test(src), 'tts.ts: SAPI çağrısı yok')
+}
 
 console.log(fail === 0 ? 'TTS TEST OK' : `TTS TEST FAIL (${fail})`)
 process.exit(fail ? 1 : 0)

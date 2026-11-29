@@ -136,6 +136,22 @@ body {
   flex: 1;
 }
 
+/* Küçük sürüm rozeti (v1.0.1) — üst barda kanal adının yanında */
+.version-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--segment);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------------- segment kontrol ---------------- */
 
 .segmented {

@@ -16,3 +16,11 @@ export {
   edgeVoicesFor,
   voiceMatchesLanguage
 } from '../../../src/shared/voices'
+export { synthesizeVoice } from '../../../src/main/services/tts'
+export {
+  DEFAULT_SETTINGS,
+  GEMINI_TTS_MODELS,
+  GEMINI_TEXT_MODEL_CHAIN,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_CONTENT_MODELS
+} from '../../../src/shared/demo'

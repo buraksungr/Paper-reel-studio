@@ -1,12 +1,16 @@
-import React, { useMemo } from 'react'
+import React, { Component, useEffect, useMemo } from 'react'
+import type { ErrorInfo, ReactNode } from 'react'
 import { Player } from '@remotion/player'
 import { SAFE_ZONE, VIDEO } from '@shared/theme'
 import { channelFor } from '@shared/i18n'
+import type { TemplateId } from '@shared/types'
 import {
+  buildArrowwordTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
   buildOrderTimeline,
+  buildPassaparolaTimeline,
   buildQuizTimeline,
   buildShellTimeline
 } from '@shared/timeline'
@@ -17,22 +21,84 @@ import { DuelVideo } from '@video/DuelVideo'
 import { OrderVideo } from '@video/OrderVideo'
 import { ShellVideo } from '@video/ShellVideo'
 import { ClueVideo } from '@video/ClueVideo'
+import { ArrowwordVideo } from '@video/ArrowwordVideo'
+import { PassaparolaVideo } from '@video/PassaparolaVideo'
 import { contentFor, useStudio } from '../store'
+import { stopAllPreviewAudio } from '../audioGuard'
 
 type AnyComp = React.ComponentType<Record<string, unknown>>
 
-const COMPOSITIONS: Record<string, AnyComp> = {
+const COMPOSITIONS: Record<TemplateId, AnyComp> = {
   quiz: QuizVideo as unknown as AnyComp,
   crossword: CrosswordVideo as unknown as AnyComp,
   duel: DuelVideo as unknown as AnyComp,
   order: OrderVideo as unknown as AnyComp,
   shell: ShellVideo as unknown as AnyComp,
-  clue: ClueVideo as unknown as AnyComp
+  clue: ClueVideo as unknown as AnyComp,
+  arrowword: ArrowwordVideo as unknown as AnyComp,
+  passaparola: PassaparolaVideo as unknown as AnyComp
+}
+
+/* ------------------------------------------------------------------ */
+/* Hata kalkanı: bir şablonun hatası diğerlerini KİLİTLEMEZ            */
+/* ------------------------------------------------------------------ */
+
+interface BoundaryProps {
+  /** Değiştiğinde hata durumu otomatik sıfırlanır (şablon/içerik geçişi) */
+  signature: string
+  children: ReactNode
+}
+
+interface BoundaryState {
+  error: Error | null
+}
+
+/**
+ * Önizleme hata kalkanı. Eski sürümde bir şablonda oluşan hata tüm uygulamayı
+ * yeniden başlatmaya kadar kilitliyordu; burada hata yalnızca bu paneli
+ * etkiler, `signature` değişince (şablon/içerik/ses değişimi) otomatik
+ * sıfırlanır ve kullanıcı "Tekrar dene" ile elle de temizleyebilir.
+ */
+class PreviewErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { error: null }
+
+  componentDidUpdate(prev: BoundaryProps): void {
+    if (prev.signature !== this.props.signature && this.state.error) {
+      this.setState({ error: null })
+    }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('[PaperReel] önizleme hatası', error, info?.componentStack)
+  }
+
+  static getDerivedStateFromError(error: Error): BoundaryState {
+    return { error }
+  }
+
+  render(): ReactNode {
+    const { error } = this.state
+    if (!error) return this.props.children
+    return (
+      <div className="player-error">
+        <div className="pe-title">⚠ Önizleme Hatası</div>
+        <div className="pe-msg">{error.message || 'Bilinmeyen hata'}</div>
+        <pre className="pe-stack">{error.stack ?? ''}</pre>
+        <div className="pe-hint">
+          Bu hata yalnızca önizleme panelini etkiler; diğer şablonlar çalışmaya devam eder. Aşağıdaki düğme paneli
+          sıfırlar.
+        </div>
+        <button className="btn small" style={{ marginTop: 10 }} onClick={() => this.setState({ error: null })}>
+          ↻ Tekrar dene
+        </button>
+      </div>
+    )
+  }
 }
 
 export const PreviewPanel: React.FC = () => {
   const state = useStudio()
-  const { template, settings, safeZone, setSafeZone } = state
+  const { template, settings, safeZone, setSafeZone, audioEpoch } = state
 
   const content = contentFor(state)
 
@@ -46,9 +112,22 @@ export const PreviewPanel: React.FC = () => {
     if (template === 'duel') return buildDuelTimeline(state.duel, opts)
     if (template === 'order') return buildOrderTimeline(state.order, opts)
     if (template === 'shell') return buildShellTimeline(state.shell, opts)
+    if (template === 'arrowword') return buildArrowwordTimeline(state.arrowword, opts)
+    if (template === 'passaparola') return buildPassaparolaTimeline(state.passaparola, opts)
     return buildClueTimeline(state.clue, opts)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [template, state.quiz, state.crossword, state.duel, state.order, state.shell, state.clue, settings.render])
+  }, [
+    template,
+    state.quiz,
+    state.crossword,
+    state.duel,
+    state.order,
+    state.shell,
+    state.clue,
+    state.arrowword,
+    state.passaparola,
+    settings.render
+  ])
 
   const inputProps = useMemo(
     () => ({
@@ -61,6 +140,22 @@ export const PreviewPanel: React.FC = () => {
     }),
     [content, settings]
   )
+
+  /**
+   * Player anahtarı: şablon + zaman çizelgesi imzası + ses haritası + audioEpoch.
+   * Anahtar değişince Player TAMAMEN yeniden mount olur → eski şablonun kareleri
+   * ve paylaşılan <audio> etiketleri sıfırlanır (ses taşması imkânsız).
+   */
+  const audioSignature = useMemo(() => {
+    const keys = Object.keys((content as { audio?: Record<string, unknown> })?.audio ?? {}).sort()
+    return `${keys.length}:${keys.join(',')}`
+  }, [content])
+  const playerKey = `${template}|${timeline.fps}|${timeline.totalFrames}|${audioSignature}|e${audioEpoch}`
+
+  // Şablon geçişi: çalan TÜM önizleme sesleri anında durdurulur
+  useEffect(() => {
+    stopAllPreviewAudio()
+  }, [template, audioEpoch])
 
   const seconds = (timeline.totalFrames / timeline.fps).toFixed(1)
 
@@ -82,30 +177,34 @@ export const PreviewPanel: React.FC = () => {
 
       <div className="preview-shell">
         <div className="preview-frame">
-          <Player
-            component={COMPOSITIONS[template]}
-            inputProps={inputProps}
-            durationInFrames={timeline.totalFrames}
-            fps={timeline.fps}
-            compositionWidth={VIDEO.width}
-            compositionHeight={VIDEO.height}
-            style={{ width: '100%', height: '100%' }}
-            controls
-            loop
-            doubleClickToFullscreen
-            spaceKeyToPlayOrPause
-            numberOfSharedAudioTags={24}
-            errorFallback={({ error }) => (
-              <div className="player-error">
-                <div className="pe-title">⚠ Önizleme Hatası</div>
-                <div className="pe-msg">{error?.message ?? 'Bilinmeyen hata'}</div>
-                <pre className="pe-stack">{error?.stack ?? ''}</pre>
-                <div className="pe-hint">
-                  Bu panel artık sarı üçgen yerine gerçek hatayı gösterir. Mesajı kopyalayıp geliştiriciye iletebilirsiniz.
+          <PreviewErrorBoundary key={`boundary-${playerKey}`} signature={playerKey}>
+            <Player
+              key={playerKey}
+              component={COMPOSITIONS[template]}
+              inputProps={inputProps}
+              durationInFrames={timeline.totalFrames}
+              fps={timeline.fps}
+              compositionWidth={VIDEO.width}
+              compositionHeight={VIDEO.height}
+              style={{ width: '100%', height: '100%' }}
+              controls
+              loop
+              doubleClickToFullscreen
+              spaceKeyToPlayOrPause
+              numberOfSharedAudioTags={24}
+              errorFallback={({ error }) => (
+                <div className="player-error">
+                  <div className="pe-title">⚠ Önizleme Hatası</div>
+                  <div className="pe-msg">{error?.message ?? 'Bilinmeyen hata'}</div>
+                  <pre className="pe-stack">{error?.stack ?? ''}</pre>
+                  <div className="pe-hint">
+                    Bu panel artık sarı üçgen yerine gerçek hatayı gösterir. Şablon değiştirdiğinizde panel otomatik
+                    sıfırlanır.
+                  </div>
                 </div>
-              </div>
-            )}
-          />
+              )}
+            />
+          </PreviewErrorBoundary>
           {safeZone ? (
             <div
               className="safezone"
@@ -123,7 +222,7 @@ export const PreviewPanel: React.FC = () => {
       </div>
       <p className="hint" style={{ margin: 0 }}>
         Kesikli kırmızı çerçeve Reels arayüzünün kapattığı bölgedir; önemli metin ve rozetleri içinde tutun. Önizleme ile
-        dışa aktarılan MP4 aynı zaman çizelgesini kullanır.
+        dışa aktarılan MP4 aynı zaman çizelgesini ve aynı ses miksini kullanır.
       </p>
     </div>
   )

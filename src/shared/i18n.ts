@@ -39,6 +39,7 @@ const TR = {
   decide: 'KARAR VER',
   result: 'SONUÇ',
   biggerWins: 'BÜYÜK OLAN KAZANIR',
+  duelWinner: 'KAZANAN',
   smallerWins: 'KÜÇÜK OLAN KAZANIR',
   orderFormat: 'KRONOLOJİK SIRALA',
   mixedOrder: 'KARIŞIK SIRA',
@@ -57,6 +58,23 @@ const TR = {
   speedFast: 'ÇOK HIZLI',
   clueFormat: 'ÜNLÜYÜ TANI',
   clipping: 'GAZETE KUPÜRÜ',
+  arrowFormat: 'ÇENGEL BULMACA',
+  arrowPage: 'BULMACA SAYFASI',
+  arrowClue: 'İPUCU',
+  arrowPhoto: 'FOTOĞRAF',
+  arrowSolved: 'KELİME ÇÖZÜLDÜ',
+  arrowEmpty: 'Bu projede henüz çengel bulmaca kelimesi yok. Sağdaki editörden kelime ekleyin.',
+  passFormat: 'PASAPAROLA',
+  passWheel: 'HARF ÇARKI',
+  passStarts: 'harfiyle başlar',
+  passContains: 'harfi geçer',
+  passStartsEn: 'Starts with',
+  passContainsEn: 'Contains',
+  passAnswer: 'CEVAP',
+  passRound: 'TUR',
+  passDone: 'HARF BİTTİ',
+  passEmpty: 'Bu projede henüz Pasaparola turu yok. Sağdaki editörden tur ekleyin.',
+  celebFormat: 'ÜNLÜYÜ TANI',
   outroBadgeTop: 'NE KADAR',
   outroBadgeBottom: 'BİLDİN?',
   ctaChip: 'BEĞEN & TAKİP ET',
@@ -103,6 +121,7 @@ const EN: Record<LabelKey, string> = {
   decide: 'MAKE YOUR CALL',
   result: 'RESULT',
   biggerWins: 'HIGHER WINS',
+  duelWinner: 'WINNER',
   smallerWins: 'LOWER WINS',
   orderFormat: 'CHRONOLOGICAL ORDER',
   mixedOrder: 'MIXED ORDER',
@@ -121,6 +140,23 @@ const EN: Record<LabelKey, string> = {
   speedFast: 'ULTRA FAST',
   clueFormat: 'GUESS THE CELEBRITY',
   clipping: 'NEWS CLIPPING',
+  arrowFormat: 'ARROWWORD',
+  arrowPage: 'PUZZLE PAGE',
+  arrowClue: 'CLUE',
+  arrowPhoto: 'PHOTO',
+  arrowSolved: 'WORDS SOLVED',
+  arrowEmpty: 'No arrowword entries yet. Add words in the editor on the right.',
+  passFormat: 'ALPHABET WHEEL',
+  passWheel: 'LETTER WHEEL',
+  passStarts: 'Starts with',
+  passContains: 'Contains',
+  passStartsEn: 'Starts with',
+  passContainsEn: 'Contains',
+  passAnswer: 'ANSWER',
+  passRound: 'ROUND',
+  passDone: 'LETTERS DONE',
+  passEmpty: 'No Alphabet Wheel rounds yet. Add rounds in the editor on the right.',
+  celebFormat: 'WHO IS THIS?',
   outroBadgeTop: 'HOW WELL',
   outroBadgeBottom: 'DID YOU DO?',
   ctaChip: 'LIKE & FOLLOW',
@@ -147,6 +183,20 @@ export function labels(lang?: string): Record<LabelKey, string> {
 }
 
 /** Sunucu kalıpları (seslendirme metinleri, altyazı DEĞİL). */
+/**
+ * Türkçe soru eki (mı/mi/mu/mü) — son ünlüye göre ünlü uyumu.
+ * Sunucu seçenekleri doğal okusun diye: "Ahmet mi, yoksa Gündüz mü?"
+ */
+function trQuestion(word: string): string {
+  const w = (word ?? '').toString().trim().toLocaleLowerCase('tr-TR')
+  const vowels = Array.from(w).filter((c) => 'aeıioöuüâîû'.includes(c))
+  const last = vowels.length ? vowels[vowels.length - 1] : 'e'
+  if ('aıâ'.includes(last)) return 'mı'
+  if ('eiî'.includes(last)) return 'mi'
+  if ('ouû'.includes(last)) return 'mu'
+  return 'mü'
+}
+
 export function hostLines(lang?: string) {
   const en = lang === 'en'
   return {
@@ -160,6 +210,20 @@ export function hostLines(lang?: string) {
     /** diğer soruların cevap girişi */
     answerNext: en ? 'The correct answer is' : 'Doğru cevap',
     duelAnswer: en ? 'The answer is' : 'Cevap',
+    /**
+     * Düello: sorudan hemen sonra iki seçenek doğal düello kalıbıyla okunur.
+     * TR: "Ahmet mi, yoksa Gündüz mü?"  EN: "Is it Ahmet, or Gündüz?"
+     */
+    duelChoices: (a: string, b: string) =>
+      en ? `Is it ${a}, or ${b}?` : `${a} ${trQuestion(a)}, yoksa ${b} ${trQuestion(b)}?`,
+    arrowAnswer: en ? 'The answer is' : 'Cevap',
+    /** Pasaparola: "B harfiyle başlar: ..." / "Starts with B: ..." */
+    passStartsWith: (letter: string) => (en ? `Starts with ${letter}` : `${letter} harfiyle başlar`),
+    passHasLetter: (letter: string) => (en ? `Contains the letter ${letter}` : `İçinde ${letter} harfi geçer`),
+    passAnswer: en ? 'The answer is' : 'Cevap',
+    passCta: en
+      ? 'Before we reveal the first word, don’t forget to like this video and follow our account.'
+      : 'İlk kelimeyi görmeden önce videoyu beğenmeyi ve hesabımızı takip etmeyi unutmayın.',
     orderAnswer: en ? 'The correct order is' : 'Doğru sıra',
     crossAnswer: en ? 'The answer is' : 'Cevap',
     clueAnswer: en ? 'The answer is' : 'Cevap',

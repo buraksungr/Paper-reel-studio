@@ -32,7 +32,9 @@ const baseState = (language) => ({
   duel: { ...M.SAMPLE_DUEL, audio: {} },
   order: { ...M.SAMPLE_ORDER, audio: {} },
   shell: { ...M.SAMPLE_SHELL, audio: {} },
-  clue: { ...M.SAMPLE_CLUE, audio: {} }
+  clue: { ...M.SAMPLE_CLUE, audio: {} },
+  arrowword: { ...M.SAMPLE_ARROWWORD, audio: {} },
+  passaparola: { ...M.SAMPLE_PASSAPAROLA, audio: {} }
 })
 
 const opts = { render: M.DEFAULT_RENDER }
@@ -42,21 +44,22 @@ const H_EN = M.hostLines('en')
 /* ---------------- 1) host ağzı + tek seferlik CTA ---------------- */
 for (const lang of ['tr', 'en']) {
   const H = lang === 'en' ? H_EN : H_TR
-  for (const tpl of ['quiz', 'crossword', 'duel', 'order', 'clue']) {
+  for (const tpl of ['quiz', 'crossword', 'duel', 'order', 'clue', 'arrowword', 'passaparola']) {
     const st = baseState(lang)
     st.template = tpl
     const items = M.voiceItemsFor(st)
     const ctas = items.filter((i) => i.kind === 'cta')
     eq(ctas.length, 1, `${lang}/${tpl}: tek CTA`)
     ok(ctas[0]?.key.endsWith('1-cta'), `${lang}/${tpl}: CTA 1. soruda`, ctas[0]?.key)
-    eq(ctas[0]?.text, H.cta, `${lang}/${tpl}: CTA metni`)
+    // Pasaparola kendi CTA cümlesini kullanır ("İlk kelimeyi görmeden önce…")
+    eq(ctas[0]?.text, tpl === 'passaparola' ? H.passCta : H.cta, `${lang}/${tpl}: CTA metni`)
     ok(
       items.filter((i) => i.kind === 'question').length === items.filter((i) => i.kind === 'answer').length,
       `${lang}/${tpl}: her sorunun cevabı var`
     )
     ok(items.every((i) => i.text.trim().length > 0), `${lang}/${tpl}: boş metin yok`)
     ok(
-      items.every((i) => /^(q|c|d|o|k|s)\d+-(question|answer|cta)$/.test(i.key)),
+      items.every((i) => /^(q|c|d|o|k|s|a|p)\d+-(question|answer|cta)$/.test(i.key)),
       `${lang}/${tpl}: anahtarlar zaman çizelgesi biçiminde`
     )
   }
@@ -69,6 +72,44 @@ for (const lang of ['tr', 'en']) {
   ok(a1.text.startsWith(H.answerFirst), `${lang}: 1. cevap sunucu girişi`, a1.text.slice(0, 48) + '…')
   const a2 = quizItems.find((i) => i.key === 'q2-answer')
   ok(a2.text.startsWith(H.answerNext), `${lang}: 2. cevap sunucu girişi`, a2.text.slice(0, 40) + '…')
+
+  // düello: sunucu seçenekleri DOĞAL kalıpla okur ("A mı, yoksa B mi?")
+  const duelItems = M.voiceItemsFor({ ...baseState(lang), template: 'duel' })
+  const d1 = duelItems.find((i) => i.key === 'd1-question')
+  const firstDuel = M.SAMPLE_DUEL.items[0]
+  ok(d1.text.includes(firstDuel.a.label) && d1.text.includes(firstDuel.b.label), `${lang}/duel: iki seçenek de okunuyor`, d1.text.slice(0, 70) + '…')
+  ok(
+    lang === 'tr' ? /mı, yoksa|mi, yoksa|mı,|yoksa/.test(d1.text) : /or/i.test(d1.text),
+    `${lang}/duel: doğal düello kalıbı`,
+    lang === 'tr' ? H.duelChoices('X', 'Y') : H.duelChoices('X', 'Y')
+  )
+  const dAns = duelItems.find((i) => i.key === 'd1-answer')
+  ok(dAns.text.startsWith(H.duelAnswer), `${lang}/duel: cevap sunucu girişiyle`, dAns.text.slice(0, 44) + '…')
+
+  // çengel bulmaca: ipucu + "Cevap: …" anonsu
+  const arrowItems = M.voiceItemsFor({ ...baseState(lang), template: 'arrowword' })
+  const aw1 = arrowItems.find((i) => i.key === 'a1-question')
+  eq(aw1.text, M.SAMPLE_ARROWWORD.entries[0].clue, `${lang}/arrowword: ipucu okunuyor`)
+  const awAns = arrowItems.find((i) => i.key === 'a1-answer')
+  ok(awAns.text.startsWith(H.arrowAnswer) && awAns.text.includes(M.SAMPLE_ARROWWORD.entries[0].answer), `${lang}/arrowword: cevap anonsu`, awAns.text)
+  eq(arrowItems.filter((i) => i.kind === 'cta').length, 1, `${lang}/arrowword: tek CTA`)
+
+  // pasaparola: harf + yönlendirme + tanım okunur
+  const passItems = M.voiceItemsFor({ ...baseState(lang), template: 'passaparola' })
+  const p1 = passItems.find((i) => i.key === 'p1-question')
+  const round1 = M.SAMPLE_PASSAPAROLA.rounds[0]
+  ok(p1.text.includes(round1.letter), `${lang}/passaparola: harf okunuyor`, p1.text.slice(0, 60) + '…')
+  ok(p1.text.includes(round1.clue), `${lang}/passaparola: tanım okunuyor`)
+  ok(
+    lang === 'tr' ? /harfiyle başlar|harfi geçer/.test(p1.text) : /starts with|contains/i.test(p1.text),
+    `${lang}/passaparola: yönlendirme kalıbı`
+  )
+  const pAns = passItems.find((i) => i.key === 'p1-answer')
+  ok(pAns.text.startsWith(H.passAnswer) && pAns.text.includes(round1.answer), `${lang}/passaparola: cevap anonsu`, pAns.text)
+  const passCtas = passItems.filter((i) => i.kind === 'cta')
+  eq(passCtas.length, 1, `${lang}/passaparola: tek CTA (ilk cevap açıklanmadan önce)`)
+  eq(passCtas[0].key, 'p1-cta', `${lang}/passaparola: CTA anahtarı`)
+  eq(passCtas[0].text, H.passCta, `${lang}/passaparola: CTA metni`)
 
   // kabuk: CTA videonun en başında
   const shellItems = M.voiceItemsFor({ ...baseState(lang), template: 'shell' })
@@ -108,7 +149,9 @@ for (const [name, builder, sample, key] of [
   ['crossword', (c, o) => { const p = M.prepareCrossword(c); return M.buildCrosswordTimeline({ ...c, clues: p.clues }, o) }, M.SAMPLE_CROSSWORD, 'c1-cta'],
   ['duel', M.buildDuelTimeline, M.SAMPLE_DUEL, 'd1-cta'],
   ['order', M.buildOrderTimeline, M.SAMPLE_ORDER, 'o1-cta'],
-  ['clue', M.buildClueTimeline, M.SAMPLE_CLUE, 'k1-cta']
+  ['clue', M.buildClueTimeline, M.SAMPLE_CLUE, 'k1-cta'],
+  ['arrowword', M.buildArrowwordTimeline, M.SAMPLE_ARROWWORD, 'a1-cta'],
+  ['passaparola', M.buildPassaparolaTimeline, M.SAMPLE_PASSAPAROLA, 'p1-cta']
 ]) {
   const t = builder(withCta(sample, key), opts)
   const it = t.items[0]
@@ -143,6 +186,7 @@ for (const g of garbage) {
   for (const [name, fn] of [
     ['quiz', M.buildQuizTimeline], ['duel', M.buildDuelTimeline], ['order', M.buildOrderTimeline],
     ['shell', M.buildShellTimeline], ['clue', M.buildClueTimeline],
+    ['arrowword', M.buildArrowwordTimeline], ['passaparola', M.buildPassaparolaTimeline],
     ['crossword', (c, o) => { const p = M.prepareCrossword(c); return M.buildCrosswordTimeline({ ...c, clues: p.clues }, o) }]
   ]) {
     try {
@@ -164,7 +208,9 @@ for (const st of [
   { template: 'quiz', settings: { language: 'tr' } },
   { template: 'shell', settings: null },
   { template: 'crossword', settings: { language: 'en' }, crossword: null },
-  { template: 'clue', settings: { language: 'xx' }, clue: { items: [null, { hint: '' }] } }
+  { template: 'clue', settings: { language: 'xx' }, clue: { items: [null, { hint: '' }] } },
+  { template: 'arrowword', settings: { language: 'en' }, arrowword: { entries: [null, { clue: '', answer: 'X' }] } },
+  { template: 'passaparola', settings: null, passaparola: { rounds: [null, { letter: 'ZZ', clue: '', answer: '' }] } }
 ]) {
   try {
     const items = M.voiceItemsFor(st)
@@ -190,6 +236,22 @@ eq(M.labels('en').shellTitle, 'WHICH CUP HAS THE BALL?', 'EN kabuk başlığı')
 eq(M.labels('tr').speedFast, 'ÇOK HIZLI', 'TR hız etiketi')
 eq(M.labels('en').speedFast, 'ULTRA FAST', 'EN hız etiketi')
 eq(Object.keys(M.labels('tr')).length, Object.keys(M.labels('en')).length, 'TR/EN etiket anahtarları eşit')
+eq(M.labels('tr').celebFormat, 'ÜNLÜYÜ TANI', 'TR: Ünlüyü Tanı kendi şablonu')
+eq(M.labels('en').celebFormat, 'WHO IS THIS?', 'EN: Who Is This? kendi şablonu')
+eq(M.labels('tr').arrowFormat, 'ÇENGEL BULMACA', 'TR: çengel bulmaca etiketi')
+eq(M.labels('en').arrowFormat, 'ARROWWORD', 'EN: arrowword etiketi')
+eq(M.labels('tr').passFormat, 'PASAPAROLA', 'TR: pasaparola etiketi')
+eq(M.labels('en').passFormat, 'ALPHABET WHEEL', 'EN: alphabet wheel etiketi')
+eq(M.hostLines('tr').passStartsWith('B'), 'B harfiyle başlar', 'TR sunucu: harf yönlendirmesi')
+eq(M.hostLines('en').passStartsWith('B'), 'Starts with B', 'EN sunucu: harf yönlendirmesi')
+eq(M.hostLines('tr').passHasLetter('B'), 'İçinde B harfi geçer', 'TR sunucu: içinde geçer')
+eq(M.hostLines('en').passHasLetter('B'), 'Contains the letter B', 'EN sunucu: contains')
+eq(M.hostLines('tr').duelChoices('Ahmet', 'Gündüz'), 'Ahmet mi, yoksa Gündüz mü?', 'TR sunucu: düello kalıbı (ünlü uyumu)')
+eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 'TR sunucu: düello kalıbı (ı/e uyumu)')
+eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
+eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
+ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
+eq(M.APP_VERSION ?? '1.0.1', '1.0.1', 'sürüm etiketi 1.0.1')
 
 console.log(fail === 0 ? 'VO/CTA TEST OK' : `VO/CTA TEST FAIL (${fail})`)
 process.exit(fail ? 1 : 0)

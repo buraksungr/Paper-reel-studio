@@ -6,11 +6,13 @@
 import { normalizeAnswer } from './puzzle'
 import type {
   AppSettings,
+  ArrowwordContent,
   ClueContent,
   CrosswordClue,
   CrosswordContent,
   DuelContent,
   OrderContent,
+  PassaparolaContent,
   QuizContent,
   ShellContent,
   ThemeSettings
@@ -152,6 +154,34 @@ export const SAMPLE_CLUE: ClueContent = {
   ]
 }
 
+export const SAMPLE_ARROWWORD: ArrowwordContent = {
+  title: 'ÇENGEL BULMACA',
+  dateline: 'PAZAR BULMACA SAYFASI',
+  photo: '',
+  entries: [
+    { id: 'a1', clue: 'Kahvenin bakır demliği', answer: 'CEZVE', direction: 'right' },
+    { id: 'a2', clue: 'Kahve yanında ikram edilir', answer: 'LOKUM', direction: 'down' },
+    { id: 'a3', clue: 'Telvesinden bakılır', answer: 'FAL', direction: 'right' },
+    { id: 'a4', clue: 'Kahveye atılan tatlandırıcı', answer: 'ŞEKER', direction: 'down' },
+    { id: 'a5', clue: 'Kahvenin içildiği küçük kap', answer: 'FİNCAN', direction: 'right' },
+    { id: 'a6', clue: 'Falda çıkanların anlattığı', answer: 'YORUM', direction: 'down' }
+  ]
+}
+
+export const SAMPLE_PASSAPAROLA: PassaparolaContent = {
+  title: 'PASAPAROLA',
+  wheelSize: 7,
+  rounds: [
+    { id: 'p1', letter: 'C', rule: 'starts', clue: 'Türk kahvesinin pişirildiği bakır kap', answer: 'CEZVE' },
+    { id: 'p2', letter: 'K', rule: 'starts', clue: 'Sabahın ilk fincanı, dünya içeceği', answer: 'KAHVE' },
+    { id: 'p3', letter: 'L', rule: 'starts', clue: 'Kahvenin yanında ikram edilen tatlı', answer: 'LOKUM' },
+    { id: 'p4', letter: 'T', rule: 'starts', clue: 'Fincanın altındaki küçük tabak', answer: 'TABAK' },
+    { id: 'p5', letter: 'F', rule: 'starts', clue: 'Kahve telvesinden bakılan gelecek yorumu', answer: 'FAL' },
+    { id: 'p6', letter: 'Ş', rule: 'starts', clue: 'Kahveye katılan tatlandırıcı', answer: 'ŞEKER' },
+    { id: 'p7', letter: 'N', rule: 'contains', clue: 'Kahve içilen küçük kap', answer: 'FİNCAN' }
+  ]
+}
+
 export const DEFAULT_THEME: ThemeSettings = {
   background: COLORS.paper,
   fontColor: COLORS.ink
@@ -159,7 +189,7 @@ export const DEFAULT_THEME: ThemeSettings = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
-  geminiModel: 'gemini-3.8-flash',
+  geminiModel: 'gemini-2.5-flash',
   language: 'tr',
   channelTr: 'CluePaperTR',
   channelEn: 'CluePaper',
@@ -167,7 +197,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   render: { ...DEFAULT_RENDER, fps: VIDEO.fps },
   voice: {
     enabled: true,
-    engine: 'edge',
+    // Edge TTS YALNIZCA kullanıcı elle seçerse kullanılır; varsayılan Gemini.
+    engine: 'gemini',
     edgeVoice: 'tr-TR-EmelNeural',
     geminiVoice: 'Sadaltager',
     rate: 1,
@@ -202,10 +233,39 @@ export const GEMINI_VOICES = [
 ]
 
 export const GEMINI_CONTENT_MODELS = [
-  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (varsayılan, ücretsiz kota)' },
-  { id: 'gemini-3.8-flash-lite', label: 'gemini-3.8-flash-lite (en hafif)' },
-  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite' }
+  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (varsayılan, ücretsiz kota)' },
+  { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (en hafif)' },
+  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' },
+  { id: 'gemini-2.0-flash-lite', label: 'gemini-2.0-flash-lite' },
+  { id: 'gemini-1.5-flash', label: 'gemini-1.5-flash' }
 ]
 
-/** Gemini TTS için denenmiş ücretsiz model sırası */
-export const GEMINI_TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts']
+/**
+ * Metin üretiminde denenen ÜCRETSIZ Gemini model zinciri (öncelik sırasıyla).
+ * Üstteki model 503/429/404 veya boş yanıt verirse kısa bekleme + retry
+ * sonrası bir alttaki modele inilir; Edge TTS'e ASLA düşülmez.
+ */
+export const GEMINI_TEXT_MODEL_CHAIN = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-8b'
+]
+
+/**
+ * Gemini TTS için ücretsiz ses modeli zinciri (öncelik sırasıyla).
+ * Hepsi gerçekten yanıt vermezse kullanıcıya net bilgi verilir ve tekrar
+ * deneme seçeneği sunulur (Edge TTS'e otomatik geçiş YOKTUR).
+ */
+export const GEMINI_TTS_MODELS = [
+  'gemini-2.5-flash-preview-tts',
+  'gemini-2.5-flash-lite-preview-tts',
+  'gemini-2.5-pro-preview-tts',
+  'gemini-3.8-flash-tts',
+  'gemini-3.8-flash-lite-tts'
+]
+
+/** Ayarlar'da saklanan varsayılan Gemini ses modeli */
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'

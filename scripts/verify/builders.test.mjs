@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
@@ -10,13 +11,20 @@ const cases = [
   ['duel', M.buildDuelTimeline, M.SAMPLE_DUEL],
   ['order', M.buildOrderTimeline, M.SAMPLE_ORDER],
   ['shell', M.buildShellTimeline, M.SAMPLE_SHELL],
-  ['clue', M.buildClueTimeline, M.SAMPLE_CLUE]
+  ['clue', M.buildClueTimeline, M.SAMPLE_CLUE],
+  ['arrowword', M.buildArrowwordTimeline, M.SAMPLE_ARROWWORD],
+  ['passaparola', M.buildPassaparolaTimeline, M.SAMPLE_PASSAPAROLA]
 ]
 const garbage = [
   {}, null, undefined, { questions: null }, { items: null }, { rounds: null }, { clues: null },
   { questions: [null, { options: null }] }, { items: [{ a: null }] }, { rounds: [{ speed: '???', swaps: -3, seed: 'x' }] },
   { clues: [{ answer: null, clue: undefined }] }, { audio: null }, { audio: { 'q1-question': { durationSeconds: 'uzun' } } },
-  { title: 42, questions: [{ id: 1, question: 2, options: [{ text: 3, correct: 'evet' }] }] }
+  { title: 42, questions: [{ id: 1, question: 2, options: [{ text: 3, correct: 'evet' }] }] },
+  { entries: null }, { entries: [{ clue: null, answer: undefined }] },
+  { entries: [{ id: 'a1', clue: 'kısa', answer: 'X', direction: '??? ' }] },
+  { rounds: null }, { rounds: [{ letter: 'ZZ', rule: 'sideways', clue: '', answer: '' }] },
+  { wheelSize: -9, rounds: [{ letter: 'b', rule: 'contains', clue: 'tanım', answer: 'kitap' }] },
+  { wheelSize: 999, rounds: [{ letter: 'Ç', rule: 'starts', clue: 'ç', answer: 'ÇANTA' }, { letter: 'Ç', rule: 'starts', clue: 'ç2', answer: 'ÇORAP' }] }
 ]
 let fail = 0
 for (const [name, fn, sample] of cases) {
@@ -43,9 +51,72 @@ for (const [name, fn, sample] of cases) {
   }
   console.log(`✓ ${name}: default ${t0.items.length} öğe / ${t0.totalFrames} kare · ${garbage.length * badOpts.length} bozuk girdi + ${garbage.length} normalize turu hatasız`)
 }
+// çengel bulmaca motoru: deterministik yerleşim + ipucu hücreleri + ok sembolü
+for (const g of [{}, null, undefined, ...garbage]) {
+  try {
+    const layout = M.buildArrowword(g ?? {}, { withPhoto: Boolean(g && g.photo) })
+    if (!Number.isFinite(layout.rows) || !Number.isFinite(layout.cols) || layout.rows < 0 || layout.cols < 0) {
+      console.log('FAIL arrowword layout', JSON.stringify(g)?.slice(0, 40)); fail++
+    }
+    if (!Array.isArray(layout.order) || !Array.isArray(layout.clues) || !Array.isArray(layout.letters)) {
+      console.log('FAIL arrowword shape'); fail++
+    }
+  } catch (e) { console.log('THROW buildArrowword', e.message.split('\n')[0]); fail++ }
+}
+{
+  const a = M.buildArrowword(M.SAMPLE_ARROWWORD, { withPhoto: false })
+  const b = M.buildArrowword(M.SAMPLE_ARROWWORD, { withPhoto: false })
+  if (JSON.stringify(a) !== JSON.stringify(b)) { console.log('FAIL arrowword determinizm'); fail++ }
+  else console.log(`✓ arrowword: deterministik yerleşim ${a.rows}x${a.cols} · ${a.order.length} kelime · ${a.clues.length} ipucu hücresi · yerleşemeyen ${a.unplaced.length}`)
+  if (!(a.order.length > 0)) { console.log('FAIL arrowword boş yerleşim'); fail++ }
+  if (!a.clues.every((c) => typeof c.arrowGlyph === 'string' && c.arrowGlyph.length > 0)) { console.log('FAIL arrowword ok sembolü'); fail++ }
+  // her ipucu hücresi ızgara içinde ve cevap hücreleriyle çakışmıyor
+  const letters = new Set(a.letters.map((l) => `${l.row}:${l.col}`))
+  if (a.clues.some((c) => letters.has(`${c.row}:${c.col}`))) { console.log('FAIL arrowword ipucu/harf çakışması'); fail++ }
+  if (a.clues.some((c) => c.row < 0 || c.col < 0 || c.row >= a.rows || c.col >= a.cols)) { console.log('FAIL arrowword ipucu ızgara dışında'); fail++ }
+  const ph = M.buildArrowword({ ...M.SAMPLE_ARROWWORD, photo: 'photos/x.jpg' }, { withPhoto: true })
+  if (!ph.photo) { console.log('FAIL arrowword fotoğraf kutusu yok'); fail++ }
+  else console.log(`✓ arrowword: fotoğraflı mod ${ph.rows}x${ph.cols} · fotoğraf ${ph.photo.rows}x${ph.photo.cols} → ok ${ph.photo.arrowGlyph}`)
+}
+// pasaparola çarkı: TR alfabesi, tekil harfler, deterministik halka
+for (const g of [{}, null, undefined, ...garbage]) {
+  try {
+    const letters = M.wheelLetters(g ?? {}, (g && g.lang) || 'tr')
+    if (!Array.isArray(letters) || letters.length < 4 || letters.length > 12) { console.log('FAIL wheel boyutu', letters.length); fail++ }
+    if (new Set(letters).size !== letters.length) { console.log('FAIL wheel tekrarlı harf'); fail++ }
+    const rounds = M.sanitizeRounds(g ?? {}, 'tr')
+    if (!Array.isArray(rounds)) { console.log('FAIL sanitizeRounds'); fail++ }
+    if (rounds.some((r) => !r.letter || !r.clue || !r.answer)) { console.log('FAIL round boş alan'); fail++ }
+  } catch (e) { console.log('THROW passaparola', e.message.split('\n')[0]); fail++ }
+}
+{
+  const tr = M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'tr')
+  const en = M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'en')
+  console.log(`✓ pasaparola: TR çark ${tr.length} harf [${tr.join(' ')}] · EN çark ${en.length} harf`)
+  if (M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'tr').join() !== tr.join()) { console.log('FAIL pasaparola determinizm'); fail++ }
+  const rounds = M.sanitizeRounds(M.SAMPLE_PASSAPAROLA, 'tr')
+  if (rounds.length !== M.SAMPLE_PASSAPAROLA.rounds.length) { console.log('FAIL pasaparola tur kaybı'); fail++ }
+  if (!rounds.every((r) => r.rule === 'starts' || r.rule === 'contains')) { console.log('FAIL pasaparola kural'); fail++ }
+  const starts = rounds.filter((r) => r.rule === 'starts')
+  if (!starts.every((r) => r.answer.startsWith(r.letter))) { console.log('FAIL starts kuralı cevapla uyuşmuyor', JSON.stringify(starts)); fail++ }
+  const contains = rounds.filter((r) => r.rule === 'contains')
+  if (!contains.every((r) => r.answer.includes(r.letter))) { console.log('FAIL contains kuralı cevapla uyuşmuyor', JSON.stringify(contains)); fail++ }
+  if (M.normalizeLetter('i', 'tr') !== 'İ' || M.normalizeLetter('ı', 'tr') !== 'I') { console.log('FAIL Türkçe i/İ eşlemesi'); fail++ }
+  if (M.ruleLabel({ letter: 'B', rule: 'starts' }, 'tr') !== 'B harfiyle başlar') { console.log('FAIL ruleLabel TR'); fail++ }
+  if (M.ruleLabel({ letter: 'B', rule: 'contains' }, 'en') !== 'Contains the letter B') { console.log('FAIL ruleLabel EN'); fail++ }
+  console.log('✓ pasaparola: TR/EN alfabe, tekil harf, kural-cevap tutarlılığı doğrulandı')
+}
+
 // prepareCrossword doğrudan çöp ile
 for (const g of garbage) {
   try { M.prepareCrossword(g) } catch (e) { console.log('THROW prepareCrossword', e.message.split('\n')[0]); fail++ }
 }
+// sürüm tek kaynak: package.json ile shared/version.ts aynı olmalı
+{
+  const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'))
+  if (pkg.version !== M.APP_VERSION) { console.log('FAIL sürüm uyuşmuyor', pkg.version, M.APP_VERSION); fail++ }
+  else console.log(`✓ sürüm: package.json = shared/version.ts = ${M.APP_VERSION} · kurulum adı ${M.INSTALLER_BASENAME}.exe`)
+}
+
 console.log(fail === 0 ? 'BUILDERS TEST OK' : `BUILDERS TEST FAIL (${fail})`)
 process.exit(fail ? 1 : 0)

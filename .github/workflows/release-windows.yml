@@ -92,13 +92,26 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
 
-      - name: Publish to GitHub Releases
+      # v1.0.1'den itibaren her surum, kendi etiketi altinda yayinlanir:
+      #   release "v1.0.1" -> Paper-Reel-Studio-Setup-v1.0.1.exe
+      # Ayrica kesintisiz onizleme icin "win-build" etiketi de guncellenir.
+      - name: Publish to GitHub Releases (version tag + rolling win-build)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $version = node -p "require('./package.json').version"
+          $tag = "v$version"
+          $exe = Get-ChildItem release -Filter "Paper-Reel-Studio-Setup-v*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Kurulum dosyasi bulunamadi (release/Paper-Reel-Studio-Setup-v*.exe)" }
+          Write-Host "Yayinlanan dosya: $($exe.Name) -> $tag"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --target $env:GITHUB_SHA --title "Paper Reel Studio $tag" --notes "Paper Reel Studio $tag Windows x64 kurulumu (NSIS).`n`nKurulum dosyasi: $($exe.Name)" --repo $env:GITHUB_REPOSITORY
+          }
+          gh release upload $tag $exe.FullName --clobber --repo $env:GITHUB_REPOSITORY
           gh release view win-build --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) {
             gh release create win-build --title "Paper Reel Studio (Windows)" --notes "Otomatik derlenen Windows x64 kurulumu (NSIS). Her push'ta guncellenir." --prerelease --repo $env:GITHUB_REPOSITORY
           }
-          gh release upload win-build release/Paper-Reel-Studio-Setup.exe --clobber --repo $env:GITHUB_REPOSITORY
+          gh release upload win-build $exe.FullName --clobber --repo $env:GITHUB_REPOSITORY
