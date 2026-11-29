@@ -286,7 +286,13 @@ export function registerAudioHandlers(store: SettingsStore) {
     const files: SynthPack['files'] = []
     const warnings: string[] = []
     ensureSfx()
+    let geminiCount = 0
+    let edgeFallbackCount = 0
+    let failedCount = 0
+    let index = 0
+    // SIRALI üretim: ücretsiz Gemini katmanında eşzamanlı istekler 503 tetikler
     for (const item of req.items) {
+      if (index++ > 0) await new Promise((r) => setTimeout(r, 400 + Math.round(Math.random() * 200)))
       const result = await synthesizeVoice(
         {
           engine: req.engine,
@@ -301,6 +307,8 @@ export function registerAudioHandlers(store: SettingsStore) {
         settings
       )
       if (result.ok && result.file) {
+        if (result.engine === 'gemini') geminiCount++
+        if (result.fallbackUsed) edgeFallbackCount++
         files.push({
           key: item.key,
           kind: item.kind,
@@ -309,10 +317,22 @@ export function registerAudioHandlers(store: SettingsStore) {
           engine: result.engine
         })
       } else {
+        failedCount++
         warnings.push(`${item.key}: ${result.error ?? 'ses üretilemedi'}`)
         files.push({ key: item.key, kind: item.kind, file: '', durationSeconds: 2.5 })
       }
     }
-    return { ok: files.some((f) => Boolean(f.file)), files, warnings }
+    const made = files.filter((f) => Boolean(f.file)).length
+    const summary =
+      made === 0
+        ? `Ses üretilemedi (${failedCount} klip başarısız). İnternet bağlantınızı ve API anahtarınızı kontrol edin.`
+        : `${made}/${req.items.length} ses üretildi${
+            edgeFallbackCount > 0
+              ? ` (Gemini yoğun olduğu için ${edgeFallbackCount} klipte ücretsiz Edge TTS yedeği kullanıldı)`
+              : geminiCount > 0
+                ? ' (Gemini TTS)'
+                : ' (ücretsiz Edge TTS)'
+          }${failedCount > 0 ? ` · ${failedCount} klip sessiz kaldı` : ''}.`
+    return { ok: made > 0, summary, files, warnings }
   })
 }

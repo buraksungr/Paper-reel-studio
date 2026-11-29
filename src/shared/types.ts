@@ -360,10 +360,14 @@ export interface GeneratedAudio {
   error?: string
   engine?: 'gemini' | 'edge'
   voice?: string
+  /** İstenen motor başarısız olup yedek motor kullanıldı mı? */
+  fallbackUsed?: boolean
 }
 
 export interface SynthPack {
   ok: boolean
+  /** Kullanıcıya gösterilecek temiz özet (ham hata yığını değil) */
+  summary?: string
   files: Array<{ key: string; file: string; durationSeconds: number; kind: 'question' | 'answer'; engine?: string }>
   warnings: string[]
 }

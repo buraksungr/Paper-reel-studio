@@ -321,13 +321,10 @@ export const useStudio = create<StudioState>((set, get) => ({
       else if (t === 'order') set({ order: { ...get().order, audio: map } })
       else if (t === 'shell') set({ shell: { ...get().shell, audio: map } })
       else set({ clue: { ...get().clue, audio: map } })
-      const made = pack.files.filter((f) => f.file).length
       set({
         synth: {
           status: pack.ok ? 'done' : 'error',
-          message: pack.ok
-            ? `${made} ses dosyası üretildi.${pack.warnings.length ? ` Uyarı: ${pack.warnings[0]}` : ''}`
-            : pack.warnings.join(' | ') || 'Ses üretilemedi.'
+          message: pack.summary ?? (pack.ok ? 'Ses dosyaları üretildi.' : pack.warnings[0] ?? 'Ses üretilemedi.')
         }
       })
     } catch (err) {

@@ -262,9 +262,14 @@ export const LeftPanel: React.FC = () => {
 
         <label className="label">Seslendirme Motoru</label>
         <select value={voice.engine} onChange={(e) => patchSettings({ voice: { engine: e.target.value as 'gemini' | 'edge' } })}>
-          <option value="edge">Ücretsiz edge-tts</option>
+          <option value="edge">Edge TTS (Ücretsiz, kotasız)</option>
           <option value="gemini">Gemini TTS (AI Studio)</option>
         </select>
+        <p className="hint">
+          {voice.engine === 'gemini'
+            ? 'Gemini yoğunsa (503) uygulama otomatik olarak ücretsiz Edge TTS yedeğine geçer; Sadaltager → tr-TR-AhmetNeural eşlenir.'
+            : 'Edge motoru tamamen ücretsizdir; Türkçe Neural sesler (Ahmet/Emel) listelenir.'}
+        </p>
 
         <label className="label">Ses</label>
         <select

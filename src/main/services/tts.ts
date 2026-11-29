@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { SettingsStore } from '../store'
 import type { GeneratedAudio, VoiceRequest } from '@shared/types'
-import { edgeTts, geminiTts, normalizeToWav, probeDurationSeconds } from './ttsCore'
+import { edgeTts, geminiTts, isBusyTtsError, normalizeToWav, probeDurationSeconds, withTtsRetry } from './ttsCore'
 
 export { probeDurationSeconds } from './ttsCore'
 
@@ -54,38 +54,50 @@ export async function synthesizeVoice(
   const errors: string[] = []
 
   const attemptGemini = async () => {
-    const wav = await geminiTts({
-      engine: 'gemini',
-      voice: opts.voice || settings.voice.geminiVoice,
-      rate: opts.rate,
-      volume: opts.volume,
-      text: opts.text,
-      apiKey: opts.apiKey || settings.apiKey,
-      model: opts.model
-    })
+    // Yoğunluk/ağ hatasında 1.5sn + 3sn backoff ile 2 yeniden deneme
+    const wav = await withTtsRetry(
+      () =>
+        geminiTts({
+          engine: 'gemini',
+          voice: opts.voice || settings.voice.geminiVoice,
+          rate: opts.rate,
+          volume: opts.volume,
+          text: opts.text,
+          apiKey: opts.apiKey || settings.apiKey,
+          model: opts.model
+        }),
+      isBusyTtsError
+    )
     const raw = join(tmpDir, `${base}-${Date.now()}.wav`)
     writeFileSync(raw, wav)
     try {
       const written = await finishAudio(raw, base, 'gemini')
-      return written
+      return { ...written, fallbackUsed: false }
     } finally {
       rmSync(raw, { force: true })
     }
   }
 
   const attemptEdge = async () => {
-    const buf = await edgeTts({
-      engine: 'edge',
-      voice: opts.voice || settings.voice.edgeVoice,
-      rate: opts.rate,
-      volume: opts.volume,
-      text: opts.text
-    })
+    // Edge'e asla Gemini ses adı gitmez; geçerli tr-TR Neural sese eşlenir
+    const buf = await withTtsRetry(
+      () =>
+        edgeTts({
+          engine: 'edge',
+          voice: opts.engine === 'edge' ? opts.voice || settings.voice.edgeVoice : opts.voice,
+          preferredEdgeVoice: settings.voice.edgeVoice,
+          rate: opts.rate,
+          volume: opts.volume,
+          text: opts.text
+        }),
+      isBusyTtsError
+    )
     const isWav = buf.length > 4 && buf.toString('ascii', 0, 4) === 'RIFF'
     const raw = join(tmpDir, `${base}-${Date.now()}.${isWav ? 'wav' : 'mp3'}`)
     writeFileSync(raw, buf)
     try {
-      return await finishAudio(raw, base, 'edge')
+      const written = await finishAudio(raw, base, 'edge')
+      return { ...written, fallbackUsed: opts.engine !== 'edge' }
     } finally {
       rmSync(raw, { force: true })
     }

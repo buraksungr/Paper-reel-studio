@@ -57,6 +57,8 @@ export function wavDurationSeconds(filePath: string): number {
 export interface VoiceParams {
   engine: 'gemini' | 'edge'
   voice: string
+  /** Edge yedeğinde tercih edilen geçerli Neural ses (örn. tr-TR-AhmetNeural) */
+  preferredEdgeVoice?: string
   rate: number
   volume: number
   text: string
@@ -110,17 +112,28 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(params.apiKey)}`
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
-      }
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 30000)
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+        }
+      })
     })
-  })
+  } catch (err) {
+    clearTimeout(timer)
+    if ((err as Error)?.name === 'AbortError') throw new Error('Gemini TTS zaman aşımı (30 sn) — model yoğun olabilir.')
+    throw new Error(`Gemini TTS ağ hatası: ${(err as Error)?.message ?? err}`)
+  }
+  clearTimeout(timer)
   const json = (await res.json().catch(() => null)) as
     | {
         candidates?: Array<{ content?: { parts?: Array<{ inlineData?: GeminiInlineData }> } }>
@@ -141,6 +154,69 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
   return pcmToWav(pcm, 24000, 1, 16)
 }
 
+/* ------------------------- Edge ses eşleme ------------------------ */
+
+export const EDGE_VOICE_FEMALE = 'tr-TR-EmelNeural'
+export const EDGE_VOICE_MALE = 'tr-TR-AhmetNeural'
+
+/** Gemini ön tanımlı sesi → ücretsiz Microsoft Neural Türkçe karşılığı. */
+const GEMINI_TO_EDGE: Record<string, string> = {
+  Sadaltager: EDGE_VOICE_MALE,
+  Kore: EDGE_VOICE_FEMALE,
+  Puck: EDGE_VOICE_MALE,
+  Charon: EDGE_VOICE_MALE,
+  Fenrir: EDGE_VOICE_MALE,
+  Aoede: EDGE_VOICE_FEMALE,
+  Leda: EDGE_VOICE_FEMALE,
+  Orus: EDGE_VOICE_MALE,
+  Zephyr: EDGE_VOICE_FEMALE
+}
+
+/** 'tr-TR-AhmetNeural' gibi geçerli bir Edge ses adı mı? */
+export function isEdgeVoiceName(voice: string | undefined): boolean {
+  return /^[a-z]{2}-[A-Z]{2}-\w+Neural$/i.test((voice ?? '').split('|')[0])
+}
+
+/**
+ * Edge motoruna ASLA Gemini ses adı gitmemesini garantiler: Gemini adı
+ * (Sadaltager, Kore…) geçerli bir tr-TR Neural sese eşlenir; perde eki korunur.
+ */
+export function edgeVoiceFor(requested: string | undefined, preferred?: string): string {
+  const suffix = (requested ?? '').includes('|') ? `|${(requested ?? '').split('|').slice(1).join('|')}` : ''
+  const base = (requested ?? '').split('|')[0]
+  if (isEdgeVoiceName(base)) return `${base}${suffix}`
+  const prefBase = (preferred ?? '').split('|')[0]
+  if (isEdgeVoiceName(prefBase)) return preferred as string
+  return `${GEMINI_TO_EDGE[base] ?? EDGE_VOICE_MALE}${suffix}`
+}
+
+/** Yoğunluk/ağ hatası mı? (503/429/high demand/fetch failed/boş veri) */
+export function isBusyTtsError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /high demand|503|429|overloaded|too many requests|fetch failed|network|econn|etagged|timeout|socket disconnected|boş yanıt|ses verisi döndürmedi/i.test(msg)
+}
+
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Kısa backoff'lu yeniden deneme sarmalayıcısı (1.5 sn, 3 sn). */
+export async function withTtsRetry<T>(fn: () => Promise<T>, isRetryable: (err: unknown) => boolean): Promise<T> {
+  const waits = [1500, 3000]
+  let lastErr: unknown = null
+  for (let attempt = 0; attempt <= waits.length; attempt++) {
+    try {
+      return await fn()
+    } catch (err) {
+      lastErr = err
+      if (attempt < waits.length && isRetryable(err)) {
+        await sleepMs(waits[attempt])
+        continue
+      }
+      throw err
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+}
+
 /* ------------------------------ Edge ------------------------------ */
 
 export async function edgeTts(params: VoiceParams): Promise<Buffer> {
@@ -149,26 +225,28 @@ export async function edgeTts(params: VoiceParams): Promise<Buffer> {
       setMetadata: (
         voice: string,
         format: string,
-        prosody?: { rate?: number; volume?: number; pitch?: string }
+        metadataOptions?: { voiceLocale?: string }
       ) => Promise<void>
-      toStream: (text: string) => { audioStream: NodeJS.ReadableStream }
+      toStream: (text: string, prosody?: { rate?: number; volume?: number; pitch?: string }) => { audioStream: NodeJS.ReadableStream }
     }
     OUTPUT_FORMAT: Record<string, string>
   }
   const mod = (await import('msedge-tts')) as unknown as EdgeModule
-  const [rawVoice, pitchPart] = (params.voice || 'tr-TR-EmelNeural').split('|')
-  const voice = rawVoice || 'tr-TR-EmelNeural'
+  // Gemini ses adı ASLA buraya ulaşmaz: geçerli tr-TR Neural sese eşlenir
+  const voice = edgeVoiceFor(params.voice, params.preferredEdgeVoice)
+  const locale = voice.split('-').slice(0, 2).join('-') || 'tr-TR'
   const tts = new mod.MsEdgeTTS()
   const prosody: { rate?: number; volume?: number; pitch?: string } = {
     rate: Math.max(0.6, Math.min(1.6, params.rate || 1)),
     volume: Math.max(0, Math.min(1.5, params.volume || 1))
   }
+  const pitchPart = voice.includes('|') ? voice.split('|')[1] : ''
   if (pitchPart?.startsWith('pitch')) {
     const m = pitchPart.match(/pitch([+-]\d+)Hz/)
     if (m) prosody.pitch = `${m[1]}Hz`
   }
-  await tts.setMetadata(voice, mod.OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, prosody)
-  const { audioStream } = tts.toStream(params.text)
+  await tts.setMetadata(voice.split('|')[0], mod.OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, { voiceLocale: locale })
+  const { audioStream } = tts.toStream(params.text, prosody)
   const chunks: Buffer[] = []
   await new Promise<void>((resolve, reject) => {
     audioStream.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)))
