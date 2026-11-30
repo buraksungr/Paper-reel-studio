@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { BACKGROUND_PRESETS, FONT_COLOR_PRESETS } from '@shared/theme'
 import { EDGE_VOICES, GEMINI_CONTENT_MODELS, GEMINI_VOICES, edgeVoicesFor } from '@shared/demo'
-import type { TemplateId } from '@shared/types'
+import { maskApiKey, parseApiKeys } from '@shared/apiKeys'
+import type { KeyTestResult, TemplateId } from '@shared/types'
 import { useStudio } from '../store'
 
 const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v)
@@ -116,6 +117,10 @@ export const LeftPanel: React.FC = () => {
   const [fontHexDraft, setFontHexDraft] = useState(settings.theme.fontColor)
   const [keyDraft, setKeyDraft] = useState<string | null>(null)
   const [testMsg, setTestMsg] = useState<string | null>(null)
+  // v1.0.4: çoklu ücretsiz anahtar havuzu — anahtar başına test sonuçları
+  const [keyTests, setKeyTests] = useState<KeyTestResult[] | null>(null)
+  const [testingKeys, setTestingKeys] = useState(false)
+  const [showKeys, setShowKeys] = useState(false)
 
   const voice = settings.voice
 
@@ -225,18 +230,42 @@ export const LeftPanel: React.FC = () => {
           </button>
         </div>
 
-        <label className="label">Google AI Studio API Key</label>
-        <input
-          type="password"
-          placeholder="AIza…"
+        <label className="label" htmlFor="api-keys">
+          Google AI Studio API Anahtarları{' '}
+          <span className="key-count" title="Ücretsiz anahtar sayısı — her satıra bir anahtar yazın">
+            {parseApiKeys(keyDraft ?? settings.apiKey).length > 0
+              ? `${parseApiKeys(keyDraft ?? settings.apiKey).length} API anahtarı aktif`
+              : 'anahtar yok'}
+          </span>
+        </label>
+        {/* v1.0.4: her satıra BİR ücretsiz anahtar — havuz otomatik rotasyon yapar.
+            Tek anahtarlı eski kullanım %100 uyumlu (tek satır = tek anahtar). */}
+        <textarea
+          id="api-keys"
+          className={`api-keys ${showKeys ? '' : 'masked'}`}
+          rows={Math.min(5, Math.max(2, parseApiKeys(keyDraft ?? settings.apiKey).length + 1))}
+          placeholder={'AIza… (her satıra bir ücretsiz anahtar)\nBirden çok anahtar → 429/RPM limitinde otomatik sıradakine geçilir'}
           autoComplete="off"
           spellCheck={false}
           value={keyDraft ?? settings.apiKey}
           onChange={(e) => {
             setKeyDraft(e.target.value)
             setTestMsg(null)
+            setKeyTests(null)
           }}
         />
+        <div className="key-list" aria-label="Kayıtlı anahtarlar (maskeli)">
+          {parseApiKeys(settings.apiKey).map((k, i) => (
+            <span key={`${k.slice(0, 6)}-${i}`} className="key-chip" title={`Anahtar #${i + 1}`}>
+              #{i + 1} {maskApiKey(k)}
+            </span>
+          ))}
+          {parseApiKeys(settings.apiKey).length > 0 ? (
+            <button className="btn tiny ghost" onClick={() => setShowKeys((v) => !v)} title="Anahtarları göster/gizle">
+              {showKeys ? 'Gizle' : 'Göster'}
+            </button>
+          ) : null}
+        </div>
         <div className="row" style={{ marginTop: 8 }}>
           <button
             className="btn small primary"
@@ -244,26 +273,61 @@ export const LeftPanel: React.FC = () => {
             onClick={() => {
               patchSettings({ apiKey: (keyDraft ?? '').trim() })
               setKeyDraft(null)
-              setTestMsg('✓ Anahtar kaydedildi (işletim sistemi anahtarlığında şifreli).')
+              setKeyTests(null)
+              const n = parseApiKeys(keyDraft ?? '').length
+              setTestMsg(
+                n > 1
+                  ? `✓ ${n} anahtar kaydedildi (işletim sistemi anahtarlığında şifreli). Limit dolunca otomatik sıradaki anahtara geçilir.`
+                  : '✓ Anahtar kaydedildi (işletim sistemi anahtarlığında şifreli).'
+              )
             }}
           >
             Kaydet
           </button>
           <button
             className="btn small"
-            disabled={!((keyDraft ?? settings.apiKey) || '').trim()}
+            disabled={testingKeys || parseApiKeys(keyDraft ?? settings.apiKey).length === 0}
             onClick={async () => {
-              const res = await window.studio.settings.testKey((keyDraft ?? settings.apiKey).trim())
-              setTestMsg(res.ok ? '✓ Anahtar geçerli.' : `✗ ${res.error ?? 'Hata'}`)
+              setTestingKeys(true)
+              setTestMsg(null)
+              try {
+                const res = await window.studio.settings.testKey((keyDraft ?? settings.apiKey).trim())
+                setKeyTests(res.results ?? [])
+                const active = (res.results ?? []).filter((r) => r.ok).length
+                const total = (res.results ?? []).length
+                setTestMsg(
+                  res.ok
+                    ? total > 1
+                      ? `✓ ${active}/${total} anahtar aktif.`
+                      : '✓ Anahtar geçerli.'
+                    : `✗ ${res.error ?? 'Hata'}`
+                )
+              } finally {
+                setTestingKeys(false)
+              }
             }}
           >
-            Test Et
+            {testingKeys ? 'Test ediliyor…' : parseApiKeys(keyDraft ?? settings.apiKey).length > 1 ? 'Tüm Anahtarları Test Et' : 'Test Et'}
           </button>
           <button className="btn small" onClick={() => window.studio.system.openExternal('https://aistudio.google.com/app/apikey')}>
             Anahtar Al
           </button>
         </div>
+        {keyTests && keyTests.length > 0 ? (
+          <ul className="key-tests">
+            {keyTests.map((r) => (
+              <li key={r.index} className={r.ok ? 'ok-line' : r.reason.startsWith('quota') || r.reason === 'busy' ? 'warn-line' : 'err'} title={r.message}>
+                Anahtar #{r.index + 1} ({r.masked}): {r.label}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {testMsg ? <div className={testMsg.startsWith('✓') ? 'ok-line' : 'err'}>{testMsg}</div> : null}
+        <p className="hint">
+          Ücretsiz katmanda anahtar başına dakikalık (RPM) ve günlük (RPD) kota vardır. Birden çok ücretsiz anahtar
+          eklerseniz uygulama klipleri anahtarlar arasında round-robin dağıtır; 429/503 gören anahtar geçici soğumaya
+          alınır ve klip BAŞARISIZ SAYILMADAN sıradaki anahtarla devam eder. Hepsi ₺0.
+        </p>
 
         <label className="label" htmlFor="gemini-model">
           Gemini Metin Modeli
@@ -285,7 +349,7 @@ export const LeftPanel: React.FC = () => {
         </datalist>
         <p className="hint">
           Model kullanımdan kalkarsa veya 503/429 dönerse uygulama ücretsiz Gemini zincirinde bir alt modele geçer
-          (2.5-flash → 2.5-flash-lite → 2.0-flash → 2.0-flash-lite → 1.5-flash).
+          (gemini-3.8-flash → 3.5-flash-lite → 3.6-flash → 3.1-flash-lite → 2.5-flash → 2.0/1.5).
         </p>
 
         <label className="label">Kanal Adı (TR / EN)</label>

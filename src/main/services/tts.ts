@@ -3,18 +3,32 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { SettingsStore } from '../store'
-import type { GeneratedAudio, VoiceRequest } from '@shared/types'
+import type { GeneratedAudio, KeyTestResult, VoiceRequest } from '@shared/types'
 import {
   MIN_CLIP_SECONDS,
+  GeminiTtsError,
   edgeTts,
   geminiTts,
   isBusyTtsError,
   isSilentWav,
   isValidAudioClip,
   normalizeToWav,
+  probeGeminiKey,
   probeDurationSeconds,
-  withTtsRetry
+  withTtsRetry,
+  type KeyPoolPort
 } from './ttsCore'
+import { acquirePoolKey, peekPoolKey, poolSnapshot, reportPoolKey, syncPoolFromSettings } from './keyPool'
+import {
+  classifyGeminiError,
+  describeKeyAttempt,
+  maskApiKey,
+  parseApiKeys,
+  reasonLabel,
+  type GeminiErrorReason,
+  type KeyPoolSnapshot
+} from '@shared/apiKeys'
+import { GEMINI_TTS_MODELS } from '@shared/demo'
 
 export { probeDurationSeconds } from './ttsCore'
 
@@ -72,27 +86,37 @@ export async function synthesizeVoice(
   const errors: string[] = []
 
   const attemptGemini = async () => {
-    // Yoğunluk/ağ hatasında 1.5sn + 3sn backoff ile 2 yeniden deneme
-    const wav = await withTtsRetry(
-      () =>
-        geminiTts({
-          engine: 'gemini',
-          voice: opts.voice || settings.voice.geminiVoice,
-          language: opts.language ?? settings.language ?? 'tr',
-          rate: opts.rate,
-          volume: opts.volume,
-          text: opts.text,
-          apiKey: opts.apiKey || settings.apiKey,
-          model: opts.model
-        }),
-      isBusyTtsError
+    // v1.0.4: ÇOKLU ÜCRETSİZ ANAHTAR HAVUZU — rotasyon/soğutma geminiTts içinde.
+    // Bu yüzden dışarıda ayrıca withTtsRetry sarmalanmaz (aynı hataları iki kez
+    // beklemek yerine havuz sıradaki anahtara ANINDA geçer).
+    const keys = parseApiKeys([opts.apiKey, settings.apiKey].filter(Boolean).join('\n'))
+    const port: KeyPoolPort = sharedKeyPoolPort(keys.join('\n'))
+    const wav = await geminiTts(
+      {
+        engine: 'gemini',
+        voice: opts.voice || settings.voice.geminiVoice,
+        language: opts.language ?? settings.language ?? 'tr',
+        rate: opts.rate,
+        volume: opts.volume,
+        text: opts.text,
+        apiKeys: keys,
+        model: opts.model
+      },
+      port
     )
     if (!isValidAudioClip(wav)) throw new Error('Gemini TTS geçerli bir WAV üretmedi (başlık/boyut hatalı).')
     const raw = join(tmpDir, `${base}-${Date.now()}.wav`)
     writeFileSync(raw, wav)
     try {
       const written = await finishAudio(raw, base, 'gemini')
-      return { ...written, fallbackUsed: false }
+      return {
+        ...written,
+        fallbackUsed: false,
+        // Hangi anahtar/model kullanıldı (başarı özeti için)
+        keyIndex: lastOkKeyIndex(),
+        model: lastOkModel(),
+        keyCount: keys.length
+      }
     } finally {
       rmSync(raw, { force: true })
     }
@@ -133,15 +157,69 @@ export async function synthesizeVoice(
     return await attempt()
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err))
+    // v1.0.4: gerçek hata kodu/model/anahtar bilgisi arayüze taşınır
+    if (err instanceof GeminiTtsError) {
+      const uniq = Array.from(new Set((err.attempts.length ? err.attempts : [err]).map((a) => describeKeyAttempt(a))))
+      return {
+        ok: false,
+        // Deneme listesi boşsa (örn. hiç anahtar yok) ham mesaj daha anlaşılır
+        error: uniq.length > 0 && !(err.attempts.length === 0) ? uniq.slice(-4).join(' | ') : err.message,
+        errorDetail: err.detail,
+        httpStatus: err.httpStatus || undefined,
+        model: err.model,
+        keyIndex: err.keyIndex,
+        reason: err.reason,
+        attempts: uniq
+      }
+    }
+    const message = err instanceof Error ? err.message : String(err)
+    return {
+      ok: false,
+      error: opts.engine === 'edge' ? `Edge TTS başarısız oldu (elle seçildi): ${message}` : message,
+      errorDetail: message.split('\n')[0],
+      reason: classifyReasonFromText(message)
+    }
   }
   return {
     ok: false,
     error:
       opts.engine === 'edge'
         ? `Edge TTS başarısız oldu (elle seçildi): ${errors.join(' | ')}`
-        : errors.join(' | ')
+        : errors.join(' | '),
+    errorDetail: errors[0]?.split('\n')[0],
+    reason: classifyReasonFromText(errors.join(' '))
   }
 }
+
+/** Serbest hata metninden neden çıkar (GeminiTtsError dışındaki yollar için). */
+function classifyReasonFromText(message: string): GeminiErrorReason {
+  const status = /HTTP (\d{3})/.exec(message ?? '')
+  return classifyGeminiError(status ? Number(status[1]) : 0, message)
+}
+
+/**
+ * Ayar havuzunu (main process tek örneği) kullanılan anahtarlarla eşitler ve
+ * ttsCore'un beklediği porta sarar. Soğutma durumları klipler arasında KORUNUR:
+ * 429 gören anahtar bir sonraki klipte boşuna denenmez.
+ */
+let lastOk = { keyIndex: -1 as number, model: '' as string }
+function sharedKeyPoolPort(rawKeys: string): KeyPoolPort {
+  syncPoolFromSettings({ apiKey: rawKeys })
+  return {
+    acquire: (now) => {
+      const entry = acquirePoolKey(now)
+      return entry
+    },
+    peek: (now) => peekPoolKey(now),
+    report: (index, report, now) => {
+      reportPoolKey(index, report, now)
+      if (report.ok) lastOk = { keyIndex: index, model: report.model ?? lastOk.model }
+    },
+    count: () => poolSnapshot().total
+  }
+}
+const lastOkKeyIndex = () => lastOk.keyIndex
+const lastOkModel = () => lastOk.model
 
 async function finishAudio(rawPath: string, base: string, engine: 'gemini' | 'edge' | 'sapi'): Promise<GeneratedAudio> {
   const dirs = publicAudioDirs()
@@ -177,6 +255,44 @@ export function registerTtsHandlers(store: SettingsStore) {
   ipcMain.handle('tts:generate', async (_e, req: VoiceRequest): Promise<GeneratedAudio> => {
     const settings = store.get()
     return synthesizeVoice({ ...req }, settings)
+  })
+
+  /**
+   * v1.0.4: "Tüm Anahtarları Test Et" — her anahtar için TEK küçük ücretsiz
+   * TTS isteği; gerçek HTTP kodu + model + durum ayrı ayrı döner.
+   */
+  ipcMain.handle('tts:testKeys', async (_e, rawKeys?: string): Promise<KeyTestResult[]> => {
+    const settings = store.get()
+    const keys = parseApiKeys([rawKeys, settings.apiKey].filter(Boolean).join('\n'))
+    syncPoolFromSettings({ apiKey: keys.join('\n') })
+    const out: KeyTestResult[] = []
+    for (let i = 0; i < keys.length; i++) {
+      const res = await probeGeminiKey(keys[i], GEMINI_TTS_MODELS[0])
+      reportPoolKey(i, {
+        ok: res.ok,
+        httpStatus: res.httpStatus,
+        model: res.model,
+        reason: res.reason,
+        message: res.message
+      })
+      out.push({
+        index: i,
+        masked: maskApiKey(keys[i]),
+        ok: res.ok,
+        httpStatus: res.httpStatus,
+        model: res.model,
+        reason: res.reason,
+        label: res.ok ? '✓ Aktif' : res.reason === 'quota-rpm' || res.reason === 'quota-rpd' ? `⚠ ${res.httpStatus} ${reasonLabel(res.reason)}` : `✕ ${res.httpStatus ? `HTTP ${res.httpStatus} ` : ''}${reasonLabel(res.reason)}`,
+        message: res.message
+      })
+    }
+    return out
+  })
+
+  /** Havuzun GÜVENLİ anlık özeti (maske + durum + soğutma) — gerçek anahtar yok. */
+  ipcMain.handle('tts:keyPool', async (): Promise<KeyPoolSnapshot> => {
+    syncPoolFromSettings(store.get())
+    return poolSnapshot()
   })
 
   ipcMain.handle('tts:listVoices', async () => {

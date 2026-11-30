@@ -253,12 +253,19 @@ const ScriptPanel: React.FC = () => {
           const isReady = ready(it.key)
           const isBusy = busy && st.synthBusyKey === it.key
           const state = isReady ? 'ok' : attempted ? 'bad' : 'idle'
+          // v1.0.4: başarısız klibin GERÇEK nedeni (örn.
+          // "Anahtar #1 · gemini-3.8-flash-tts → HTTP 429 (Kota/RPM limiti)")
+          const clipError = synth.clipErrors?.[it.key] ?? ''
           return (
             <div className={`script-line${isReady ? '' : ' missing'}`} key={it.key}>
               <div className="script-head">
                 <span className="script-idx">{i + 1}.</span>
                 <span className="script-label">{scriptLineLabel(it.key, it.kind, en)}</span>
-                <span className={`clip-status ${state}`}>
+                <span
+                  className={`clip-status ${state}`}
+                  // v1.0.4: gerçek hata kodu + model + anahtar numarası tooltip'te
+                  title={!isReady && clipError ? clipError : undefined}
+                >
                   {isReady
                     ? en
                       ? '✓ Ready'
@@ -296,6 +303,8 @@ const ScriptPanel: React.FC = () => {
                 className={edited ? 'edited' : ''}
                 onChange={(e) => st.setScriptLine(it.key, e.target.value)}
               />
+              {/* v1.0.4: rozetin altında kısa gerçek hata satırı (sessiz yutma yok) */}
+              {!isReady && clipError ? <div className="clip-error" title={clipError}>{clipError}</div> : null}
             </div>
           )
         })}

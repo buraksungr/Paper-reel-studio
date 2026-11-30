@@ -1,6 +1,8 @@
 import { ipcMain } from 'electron'
 import type { SettingsStore } from '../store'
 import { DEFAULT_GEMINI_MODEL, GEMINI_TEXT_MODEL_CHAIN } from '@shared/demo'
+import { classifyGeminiError, describeKeyAttempt, parseApiKeys, usableKeys } from '@shared/apiKeys'
+import { acquirePoolKey, getKeyPool, reportPoolKey, syncPoolFromSettings } from './keyPool'
 import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
 import { normalizeAnswer } from '@shared/puzzle'
 import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
@@ -394,6 +396,10 @@ export interface ResilientResult {
   text: string
   model: string
   switched: boolean
+  /** v1.0.4: üretimi yapan havuz anahtarının numarası (0 tabanlı) */
+  keyIndex?: number
+  /** v1.0.4: bu üretimde kullanılan farklı anahtar sayısı */
+  usedKeys?: number
 }
 
 /**
@@ -403,47 +409,98 @@ export interface ResilientResult {
  */
 export async function generateTextResilient(params: {
   apiKey: string
+  /** v1.0.4: ücretsiz anahtar HAVUZU (rotasyonlu). Verilmezse apiKey kullanılır. */
+  apiKeys?: string[]
   primaryModel: string
   prompt: string
   onNotice?: (msg: string | null) => void
-}): Promise<ResilientResult> {
-  const { apiKey, prompt, onNotice } = params
-  // Katmanlı ÜCRETSİZ zincir: ayarlardaki model → sabit flash zinciri
-  // (2.5-flash → 2.5-flash-lite → 2.0-flash → 2.0-flash-lite → 1.5-flash) →
-  // API'nin gerçekten listelediği diğer ücretsiz flash modeller.
-  const chain = [params.primaryModel, ...GEMINI_TEXT_MODEL_CHAIN]
-  for (const m of await listFreeFlashModels(apiKey)) {
-    if (!chain.includes(m)) chain.push(m)
-  }
+}): Promise<ResilientResult & { keyIndex?: number; usedKeys?: number }> {
+  const { prompt, onNotice } = params
+  const keys = parseApiKeys([...(params.apiKeys ?? []), params.apiKey].filter(Boolean).join('\n'))
+  syncPoolFromSettings({ apiKey: keys.join('\n') })
+
   const waits = [1500, 3000]
+  const usedKeys = new Set<number>()
+  const failures: string[] = []
   let lastErr: unknown = null
-  for (const model of chain) {
-    for (let attempt = 0; attempt <= waits.length; attempt++) {
-      try {
-        const text = await callGemini(apiKey, model, prompt)
-        onNotice?.(null)
-        return { text, model, switched: model !== params.primaryModel }
-      } catch (err) {
-        lastErr = err
-        if (isBusyError(err)) {
-          if (attempt < waits.length) {
-            onNotice?.(`Model yoğun (HTTP ${(err as GeminiHttpError).status}). ${waits[attempt] / 1000} sn sonra yeniden denenecek…`)
-            await sleep(waits[attempt])
-            continue
-          }
-          onNotice?.('Model yoğun, yedek ücretsiz modele geçiliyor...')
-          break
-        }
-        if (isModelUnavailable(err)) {
-          onNotice?.('Model kullanımda değil, yedek ücretsiz modele geçiliyor...')
-          break
-        }
-        throw err
-      }
+  // Havuzdaki her anahtar EN AZ bir tam deneme turu alır; 429/503 gören
+  // anahtar soğumaya alınır ve tur ANINDA sıradaki anahtarla devam eder.
+  for (let round = 0; round < Math.max(keys.length, 1) + 1; round++) {
+    const now = Date.now()
+    const entry = acquirePoolKey(now)
+    const apiKey = entry?.key ?? keys[round % Math.max(keys.length, 1)]
+    const keyIndex = entry?.index ?? round % Math.max(keys.length, 1)
+    if (!apiKey) break
+    // Katmanlı ÜCRETSİZ zincir: ayarlardaki model → sabit flash zinciri →
+    // API'nin gerçekten listelediği diğer ücretsiz flash modeller.
+    const chain = [params.primaryModel, ...GEMINI_TEXT_MODEL_CHAIN]
+    for (const m of await listFreeFlashModels(apiKey)) {
+      if (!chain.includes(m)) chain.push(m)
     }
+    let keyQuotaHit = false
+    for (const model of chain) {
+      for (let attempt = 0; attempt <= waits.length; attempt++) {
+        try {
+          const text = await callGemini(apiKey, model, prompt)
+          reportPoolKey(keyIndex, { ok: true, model })
+          usedKeys.add(keyIndex)
+          onNotice?.(null)
+          return {
+            text,
+            model,
+            switched: model !== params.primaryModel,
+            keyIndex,
+            usedKeys: usedKeys.size
+          }
+        } catch (err) {
+          lastErr = err
+          const status = err instanceof GeminiHttpError ? err.status : 0
+          const message = err instanceof Error ? err.message : String(err)
+          const reason = classifyGeminiError(status, message)
+          if (isBusyError(err)) {
+            // v1.0.4: ANAHTAR ROTASYONU — beklemeden sıradaki ücretsiz anahtara geç
+            reportPoolKey(keyIndex, { ok: false, httpStatus: status, model, reason, message })
+            failures.push(describeKeyAttempt({ keyIndex, model, httpStatus: status, reason }))
+            keyQuotaHit = true
+            if (usableKeys(getKeyPool()).length > 0) {
+              onNotice?.(`Anahtar #${keyIndex + 1} limiti doldu (HTTP ${status}) — sıradaki ücretsiz anahtara geçiliyor…`)
+              break
+            }
+            if (attempt < waits.length) {
+              onNotice?.(`Model yoğun (HTTP ${status}). ${waits[attempt] / 1000} sn sonra yeniden denenecek…`)
+              await sleep(waits[attempt])
+              continue
+            }
+            onNotice?.('Model yoğun, yedek ücretsiz modele geçiliyor...')
+            break
+          }
+          if (isModelUnavailable(err)) {
+            reportPoolKey(keyIndex, { ok: false, httpStatus: status, model, reason, message })
+            failures.push(describeKeyAttempt({ keyIndex, model, httpStatus: status, reason }))
+            onNotice?.('Model kullanımda değil, yedek ücretsiz modele geçiliyor...')
+            break
+          }
+          // Kalıcı hata (geçersiz anahtar/istek) → bu anahtarı işaretleyip sıradakine geç
+          if (reason === 'auth' || reason === 'bad-request') {
+            reportPoolKey(keyIndex, { ok: false, httpStatus: status, model, reason, message })
+            failures.push(describeKeyAttempt({ keyIndex, model, httpStatus: status, reason }))
+            keyQuotaHit = true
+            if (usableKeys(getKeyPool()).length > 0) break
+          }
+          throw err
+        }
+      }
+      if (keyQuotaHit) break
+    }
+    if (!keyQuotaHit && usableKeys(getKeyPool()).length === 0 && round >= keys.length) break
   }
   onNotice?.(null)
-  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+  const base = lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+  const uniq = Array.from(new Set(failures))
+  if (uniq.length) {
+    base.message = `${base.message} | Anahtar denemeleri: ${uniq.slice(-4).join(' | ')}`
+  }
+  throw base
 }
 
 async function callGemini(apiKey: string, model: string, prompt: string): Promise<string> {
@@ -750,8 +807,10 @@ function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent 
 export function registerContentHandlers(store: SettingsStore) {
   ipcMain.handle('content:generate', async (_e, req: GenerateContentRequest): Promise<GenerateContentResult> => {
     const settings = store.get()
-    if (!settings.apiKey) {
-      return { ok: false, error: 'Google AI Studio API anahtarı kayıtlı değil. Ayarlar → API Anahtarı bölümünden ekleyin.' }
+    // v1.0.4: tek anahtar VEYA çok satırlı havuz — ikisi de geçerli
+    const poolKeys = parseApiKeys(settings.apiKey)
+    if (poolKeys.length === 0) {
+      return { ok: false, error: 'Google AI Studio API anahtarı kayıtlı değil. Ayarlar → API Anahtarı bölümünden ekleyin (ücretsiz, her satıra bir anahtar yazabilirsiniz).' }
     }
     const countMax = req.template === 'passaparola' ? 28 : req.template === 'shell' ? 3 : 12
     const count = Math.max(1, Math.min(countMax, Math.round(req.count || 5)))
@@ -772,7 +831,8 @@ export function registerContentHandlers(store: SettingsStore) {
       languageBlock(req.language ?? settings.language ?? 'tr', req.template)
     try {
       const resilient = await generateTextResilient({
-        apiKey: settings.apiKey,
+        apiKey: poolKeys[0],
+        apiKeys: poolKeys,
         primaryModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
         prompt,
         onNotice: (msg) => {
@@ -827,5 +887,5 @@ export function registerContentHandlers(store: SettingsStore) {
     }
   })
 
-  ipcMain.handle('content:hasKey', () => Boolean(store.get().apiKey))
+  ipcMain.handle('content:hasKey', () => parseApiKeys(store.get().apiKey).length > 0)
 }

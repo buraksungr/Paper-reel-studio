@@ -47,6 +47,7 @@ import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellWinningSlot } from '@shared/shell'
 import { answerLine, pairPhrase } from '@shared/script'
 import { scriptLineLabel } from './scriptLabels'
+import { parseApiKeys } from '@shared/apiKeys'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings } from '@shared/normalize'
 
@@ -64,6 +65,14 @@ export interface RenderUiState {
 export interface SynthUiState {
   status: 'idle' | 'working' | 'done' | 'error'
   message: string
+  /**
+   * v1.0.4: klip başına GERÇEK hata nedeni (HTTP kodu + model + anahtar #).
+   * Sunucu Scripti panelindeki ⚠ rozetinin altında/tooltip'inde gösterilir.
+   */
+  clipErrors?: Record<string, string>
+  /** v1.0.4: üretimde kullanılan farklı anahtar sayısı + modeller (özet) */
+  usedKeys?: number
+  usedModels?: string[]
 }
 
 /** Şablon başına TTS durumu — mesajlar şablonlar arasında TAŞINMAZ. */
@@ -721,6 +730,8 @@ async function synthKeys(
       rate: settings.voice.rate,
       volume: settings.voice.volume,
       apiKey: settings.apiKey || undefined,
+      // v1.0.4: çok satırlı anahtar alanından havuz kurulur (rotasyon main'de)
+      apiKeys: parseApiKeys(settings.apiKey),
       model: settings.geminiModel,
       items,
       onlyKeys: items.map((it) => it.key)
@@ -758,12 +769,27 @@ async function synthKeys(
         : en
           ? `${made}/${total} clips generated, missing: ${missingLabels} — press "Complete Missing".`
           : `${made}/${total} klip üretildi, şu klipler eksik: ${missingLabels} — "Eksikleri Tamamla"ya basın.`
+    // v1.0.4: klip başına gerçek hata nedeni (HTTP kodu + model + anahtar #)
+    const clipErrors: Record<string, string> = {}
+    for (const f2 of pack.files) {
+      if (f2.status === 'failed') clipErrors[f2.key] = f2.errorDetail || f2.error || 'ses üretilemedi'
+    }
+    // Kaç anahtar/model kullanıldı (başarı özeti: "9/9 klip · 2 anahtar")
+    const usedKeys = pack.usedKeys ?? 0
+    const usedModels = pack.usedModels ?? []
+    const usageLine = usedKeys > 1 ? ` · ${usedKeys} anahtar kullanıldı${usedModels.length ? ` (${usedModels.join(', ')})` : ''}` : ''
     // Hiç klip üretilemediyse motor zincirinin ayrıntılı özeti de gösterilir
-    const message = made === 0 ? `${pack.summary ?? ''} ${progressLine}`.trim() : progressLine
+    const message =
+      made === 0
+        ? `${pack.summary ?? ''} ${progressLine}`.trim()
+        : `${progressLine}${missing.length === 0 ? usageLine : ''}`
     set(
       setSynth(targetTemplate, {
         status: missing.length === 0 ? 'done' : 'error',
-        message
+        message,
+        clipErrors: Object.keys(clipErrors).length > 0 ? clipErrors : undefined,
+        usedKeys,
+        usedModels
       })
     )
   } catch (err) {

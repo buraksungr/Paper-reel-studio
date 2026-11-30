@@ -3,6 +3,8 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SettingsStore } from '../store'
 import type { SynthPack, SynthPackFile, VoiceClipKind } from '@shared/types'
+import type { GeminiErrorReason } from '@shared/apiKeys'
+import { peekPoolKey } from './keyPool'
 import { getAudioDir, synthesizeVoice } from './tts'
 
 /* ------------------------------------------------------------------ */
@@ -285,6 +287,8 @@ export interface SynthRequest {
    * seslendirmez. Boş/undefined → tüm liste.
    */
   onlyKeys?: string[]
+  /** v1.0.4: ücretsiz Google AI Studio anahtar havuzu (rotasyonlu kullanım) */
+  apiKeys?: string[]
 }
 
 /* ------------------------------------------------------------------ */
@@ -302,6 +306,11 @@ export const SYNTH_PACING_JITTER_MS = 350
 export const SYNTH_BACKOFF_MS = [2500, 6000, 12000]
 /** Yoğunluk hatası görülünce sonraki kliplerin temposunu bu kadar yavaşlat. */
 export const SYNTH_THROTTLE_STEPS = [1, 1.8, 2.6, 3.4]
+/**
+ * Farklı bir API anahtarına rotasyon yapılırken beklenen kısa süre.
+ * Kota ANAHTAR BAŞINA olduğu için yeni anahtarda RPM beklemesi gerekmez.
+ */
+export const SYNTH_ROTATE_PACING_MS = 120
 
 /** Klip başına tempo: temel + jitter + (varsa) yoğunluk çarpanı. */
 export function synthPacingMs(throttleIndex: number): number {
@@ -326,10 +335,23 @@ export type SynthFn = (
     language?: 'tr' | 'en'
     fileName: string
     apiKey?: string
+    apiKeys?: string[]
     model?: string
   },
   settings: unknown
-) => Promise<{ ok: boolean; file?: string; durationSeconds?: number; engine?: 'gemini' | 'edge' | 'sapi'; error?: string }>
+) => Promise<{
+  ok: boolean
+  file?: string
+  durationSeconds?: number
+  engine?: 'gemini' | 'edge' | 'sapi'
+  error?: string
+  /** v1.0.4: gerçek HTTP kodu + model + anahtar numarası + neden */
+  errorDetail?: string
+  httpStatus?: number
+  model?: string
+  keyIndex?: number
+  reason?: GeminiErrorReason
+}>
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -354,6 +376,9 @@ export async function runSynthPack(
   const files: SynthPackFile[] = []
   const warnings: string[] = []
   const missing: string[] = []
+  const details: string[] = []
+  const usedKeyIndexes = new Set<number>()
+  const usedModels = new Set<string>()
   // Efekt dosyaları eksikse üretilir; bu adım seslendirmeyi ASLA durdurmaz.
   try {
     ensureSfx()
@@ -365,11 +390,20 @@ export async function runSynthPack(
   const items = (req?.items ?? []).filter((it) => it && it.key && (only ? only.has(it.key) : true))
   let throttle = 0
   let index = 0
+  let lastKeyIndex = -1
 
   for (const item of items) {
-    if (index++ > 0) await sleep(synthPacingMs(throttle))
+    if (index++ > 0) {
+      // v1.0.4 AKILLI PACING: farklı bir API anahtarına rotasyon yapılıyorsa
+      // RPM koruma beklemesi GEREKSİZ (kota anahtar başına) → kısa geçiş;
+      // aynı anahtar ardışık kullanılacaksa tam tempo uygulanır.
+      const next = peekPoolKey()
+      const rotated = next !== null && next.index !== lastKeyIndex && lastKeyIndex >= 0
+      await sleep(rotated ? SYNTH_ROTATE_PACING_MS : synthPacingMs(throttle))
+    }
     let result: Awaited<ReturnType<SynthFn>> | null = null
     let lastError = 'ses üretilemedi'
+    let lastDetail = ''
     for (let attempt = 0; attempt <= SYNTH_BACKOFF_MS.length; attempt++) {
       result = await synth(
         {
@@ -381,47 +415,97 @@ export async function runSynthPack(
           language: req.language,
           fileName: `${req.engine}-${item.key}`,
           apiKey: req.apiKey,
+          apiKeys: req.apiKeys,
           model: req.model
         },
         settings
       )
       if (result?.ok && result.file) break
       lastError = String(result?.error ?? 'ses üretilemedi').split('\n')[0]
-      const limited = isRateLimitedTtsError(lastError)
+      lastDetail = String(result?.errorDetail ?? lastError).split('\n')[0]
+      const limited =
+        isRateLimitedTtsError(`${lastError} ${lastDetail}`) ||
+        result?.reason === 'quota-rpm' ||
+        result?.reason === 'quota-rpd' ||
+        result?.reason === 'busy'
       if (limited) throttle = Math.min(throttle + 1, SYNTH_THROTTLE_STEPS.length - 1)
-      // Yalnızca yoğunluk/limit hatalarında kademeli bekleme + ek deneme
+      // Yalnızca yoğunluk/limit hatalarında kademeli bekleme + ek deneme.
+      // (Anahtar rotasyonu zaten geminiTts içinde ANINDA yapılır; buradaki
+      // bekleme TÜM anahtarlar soğuduğunda devreye girer.)
       if (!limited || attempt >= SYNTH_BACKOFF_MS.length) break
       await sleep(SYNTH_BACKOFF_MS[attempt])
     }
 
     if (result?.ok && result.file) {
       if (throttle > 0) throttle = Math.max(0, throttle - 1)
+      if (typeof result.keyIndex === 'number' && result.keyIndex >= 0) {
+        usedKeyIndexes.add(result.keyIndex)
+        lastKeyIndex = result.keyIndex
+      }
+      if (result.model) usedModels.add(result.model)
       files.push({
         key: item.key,
         kind: item.kind,
         file: result.file,
         durationSeconds: result.durationSeconds ?? 0,
         engine: result.engine,
-        status: 'ok'
+        status: 'ok',
+        model: result.model,
+        usedKeyIndex: typeof result.keyIndex === 'number' && result.keyIndex >= 0 ? result.keyIndex : undefined
       })
     } else {
       missing.push(item.key)
-      warnings.push(`${item.key}: ${lastError}`)
-      files.push({ key: item.key, kind: item.kind, file: '', durationSeconds: 0, status: 'failed', error: lastError })
+      const detail = lastDetail || lastError
+      warnings.push(`${item.key}: ${detail}`)
+      details.push(detail)
+      files.push({
+        key: item.key,
+        kind: item.kind,
+        file: '',
+        durationSeconds: 0,
+        status: 'failed',
+        error: lastError,
+        errorDetail: detail,
+        httpStatus: result?.httpStatus,
+        model: result?.model,
+        keyIndex: result?.keyIndex,
+        reason: result?.reason
+      })
     }
   }
 
   const made = files.filter((f) => Boolean(f.file) && f.status === 'ok').length
   const engineLabel = req.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS (elle seçildi)'
+  const usedKeys = usedKeyIndexes.size
+  const modelList = Array.from(usedModels)
+  // Başarıda bile hangi anahtar/model kullanıldı kısaca raporlanır
+  const usage =
+    usedKeys > 0
+      ? ` · ${usedKeys} anahtar kullanıldı${modelList.length ? ` (${modelList.join(', ')})` : ''}`
+      : modelList.length
+        ? ` · ${modelList.join(', ')}`
+        : ''
+  const uniqDetails = Array.from(new Set(details))
   const summary =
     items.length === 0
       ? 'Seslendirilecek satır yok.'
       : made === 0
-        ? `${engineLabel} ile hiç ses üretilemedi (${missing.length} klip başarısız). Tüm ücretsiz Gemini modelleri kademeli beklemeyle denendi; Edge TTS'e otomatik geçilmedi. Birkaç dakika sonra tekrar deneyin.`
-        : `${made}/${items.length} klip üretildi (${engineLabel})${
+        ? `${engineLabel} ile hiç ses üretilemedi (${missing.length} klip başarısız). Anahtar havuzu ve tüm ücretsiz TTS modelleri kademeli beklemeyle denendi; Edge TTS'e otomatik geçilmedi.${
+            uniqDetails.length ? ` Gerçek hatalar: ${uniqDetails.slice(-4).join(' | ')}` : ''
+          } Birkaç dakika sonra tekrar deneyin veya Ayarlar'dan ücretsiz anahtar ekleyin.`
+        : `${made}/${items.length} klip üretildi (${engineLabel})${usage}${
             missing.length > 0 ? ` · ${missing.length} klip üretilemedi: ${missing.join(', ')} — "Eksikleri Tamamla" yalnızca bunları yeniden dener.` : ''
-          }.`
-  return { ok: made > 0 || items.length === 0, summary, files, warnings, missing }
+          }${uniqDetails.length ? ` · Son hata: ${uniqDetails[uniqDetails.length - 1]}` : ''}`
+  return {
+    ok: made > 0 || items.length === 0,
+    summary,
+    files,
+    warnings,
+    missing,
+    usedKeys,
+    usedModels: modelList,
+    details: uniqDetails
+  }
 }
 
 export function registerAudioHandlers(store: SettingsStore) {

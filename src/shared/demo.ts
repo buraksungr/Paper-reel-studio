@@ -190,7 +190,8 @@ export const DEFAULT_THEME: ThemeSettings = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  // Ücretsiz katman varsayılanı (GEMINI_TEXT_MODEL_CHAIN[0] ile aynı)
+  geminiModel: 'gemini-3.8-flash',
   language: 'tr',
   channelTr: 'CluePaperTR',
   channelEn: 'CluePaper',
@@ -233,12 +234,18 @@ export const GEMINI_VOICES = [
   { id: 'Zephyr', label: 'Zephyr — parlak' }
 ]
 
+/**
+ * Ayarlar'da listelenen ÜCRETSİZ metin modelleri (içerik üretimi).
+ * 2026 ücretsiz katmanı: 3.8-flash (varsayılan) → 3.5-flash-lite → 3.6-flash
+ * → 3.1-flash-lite; eski anahtarlar için 2.5/2.0 zinciri yedek olarak kalır.
+ */
 export const GEMINI_CONTENT_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (varsayılan, ücretsiz kota)' },
-  { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (en hafif)' },
-  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' },
-  { id: 'gemini-2.0-flash-lite', label: 'gemini-2.0-flash-lite' },
-  { id: 'gemini-1.5-flash', label: 'gemini-1.5-flash' }
+  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (varsayılan, ücretsiz kota)' },
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (en hafif)' },
+  { id: 'gemini-3.6-flash', label: 'gemini-3.6-flash' },
+  { id: 'gemini-3.1-flash-lite', label: 'gemini-3.1-flash-lite' },
+  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (eski anahtarlar için)' },
+  { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (eski anahtarlar için)' }
 ]
 
 /**
@@ -247,6 +254,10 @@ export const GEMINI_CONTENT_MODELS = [
  * sonrası bir alttaki modele inilir; Edge TTS'e ASLA düşülmez.
  */
 export const GEMINI_TEXT_MODEL_CHAIN = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.1-flash-lite',
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
   'gemini-2.0-flash',
@@ -261,12 +272,23 @@ export const GEMINI_TEXT_MODEL_CHAIN = [
  * deneme seçeneği sunulur (Edge TTS'e otomatik geçiş YOKTUR).
  */
 export const GEMINI_TTS_MODELS = [
-  'gemini-2.5-flash-preview-tts',
-  'gemini-2.5-flash-lite-preview-tts',
-  'gemini-2.5-pro-preview-tts',
   'gemini-3.8-flash-tts',
-  'gemini-3.8-flash-lite-tts'
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.1-flash-tts-preview',
+  'gemini-2.5-flash-preview-tts'
 ]
 
-/** Ayarlar'da saklanan varsayılan Gemini ses modeli */
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
+/**
+ * Gerçekten AUDIO üreten bir Gemini TTS modeli mi?
+ * Metin-only modeller (gemini-2.5-flash, gemini-3.8-flash…) TTS zincirine
+ * SIZAMAZ: `responseModalities:["AUDIO"]` ile 400 hatası verip ücretsiz
+ * kotayı boşa harcarlardı.
+ */
+export function isGeminiTtsModel(id: unknown): boolean {
+  const model = String(id ?? '').trim()
+  if (!model) return false
+  return GEMINI_TTS_MODELS.includes(model) || /(^|[-.])tts([-./]|$)/i.test(model)
+}
+
+/** Ayarlar'da saklanan varsayılan Gemini metin modeli (ücretsiz katman) */
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash'

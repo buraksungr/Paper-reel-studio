@@ -87,13 +87,20 @@ eq(T.DEFAULT_SETTINGS.voice.engine, 'gemini', 'varsayılan motor Gemini (Edge ya
 ok(Array.isArray(T.GEMINI_TTS_MODELS) && T.GEMINI_TTS_MODELS.length >= 4, 'Gemini TTS zinciri en az 4 model', `${T.GEMINI_TTS_MODELS.length} model`)
 ok(T.GEMINI_TTS_MODELS.every((m) => /tts/i.test(m)), 'zincirdeki tüm modeller TTS modeli', T.GEMINI_TTS_MODELS.join(', '))
 eq(new Set(T.GEMINI_TTS_MODELS).size, T.GEMINI_TTS_MODELS.length, 'TTS zincirinde tekrar yok')
-eq(T.GEMINI_TEXT_MODEL_CHAIN[0], 'gemini-2.5-flash', 'metin zinciri 2.5-flash ile başlar')
+eq(T.GEMINI_TEXT_MODEL_CHAIN[0], 'gemini-3.8-flash', 'v1.0.4: metin zinciri 3.8-flash ile başlar (güncel ücretsiz katman)')
 ok(
-  T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash-lite') > T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash') &&
-    T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.0-flash') > T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash-lite'),
-  'metin zinciri katmanlı: 2.5-flash → 2.5-flash-lite → 2.0-flash',
+  T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-3.5-flash-lite') > T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-3.8-flash') &&
+    T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-2.5-flash') > T.GEMINI_TEXT_MODEL_CHAIN.indexOf('gemini-3.1-flash-lite'),
+  'metin zinciri katmanlı: 3.8-flash → 3.5-flash-lite → … → eski 2.5-flash',
   T.GEMINI_TEXT_MODEL_CHAIN.join(' → ')
 )
+ok(
+  T.GEMINI_TTS_MODELS.every((m) => T.isGeminiTtsModel(m)) && !T.isGeminiTtsModel('gemini-3.8-flash') && !T.isGeminiTtsModel('gemini-2.5-flash'),
+  'isGeminiTtsModel: metin modelleri TTS sayılmaz (400 ile kota harcamaz)',
+  T.GEMINI_TTS_MODELS.join(', ')
+)
+eq(T.GEMINI_TTS_MODELS[0], 'gemini-3.8-flash-tts', 'TTS zinciri güncel GA modelle başlar')
+ok(T.GEMINI_TTS_MODELS.includes('gemini-2.5-flash-preview-tts'), 'eski ücretsiz preview TTS zincirde yedek olarak durur')
 eq(new Set(T.GEMINI_TEXT_MODEL_CHAIN).size, T.GEMINI_TEXT_MODEL_CHAIN.length, 'metin zincirinde tekrar yok')
 ok(T.GEMINI_CONTENT_MODELS.every((m) => T.GEMINI_TEXT_MODEL_CHAIN.includes(m.id)), 'Ayarlar listesi zincirin alt kümesi')
 

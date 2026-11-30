@@ -47,15 +47,19 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/builders.test.mjs
 
-      - name: "Gate 2/4: TTS voice mapping + clip validation [non-blocking]"
+      - name: "Gate 2/5: TTS voice mapping + clip validation [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/tts.test.mjs
 
-      - name: "Gate 3/4: host VO lines + one-time CTA [non-blocking]"
+      - name: "Gate 3/5: API key pool rotation + real error codes [non-blocking]"
+        continue-on-error: true
+        run: node scripts/verify/keypool.test.mjs
+
+      - name: "Gate 4/5: host VO lines + one-time CTA [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/vo-cta.test.mjs
 
-      - name: "Gate 4/4: MP4 export phases (ffmpeg) [non-blocking]"
+      - name: "Gate 5/5: MP4 export phases (ffmpeg) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/render-phases.test.mjs
 

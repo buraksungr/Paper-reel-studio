@@ -373,6 +373,16 @@ select:focus {
   white-space: pre-wrap;
 }
 
+.warn-line {
+  border: 1px solid rgba(244, 211, 94, 0.6);
+  background: rgba(244, 211, 94, 0.14);
+  color: #a26a00;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  margin-top: 8px;
+}
+
 .ok-line {
   border: 1px solid color-mix(in srgb, var(--green) 50%, transparent);
   background: color-mix(in srgb, var(--green) 12%, var(--surface));
@@ -849,4 +859,106 @@ input[type='range'] {
   font-size: 12.5px;
   line-height: 1.45;
   font-weight: 600;
+}
+
+/* --- v1.0.4: çoklu API anahtarı havuzu + gerçek hata görünürlüğü ------- */
+.key-count {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--green, #14713c);
+  background: color-mix(in srgb, var(--green, #22c55e) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--green, #22c55e) 40%, transparent);
+  vertical-align: middle;
+}
+
+textarea.api-keys {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  resize: vertical;
+}
+
+/* Anahtarlar maskeli görünür; "Göster" ile açılır (omuz üstü gözetleme koruması) */
+textarea.api-keys.masked {
+  -webkit-text-security: disc;
+  color: inherit;
+}
+
+.key-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  align-items: center;
+}
+
+.key-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text, inherit);
+}
+
+.btn.tiny {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.btn.ghost {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+
+ul.key-tests {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+ul.key-tests li {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+ul.key-tests li.ok-line {
+  color: var(--green, #14713c);
+}
+
+ul.key-tests li.warn-line {
+  color: #a26a00;
+  border-color: rgba(244, 211, 94, 0.6);
+  background: rgba(244, 211, 94, 0.14);
+}
+
+ul.key-tests li.err {
+  color: var(--danger, #96271c);
+}
+
+/* Başarısız klibin GERÇEK nedeni: HTTP kodu + model + anahtar numarası */
+.clip-error {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--danger, #96271c);
+  background: color-mix(in srgb, var(--danger, #e6392e) 9%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--danger, #e6392e) 45%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  word-break: break-word;
 }

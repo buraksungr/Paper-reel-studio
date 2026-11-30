@@ -6,7 +6,21 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolveFfmpeg } from './binaries'
-import { GEMINI_TTS_MODELS } from '@shared/demo'
+import { GEMINI_TTS_MODELS, isGeminiTtsModel } from '@shared/demo'
+import {
+  acquireKey,
+  classifyGeminiError,
+  createKeyPool,
+  describeKeyAttempt,
+  isKeyLevelReason,
+  parseApiKeys,
+  peekKey,
+  reportKey,
+  type GeminiErrorReason,
+  type KeyAttemptInfo,
+  type KeyEntry,
+  type KeyReport
+} from '@shared/apiKeys'
 
 /* ------------------------------ WAV ------------------------------- */
 
@@ -64,7 +78,10 @@ export interface VoiceParams {
   rate: number
   volume: number
   text: string
+  /** Tek anahtar veya çok satırlı anahtar metni (havuz parseApiKeys ile çözer) */
   apiKey?: string
+  /** v1.0.4: açık anahtar listesi (çoklu ücretsiz anahtar havuzu) */
+  apiKeys?: string[]
   model?: string
 }
 
@@ -74,72 +91,252 @@ interface GeminiInlineData {
 }
 
 /**
- * Gemini TTS — KATMANLI ÜCRETSİZ MODEL ZİNCİRİ.
- *
- * Sıra: ayarlardaki model (varsayılan gemini-2.5-flash-preview-tts) →
- * GEMINI_TTS_MODELS listesi. Her model için:
- *   1) 503/429/ağ hatası/boş yanıt → kısa bekleme (1.2 sn) + aynı modelde retry
- *   2) hâlâ başarısızsa veya 404/model kaldırılmış → bir alttaki model
- * Zincir tükenirse NET bir kullanıcı mesajı döner; Edge TTS'e OTOMATİK
- * GEÇİLMEZ (Edge yalnızca kullanıcı elle seçerse kullanılır).
+ * Zengin Gemini TTS hatası — GERÇEK HTTP kodu, model, anahtar numarası ve
+ * neden taşır. v1.0.4: kullanıcı "hiç ses üretilemedi" yerine
+ * `Anahtar #1 · gemini-3.8-flash-tts → HTTP 429 (Kota/RPM limiti)` görür.
  */
-export async function geminiTts(params: VoiceParams): Promise<Buffer> {
-  const apiKey = params.apiKey
-  if (!apiKey) throw new Error('Gemini TTS için Google AI Studio API anahtarı gerekli.')
-  const models = params.model ? [params.model, ...GEMINI_TTS_MODELS.filter((m) => m !== params.model)] : [...GEMINI_TTS_MODELS]
-  const errors: string[] = []
+export class GeminiTtsError extends Error {
+  httpStatus: number
+  model?: string
+  keyIndex?: number
+  reason: GeminiErrorReason
+  attempts: KeyAttemptInfo[]
+  constructor(
+    message: string,
+    info: { httpStatus?: number; model?: string; keyIndex?: number; reason?: GeminiErrorReason; attempts?: KeyAttemptInfo[] } = {}
+  ) {
+    super(message)
+    this.name = 'GeminiTtsError'
+    this.httpStatus = info.httpStatus ?? 0
+    this.model = info.model
+    this.keyIndex = info.keyIndex
+    this.reason = info.reason ?? classifyGeminiError(this.httpStatus, message)
+    this.attempts = info.attempts ?? []
+  }
+  /** Tek satırlık kullanıcı özeti */
+  get detail(): string {
+    return describeKeyAttempt({
+      keyIndex: this.keyIndex,
+      model: this.model,
+      httpStatus: this.httpStatus,
+      reason: this.reason,
+      message: this.message
+    })
+  }
+}
+
+/** Havuz arayüzü (main'deki tek örnek ya da test için sahte havuz). */
+export interface KeyPoolPort {
+  acquire(now?: number): KeyEntry | null
+  peek(now?: number): KeyEntry | null
+  report(index: number, report: KeyReport, now?: number): void
+  count(): number
+}
+
+/** params'taki anahtarlardan yerel (tek kullanımlık) havuz portu. */
+export function localKeyPoolPort(keys: string[]): KeyPoolPort {
+  const pool = createKeyPool(keys)
+  return {
+    acquire: (now) => acquireKey(pool, now),
+    peek: (now) => peekKey(pool, now),
+    report: (index, report, now) => reportKey(pool, index, report, now),
+    count: () => pool.entries.length
+  }
+}
+
+/**
+ * Yalnızca GERÇEK TTS modellerinden oluşan zincir.
+ * Ayarlardaki metin modeli (örn. gemini-3.8-flash) AUDIO desteklemediği için
+ * zincire ASLA alınmaz — aksi hâlde her klip 400 hatasıyla kota harcardı.
+ */
+export function ttsModelChain(requested?: string): string[] {
+  const wanted = isGeminiTtsModel(requested) ? String(requested).trim() : ''
+  return wanted ? [wanted, ...GEMINI_TTS_MODELS.filter((m) => m !== wanted)] : [...GEMINI_TTS_MODELS]
+}
+
+/**
+ * Model ailesine göre DOĞRU ses yapılandırması (öncelik sırasıyla).
+ * - GA 3.8 TTS: `voiceConfig.voice`
+ * - 2.5/3.1 preview TTS: `voiceConfig.prebuiltVoiceConfig.voiceName`
+ * 400 (geçersiz payload) durumunda diğer şekil denenir → sessiz istek hatası yok.
+ */
+export function voiceConfigShapes(model: string, voice: string): Array<Record<string, unknown>> {
+  const modern = { voice }
+  const legacy = { prebuiltVoiceConfig: { voiceName: voice } }
+  const preview = /preview/i.test(model)
+  return preview ? [legacy, modern] : [modern, legacy]
+}
+
+/** `audio/L16;rate=24000` gibi mimeType'tan örnekleme hızını okur. */
+export function parseL16Rate(mimeType?: string, fallback = 24000): number {
+  const m = /rate=(\d{3,6})/i.exec(String(mimeType ?? ''))
+  const rate = m ? Number(m[1]) : NaN
+  return Number.isFinite(rate) && rate >= 8000 && rate <= 96000 ? rate : fallback
+}
+
+/** Ham yanıt RIFF/WAV mı? (3.8 GA unary istekler TAM WAV döndürür) */
+export function isWavBuffer(buf: Buffer | null | undefined): boolean {
+  return Boolean(buf && buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE')
+}
+
+/**
+ * Gemini yanıtını oynatılabilir WAV'a çevirir.
+ * - Yanıt zaten RIFF/WAV ise (3.8 GA unary) DOKUNULMAZ — yeniden başlık
+ *   sarılırsa sağlam ses bozulur ve "boş klip" diye elenirdi.
+ * - Headerless PCM ise (2.5/3.1 preview) mimeType'taki hızla 44 baytlık
+ *   geçerli WAV başlığı sarılır (varsayılan 24 kHz mono 16-bit).
+ */
+export function geminiAudioToWav(dataB64: string, mimeType?: string): Buffer {
+  const buf = Buffer.from(String(dataB64 ?? ''), 'base64')
+  if (isWavBuffer(buf)) return buf
+  return pcmToWav(buf, parseL16Rate(mimeType), 1, 16)
+}
+
+/** Kota/yoğunluk sonrası bekleme kademeleri (tüm anahtarlar soğuyorsa). */
+export const TTS_KEY_BACKOFF_MS = [1200, 3000, 7000]
+
+/**
+ * Gemini TTS — ÇOK ANAHTARLI ÜCRETSİZ HAVUZ + YALNIZCA GERÇEK TTS MODELLERİ.
+ *
+ * Akış (v1.0.4):
+ *  1) Zincirdeki her model için doğru `voiceConfig` şekli denenir (400 → diğer şekil).
+ *  2) Her denemede havuzdan round-robin anahtar alınır; 429/503/ağ hatasında
+ *     anahtar SOĞUMAYA alınır ve klip başarısız sayılmadan ANINDA sıradaki
+ *     anahtarla devam edilir (farklı anahtara geçişte gereksiz bekleme YOK).
+ *  3) Tüm anahtarlar soğuyorsa kademeli backoff (1.2 → 3 → 7 sn) uygulanır.
+ *  4) Hepsi tükenirse gerçek HTTP kodu + model + anahtar numaralarını taşıyan
+ *     zengin hata fırlar. Edge TTS'e OTOMATİK GEÇİLMEZ.
+ */
+export async function geminiTts(params: VoiceParams, port?: KeyPoolPort): Promise<Buffer> {
+  const keys = parseApiKeys([...(params.apiKeys ?? []), params.apiKey ?? ''].join('\n'))
+  if (keys.length === 0) {
+    throw new GeminiTtsError('Gemini TTS için en az bir Google AI Studio API anahtarı gerekli (Ayarlar → API Anahtarları).', {
+      reason: 'auth',
+      model: params.model
+    })
+  }
+  const pool: KeyPoolPort = port ?? localKeyPoolPort(keys)
+  const models = ttsModelChain(params.model)
+  const attempts: KeyAttemptInfo[] = []
+
   for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const buf = await geminiTtsOnce(params, model)
-        if (isValidAudioClip(buf)) return buf
-        throw new Error('Gemini TTS boş/geçersiz ses verisi döndürdü.')
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        errors.push(`${model}: ${msg.split('\n')[0]}`)
-        const modelGone = /no longer available|not found|does not exist|deprecated|retired|404/i.test(msg)
-        if (!isBusyTtsError(err) && !modelGone) throw err
-        if (attempt === 0 && !modelGone) {
-          await sleepMs(1200)
-          continue
+    const shapes = voiceConfigShapes(model, params.voice || 'Sadaltager')
+    for (let shapeIdx = 0; shapeIdx < shapes.length; shapeIdx++) {
+      const shape = shapes[shapeIdx]
+      const maxTries = Math.max(2, pool.count() + 1)
+      let backoffIdx = 0
+      let lastKeyIndex = -1
+      for (let tries = 0; tries < maxTries; tries++) {
+        const entry = pool.acquire()
+        if (!entry) break
+        try {
+          const buf = await geminiTtsOnce(params, model, entry.key, shape)
+          if (!isValidAudioClip(buf)) {
+            throw new GeminiTtsError('Gemini TTS boş/geçersiz ses verisi döndürdü.', {
+              httpStatus: 200,
+              reason: 'empty',
+              model,
+              keyIndex: entry.index
+            })
+          }
+          pool.report(entry.index, { ok: true, httpStatus: 200, model })
+          return buf
+        } catch (err) {
+          const info = toAttemptInfo(err, model, entry.index)
+          attempts.push(info)
+          pool.report(entry.index, {
+            httpStatus: info.httpStatus,
+            reason: info.reason,
+            message: info.message,
+            model
+          })
+          // Model/istek biçimi hatası → aynı anahtarla tekrar denemenin anlamı yok
+          if (info.reason === 'bad-request' || info.reason === 'not-found') break
+          if (!isKeyLevelReason(info.reason)) break
+          // Kota/yoğunluk/ağ: sırada BAŞKA bir anahtar varsa beklemeden geç
+          const next = pool.peek()
+          if (next && next.index !== entry.index && next.index !== lastKeyIndex) {
+            lastKeyIndex = entry.index
+            continue
+          }
+          if (backoffIdx < TTS_KEY_BACKOFF_MS.length) {
+            await sleepMs(TTS_KEY_BACKOFF_MS[backoffIdx++])
+            continue
+          }
+          break
         }
-        await sleepMs(700)
-        break
       }
+      // Bu model bu şekille çalışmıyorsa: 400 ise diğer şekil, değilse sonraki model
     }
   }
-  throw new Error(
+
+  const uniq = Array.from(new Set(attempts.map((a) => describeKeyAttempt(a))))
+  const last = attempts[attempts.length - 1]
+  throw new GeminiTtsError(
     [
-      'Tüm ücretsiz Gemini TTS modelleri şu anda yanıt vermedi.',
-      'Edge TTS\'e otomatik geçilmez; birkaç dakika sonra "Seslendirmeyi Üret / Yenile" ile tekrar deneyin',
-      'veya Ayarlar → Seslendirme Motoru\'ndan motoru elle değiştirin.',
-      `Denenen modeller: ${errors.slice(-6).join(' | ')}`
-    ].join('\n')
+      `Ücretsiz Gemini TTS şu anda yanıt vermedi (${uniq.length} farklı hata).`,
+      "Edge TTS'e otomatik geçilmez — birkaç dakika sonra tekrar deneyin veya Ayarlar'dan başka ücretsiz anahtar ekleyin.",
+      `Detay: ${uniq.slice(-8).join(' | ')}`
+    ].join('\n'),
+    {
+      httpStatus: last?.httpStatus,
+      model: last?.model,
+      keyIndex: last?.keyIndex,
+      reason: last?.reason,
+      attempts
+    }
   )
 }
 
-async function geminiTtsOnce(params: VoiceParams, model: string): Promise<Buffer> {
-  if (!params.apiKey) throw new Error('Gemini TTS için Google AI Studio API anahtarı gerekli.')
+/** Fırlatılan hatayı tek biçimli deneme bilgisine çevirir. */
+export function toAttemptInfo(err: unknown, model?: string, keyIndex?: number): KeyAttemptInfo {
+  if (err instanceof GeminiTtsError) {
+    return {
+      keyIndex: err.keyIndex ?? keyIndex,
+      model: err.model ?? model,
+      httpStatus: err.httpStatus,
+      reason: err.reason,
+      message: err.message
+    }
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  const statusMatch = /HTTP (\d{3})/.exec(message)
+  const httpStatus = statusMatch ? Number(statusMatch[1]) : 0
+  return { keyIndex, model, httpStatus, reason: classifyGeminiError(httpStatus, message), message }
+}
+
+/**
+ * Tek bir anahtar + model + ses şekliyle bir TTS isteği.
+ * Payload güncel GenerateContent TTS spesifikasyonuyla birebir:
+ * `generationConfig.responseModalities: ["AUDIO"]` +
+ * `generationConfig.speechConfig.voiceConfig` (modele göre `voice` veya
+ * `prebuiltVoiceConfig.voiceName`).
+ */
+async function geminiTtsOnce(
+  params: VoiceParams,
+  model: string,
+  apiKey: string,
+  voiceConfig: Record<string, unknown>
+): Promise<Buffer> {
   const voice = params.voice || 'Sadaltager'
   const rate = Math.max(0.6, Math.min(1.6, params.rate || 1))
-  const speedHint =
-    rate > 1.06
-      ? 'Biraz hızlı ve enerjik konuş.'
-      : rate < 0.94
-        ? 'Sakin ve yavaş konuş.'
-        : 'Doğal bir sunucu temposunda konuş.'
   const en = params.language === 'en'
-  const speedHintEn =
-    rate > 1.06
+  const speedHint = en
+    ? rate > 1.06
       ? 'Speak a little faster, with energy.'
       : rate < 0.94
         ? 'Speak calmly and slowly.'
         : 'Speak at a natural game-show host pace.'
+    : rate > 1.06
+      ? 'Biraz hızlı ve enerjik konuş.'
+      : rate < 0.94
+        ? 'Sakin ve yavaş konuş.'
+        : 'Doğal bir sunucu temposunda konuş.'
   const prompt = en
     ? `Read this like a warm, clear English quiz-show host:
 ${params.text}
 
-${speedHintEn} Read only the text; do not add titles, notes or any other language.`
+${speedHint} Read only the text; do not add titles, notes or any other language.`
     : `Türkçe bir bilgi yarışması sunucusu gibi, sıcak ve net bir tonda oku:
 ${params.text}
 
@@ -147,7 +344,7 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
-  )}:generateContent?key=${encodeURIComponent(params.apiKey)}`
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 30000)
   let res: Response
@@ -157,37 +354,75 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl.signal,
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+          speechConfig: { voiceConfig }
         }
       })
     })
   } catch (err) {
     clearTimeout(timer)
-    if ((err as Error)?.name === 'AbortError') throw new Error('Gemini TTS zaman aşımı (30 sn) — model yoğun olabilir.')
-    throw new Error(`Gemini TTS ağ hatası: ${(err as Error)?.message ?? err}`)
+    const aborted = (err as Error)?.name === 'AbortError'
+    throw new GeminiTtsError(
+      aborted ? 'Gemini TTS zaman aşımı (30 sn) — model yoğun olabilir.' : `Gemini TTS ağ hatası: ${(err as Error)?.message ?? err}`,
+      { httpStatus: 0, reason: 'network', model }
+    )
   }
   clearTimeout(timer)
   const json = (await res.json().catch(() => null)) as
     | {
         candidates?: Array<{ content?: { parts?: Array<{ inlineData?: GeminiInlineData }> } }>
-        error?: { message?: string }
+        error?: { message?: string; status?: string }
       }
     | null
   if (!res.ok) {
     const msg = json?.error?.message ?? `HTTP ${res.status}`
-    if (res.status === 403 || /API key not valid/i.test(msg)) {
-      throw new Error('Gemini TTS erişimi reddedildi. API anahtarınızı ve model erişiminizi kontrol edin.')
-    }
-    throw new Error(`Gemini TTS hatası: ${msg}`)
+    throw new GeminiTtsError(`Gemini TTS hatası: ${msg}`, {
+      httpStatus: res.status,
+      reason: classifyGeminiError(res.status, msg),
+      model
+    })
   }
   const inline = json?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData
-  if (!inline?.data) throw new Error('Gemini TTS ses verisi döndürmedi.')
-  const pcm = Buffer.from(inline.data, 'base64')
-  // Gemini TTS: 24kHz, 16-bit, mono PCM
-  return pcmToWav(pcm, 24000, 1, 16)
+  if (!inline?.data) {
+    throw new GeminiTtsError('Gemini TTS ses verisi döndürmedi (yanıt boş).', {
+      httpStatus: res.status,
+      reason: 'empty',
+      model
+    })
+  }
+  // 3.8 GA unary → tam WAV; 2.5/3.1 preview → headerless PCM (mimeType hızıyla sarılır)
+  return geminiAudioToWav(inline.data, inline.mimeType)
+}
+
+/**
+ * "Tüm Anahtarları Test Et": anahtar başına TEK küçük TTS isteğiyle gerçek
+ * durumu ölçer (✓ Aktif / ⚠ 429 Kota / ✕ Geçersiz). Ücretsizdir.
+ */
+export async function probeGeminiKey(
+  apiKey: string,
+  model = GEMINI_TTS_MODELS[0]
+): Promise<{ ok: boolean; httpStatus: number; reason: GeminiErrorReason; model: string; message: string }> {
+  try {
+    const buf = await geminiTtsOnce(
+      { engine: 'gemini', voice: 'Kore', rate: 1, volume: 1, text: 'Test.', language: 'tr' },
+      model,
+      apiKey,
+      voiceConfigShapes(model, 'Kore')[0]
+    )
+    const ok = isValidAudioClip(buf) && !isSilentWav(buf)
+    return { ok, httpStatus: 200, reason: ok ? 'unknown' : 'empty', model, message: ok ? 'Anahtar aktif, TTS yanıt verdi.' : 'Yanıt sessiz/geçersiz.' }
+  } catch (err) {
+    const info = toAttemptInfo(err, model)
+    return {
+      ok: false,
+      httpStatus: info.httpStatus ?? 0,
+      reason: info.reason ?? 'unknown',
+      model,
+      message: (info.message ?? 'Bilinmeyen hata').split('\n')[0]
+    }
+  }
 }
 
 /* ------------------------- Edge ses eşleme ------------------------ */
@@ -259,6 +494,9 @@ export function edgeVoiceFor(requested: string | undefined, preferred?: string, 
 
 /** Yoğunluk/ağ hatası mı? (503/429/high demand/fetch failed/boş veri) */
 export function isBusyTtsError(err: unknown): boolean {
+  if (err instanceof GeminiTtsError) {
+    return err.reason === 'quota-rpm' || err.reason === 'quota-rpd' || err.reason === 'busy' || err.reason === 'network' || err.reason === 'empty'
+  }
   const msg = err instanceof Error ? err.message : String(err)
   return /high demand|503|429|overloaded|too many requests|fetch failed|network|econn|etagged|timeout|socket disconnected|boş yanıt|ses verisi döndürmedi/i.test(msg)
 }

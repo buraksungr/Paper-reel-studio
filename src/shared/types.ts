@@ -5,6 +5,8 @@
  * bağımlı olmamalıdır.
  */
 
+import type { GeminiErrorReason } from './apiKeys'
+
 /* ------------------------------------------------------------------ */
 /* Tema                                                                */
 /* ------------------------------------------------------------------ */
@@ -477,6 +479,34 @@ export interface GeneratedAudio {
   voice?: string
   /** İstenen motor başarısız olup yedek motor kullanıldı mı? */
   fallbackUsed?: boolean
+  /**
+   * v1.0.4 — GERÇEK hata görünürlüğü: Google API'nin döndürdüğü HTTP kodu,
+   * model adı, anahtar numarası ve kısa neden. Örnek:
+   * `Anahtar #1 · gemini-3.8-flash-tts → HTTP 429 (Kota/RPM limiti)`
+   */
+  errorDetail?: string
+  httpStatus?: number
+  model?: string
+  keyIndex?: number
+  reason?: GeminiErrorReason
+  /** Denenen tüm anahtar/model kombinasyonlarının tek satırlık özetleri */
+  attempts?: string[]
+  /** Başarılı üretimde kullanılan anahtar numarası / model / havuz büyüklüğü */
+  keyCount?: number
+}
+
+/** "Tüm Anahtarları Test Et" sonucu (anahtar başına bir kayıt). */
+export interface KeyTestResult {
+  index: number
+  /** Maskelenmiş anahtar (gerçek değer renderer'a gitmez) */
+  masked: string
+  ok: boolean
+  httpStatus: number
+  model: string
+  reason: GeminiErrorReason
+  /** Arayüzde gösterilen hazır etiket: `✓ Aktif` / `⚠ 429 Kota/RPM limiti` / `✕ HTTP 403 …` */
+  label: string
+  message: string
 }
 
 export interface SynthPackFile {
@@ -490,6 +520,17 @@ export interface SynthPackFile {
   status: 'ok' | 'failed'
   /** Başarısızsa kullanıcıya gösterilecek kısa neden */
   error?: string
+  /**
+   * v1.0.4: başarısız klibin GERÇEK nedeni —
+   * `Anahtar #2 · gemini-3.8-flash-tts → HTTP 429 (Kota/RPM limiti)`
+   */
+  errorDetail?: string
+  httpStatus?: number
+  model?: string
+  keyIndex?: number
+  reason?: GeminiErrorReason
+  /** Başarılı klipte kullanılan anahtar numarası (özet için) */
+  usedKeyIndex?: number
 }
 
 export interface SynthPack {
@@ -500,4 +541,10 @@ export interface SynthPack {
   warnings: string[]
   /** v1.0.3: üretilemeyen klip anahtarları ("Eksikleri Tamamla" bunları kullanır) */
   missing: string[]
+  /** v1.0.4: üretimde kullanılan FARKLI anahtar sayısı ("2 anahtar kullanıldı") */
+  usedKeys?: number
+  /** v1.0.4: ses üreten modeller */
+  usedModels?: string[]
+  /** v1.0.4: başarısız denemelerin gerçek HTTP kodu/model/anahtar özetleri */
+  details?: string[]
 }

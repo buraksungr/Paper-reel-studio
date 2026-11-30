@@ -13,8 +13,10 @@ import type {
   ThemeSettings,
   VoiceSettings,
   VoiceRequest,
-  VoiceClipKind
+  VoiceClipKind,
+  KeyTestResult
 } from '@shared/types'
+import type { KeyPoolSnapshot } from '@shared/apiKeys'
 
 export interface RenderJobPayload {
   template: TemplateId
@@ -35,6 +37,8 @@ export interface SynthPackRequest {
   rate: number
   volume: number
   apiKey?: string
+  /** v1.0.4: ücretsiz anahtar havuzu (rotasyonlu) */
+  apiKeys?: string[]
   model?: string
   items: Array<{ key: string; kind: VoiceClipKind; text: string }>
   /**
@@ -64,8 +68,10 @@ const api = {
     get: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
     set: (next: AppSettings): Promise<AppSettings> => ipcRenderer.invoke('settings:set', next),
     patch: (patch: SettingsPatch): Promise<AppSettings> => ipcRenderer.invoke('settings:patch', patch),
-    testKey: (apiKey?: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke('settings:testKey', apiKey)
+    testKey: (apiKey?: string): Promise<{ ok: boolean; error?: string; results: KeyTestResult[] }> =>
+      ipcRenderer.invoke('settings:testKey', apiKey),
+    /** v1.0.4: havuzun güvenli özeti (maske + durum + soğutma) */
+    keyPool: (): Promise<KeyPoolSnapshot> => ipcRenderer.invoke('settings:keyPool')
   },
   content: {
     generate: (req: GenerateContentRequest): Promise<GenerateContentResult> =>
@@ -81,6 +87,9 @@ const api = {
     generate: (req: VoiceRequest): Promise<GeneratedAudio> => ipcRenderer.invoke('tts:generate', req),
     preview: (req: VoiceRequest): Promise<GeneratedAudio> => ipcRenderer.invoke('tts:preview', req),
     listVoices: (): Promise<Array<{ id: string; label: string }>> => ipcRenderer.invoke('tts:listVoices'),
+    /** v1.0.4: "Tüm Anahtarları Test Et" — anahtar başına TTS düzeyinde sonuç */
+    testKeys: (rawKeys?: string): Promise<KeyTestResult[]> => ipcRenderer.invoke('tts:testKeys', rawKeys),
+    keyPool: (): Promise<KeyPoolSnapshot> => ipcRenderer.invoke('tts:keyPool'),
     openFile: (path: string): Promise<boolean> => ipcRenderer.invoke('tts:openFile', path)
   },
   audio: {

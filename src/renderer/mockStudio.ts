@@ -1,5 +1,6 @@
 import type { StudioApi } from '../preload'
-import type { AppSettings, RenderProgressEvent, SettingsPatch } from '@shared/types'
+import type { AppSettings, KeyTestResult, RenderProgressEvent, SettingsPatch } from '@shared/types'
+import { maskApiKey, parseApiKeys, type KeyPoolSnapshot } from '@shared/apiKeys'
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ARROWWORD,
@@ -38,8 +39,27 @@ export function installMockStudio(): void {
         }
         return settings
       },
-      testKey: async (key) =>
-        key && key.length > 10 ? { ok: true } : { ok: false, error: 'Web önizlemede anahtar doğrulanamaz.' }
+      testKey: async (key) => {
+        // Web önizleme: gerçek çağrı yok — her satırı "şekil kontrolü" ile raporla
+        const keys = parseApiKeys(key ?? settings.apiKey)
+        const results: KeyTestResult[] = keys.map((k, i) => ({
+          index: i,
+          masked: maskApiKey(k),
+          ok: k.length > 10,
+          httpStatus: k.length > 10 ? 200 : 0,
+          model: '',
+          reason: k.length > 10 ? ('unknown' as const) : ('auth' as const),
+          label: k.length > 10 ? '✓ Aktif (önizleme)' : '✕ Biçim hatalı',
+          message: 'Web önizlemede gerçek doğrulama yapılmaz.'
+        }))
+        const active = results.filter((r) => r.ok).length
+        return {
+          ok: active > 0,
+          error: active === 0 ? 'Web önizlemede anahtar doğrulanamaz.' : undefined,
+          results
+        }
+      },
+      keyPool: async (): Promise<KeyPoolSnapshot> => mockKeyPoolSnapshot(settings.apiKey)
     },
     content: {
       generate: async (req) => {
@@ -78,6 +98,20 @@ export function installMockStudio(): void {
       generate: async () => ({ ok: false, error: 'Web önizlemede TTS yok.' }),
       preview: async () => ({ ok: false, error: 'Web önizlemede TTS yok.' }),
       listVoices: async () => [],
+      testKeys: async (rawKeys) => {
+        const keys = parseApiKeys(rawKeys ?? settings.apiKey)
+        return keys.map((k, i) => ({
+          index: i,
+          masked: maskApiKey(k),
+          ok: k.length > 10,
+          httpStatus: k.length > 10 ? 200 : 400,
+          model: 'gemini-3.8-flash-tts',
+          reason: (k.length > 10 ? 'unknown' : 'auth') as KeyTestResult['reason'],
+          label: k.length > 10 ? '✓ Aktif (önizleme)' : '✕ HTTP 400 Geçersiz anahtar',
+          message: 'Web önizlemede gerçek TTS isteği yapılmaz.'
+        }))
+      },
+      keyPool: async (): Promise<KeyPoolSnapshot> => mockKeyPoolSnapshot(settings.apiKey),
       openFile: async () => false
     },
     audio: {
@@ -160,4 +194,24 @@ export function installMockStudio(): void {
   }
 
   window.studio = api
+}
+
+/** Önizleme için maske + durum özeti (gerçek havuz main process'te). */
+function mockKeyPoolSnapshot(raw: string): KeyPoolSnapshot {
+  const keys = parseApiKeys(raw)
+  return {
+    total: keys.length,
+    active: keys.length,
+    cooling: 0,
+    entries: keys.map((k, i) => ({
+      index: i,
+      masked: maskApiKey(k),
+      status: 'idle' as const,
+      reasonLabel: '',
+      cooldownSeconds: 0,
+      uses: 0,
+      okCount: 0,
+      shapeOk: /^AIza[0-9A-Za-z_-]{20,}$/.test(k)
+    }))
+  }
 }
