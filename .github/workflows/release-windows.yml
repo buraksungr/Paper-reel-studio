@@ -59,7 +59,11 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/vo-cta.test.mjs
 
-      - name: "Gate 5/5: MP4 export phases (ffmpeg) [non-blocking]"
+      - name: "Gate 5/6: v1.0.5 features (SFX-only, intro card, TTS purity, shell chain, photo anchor, transparent icon) [non-blocking]"
+        continue-on-error: true
+        run: node scripts/verify/v105.test.mjs
+
+      - name: "Gate 6/6: MP4 export phases (ffmpeg) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/render-phases.test.mjs
 
