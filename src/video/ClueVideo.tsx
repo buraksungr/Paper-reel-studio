@@ -7,6 +7,7 @@ import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, Voice
 import { buildClueTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
+import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { mulberry32 } from '@shared/shell'
@@ -127,6 +128,12 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
             pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
           />
         </div>
+
+        {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
+            süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
+        {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+        ) : null}
       </AbsoluteFill>
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>

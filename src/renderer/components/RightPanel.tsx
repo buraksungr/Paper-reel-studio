@@ -12,7 +12,7 @@ import type {
   QuizQuestion,
   ShellSpeed
 } from '@shared/types'
-import { useStudio } from '../store'
+import { useStudio, voiceItemsFor } from '../store'
 import type { Difficulty } from '@shared/types'
 
 const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
@@ -45,7 +45,7 @@ export const RightPanel: React.FC = () => {
     template === 'crossword' || template === 'arrowword'
       ? 'Kelime sayısı'
       : template === 'passaparola'
-        ? 'Çarktaki harf sayısı'
+        ? 'Tur (harf) sayısı'
         : template === 'clue'
           ? 'Kupür sayısı'
           : 'Öğe sayısı'
@@ -138,6 +138,8 @@ export const RightPanel: React.FC = () => {
         {synth.message ? <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div> : null}
       </div>
 
+      <ScriptPanel />
+
       <div className="card">
         <h2>İçerik Editörü</h2>
         {template === 'quiz' ? <QuizEditor /> : null}
@@ -199,6 +201,78 @@ export const RightPanel: React.FC = () => {
         ) : null}
         <p className="hint">Render Electron main process'te gerçek FFmpeg ile yapılır; seslendirme + tik-tak + gong + çan efektleri mikslidir.</p>
       </div>
+    </div>
+  )
+}
+
+/* ------------------- Seslendirme Metni (Sunucu Scripti) ------------------- */
+
+/** `q1-question` → satır etiketi ("1. Soru" / "Beğen & Takip Et (CTA)") */
+function scriptLineLabel(key: string, kind: string, en: boolean): string {
+  const m = /^[a-z]+(\d+)-(question|answer|cta)$/.exec(key)
+  const n = m ? m[1] : '?'
+  if (kind === 'cta') return en ? 'Like & Follow (CTA — once)' : 'Beğen & Takip Et (CTA — tek sefer)'
+  if (kind === 'question') return en ? `${n}. Question` : `${n}. Soru`
+  return en ? `${n}. Answer` : `${n}. Cevap`
+}
+
+/**
+ * Sunucu Scripti paneli: TTS'in TAM OLARAK ne okuyacağını önceden gösterir.
+ * Her satır serbestçe düzenlenebilir; "Seslendirmeyi Üret / Yenile" doğrudan
+ * burada görünen (düzenlenmiş) metinleri seslendirir. Videoya altyazı basılmaz.
+ */
+const ScriptPanel: React.FC = () => {
+  const st = useStudio()
+  const en = st.settings.language === 'en'
+  const items = voiceItemsFor(st)
+  const scripts = st.scriptByTemplate[st.template] ?? {}
+  const editedCount = Object.values(scripts).filter((v) => (v ?? '').trim()).length
+  return (
+    <div className="card">
+      <h2>{en ? 'Voiceover Script (Host Lines)' : 'Seslendirme Metni (Sunucu Scripti)'}</h2>
+      <p className="hint">
+        {en
+          ? 'This is EXACTLY what the TTS host will read, in order. Edit any line — regeneration speaks the text you see here. No subtitles are burned into the video.'
+          : 'TTS sunucusunun OKUYACAĞI metinler, sırayla. İstediğiniz satırı düzenleyin — "Seslendirmeyi Üret / Yenile" burada gördüğünüz metinleri seslendirir. Videoya altyazı basılmaz.'}
+      </p>
+      {items.length === 0 ? (
+        <p className="hint">{en ? 'No lines yet — add content first.' : 'Henüz satır yok — önce içerik ekleyin.'}</p>
+      ) : null}
+      <div className="script-list">
+        {items.map((it, i) => {
+          const edited = (scripts[it.key] ?? '').trim()
+          return (
+            <div className="script-line" key={it.key}>
+              <div className="script-head">
+                <span className="script-idx">{i + 1}.</span>
+                <span className="script-label">{scriptLineLabel(it.key, it.kind, en)}</span>
+                <div style={{ flex: 1 }} />
+                {edited ? (
+                  <button className="btn small" title={en ? 'Revert to auto text' : 'Otomatik metne dön'} onClick={() => st.setScriptLine(it.key, '')}>
+                    ↺
+                  </button>
+                ) : null}
+              </div>
+              <textarea
+                rows={2}
+                value={edited || it.text}
+                className={edited ? 'edited' : ''}
+                onChange={(e) => st.setScriptLine(it.key, e.target.value)}
+              />
+            </div>
+          )
+        })}
+      </div>
+      {editedCount ? (
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn small" onClick={st.resetScript}>
+            {en ? 'Reset all edits' : 'Tüm düzenlemeleri sıfırla'} ({editedCount})
+          </button>
+          <span className="hint" style={{ margin: 0, flex: 1 }}>
+            {en ? 'Edited lines are highlighted.' : 'Düzenlenen satırlar işaretli.'}
+          </span>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -604,8 +678,21 @@ const ArrowwordEditor: React.FC = () => {
           </button>
         ) : null}
       </div>
+      <label className="label">Fotoğrafın Bağlandığı Kelime</label>
+      <select
+        value={arrowword.photoEntryId ?? ''}
+        onChange={(e) => setArrowword({ ...arrowword, photoEntryId: e.target.value })}
+      >
+        <option value="">{settings.language === 'en' ? 'First word (default)' : 'İlk kelime (varsayılan)'}</option>
+        {arrowword.entries.map((e, i) => (
+          <option key={e.id} value={e.id}>
+            #{i + 1} — {e.answer}
+          </option>
+        ))}
+      </select>
       <p className="hint">
-        Fotoğraf yoksa o alan bulmacaya dahil edilir; fotoğraf varsa ok ile ilk kelimeye bağlanır.
+        Sol üstteki fotoğraf karesi her zaman gösterilir (görsel yoksa yer tutucu desen). Ok, seçtiğiniz
+        kelimenin cevap hücrelerine çıkar.
       </p>
       {arrowword.entries.map((e, ei) => (
         <div className="c-item" key={e.id}>
@@ -671,7 +758,7 @@ const ArrowwordEditor: React.FC = () => {
   )
 }
 
-/* --------------------------- Passaparola (Çark) --------------------------- */
+/* --------------------------- Bilgi Çarkı (Quiz Wheel) --------------------------- */
 
 const PassaparolaEditor: React.FC = () => {
   const { passaparola, setPassaparola, settings } = useStudio()
@@ -687,7 +774,7 @@ const PassaparolaEditor: React.FC = () => {
         value={passaparola.title}
         onChange={(e) => setPassaparola({ ...passaparola, title: e.target.value })}
       />
-      <label className="label">Çarktaki Harf Sayısı ({MIN_WHEEL_SIZE}–{MAX_WHEEL_SIZE})</label>
+      <label className="label">Tur Sayısı ({MIN_WHEEL_SIZE}–{MAX_WHEEL_SIZE})</label>
       <input
         type="number"
         min={MIN_WHEEL_SIZE}
@@ -697,8 +784,8 @@ const PassaparolaEditor: React.FC = () => {
       />
       <p className="hint">
         {lang === 'en'
-          ? 'Wheel uses A–Z. Active letter is enlarged and highlighted; answered letters turn green.'
-          : 'Çark Türkçe alfabe kullanır (Ç Ğ İ Ö Ş Ü dahil). Aktif harf büyür ve vurgulanır; cevaplanan harf yeşile döner.'}
+          ? 'The wheel always shows the full alphabet (A–Z, 26 letters). Letters with rounds become the active ring; answered letters turn green. Generate 4–28 rounds.'
+          : 'Çark her zaman tam alfabeyi gösterir (Ğ hariç 28 harf). Turu olan harf aktif halka olur, cevaplanan harf yeşile döner. 4–28 tur üretebilirsiniz.'}
       </p>
       {passaparola.rounds.map((r, ri) => (
         <div className="c-item" key={r.id}>

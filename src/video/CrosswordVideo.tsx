@@ -9,6 +9,7 @@ import { prepareCrossword } from '@shared/puzzle'
 import type { PlacedEntry } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
+import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
@@ -280,6 +281,12 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
               }
             />
           </div>
+
+          {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
+              süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
+          {phase === 'cta' && activeItem?.ctaStart !== undefined && activeItem?.ctaEnd !== undefined ? (
+            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} />
+          ) : null}
         </AbsoluteFill>
       )}
 

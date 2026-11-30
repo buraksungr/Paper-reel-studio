@@ -14,7 +14,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
   shell: 'Bardakta Top',
   clue: 'Ünlüyü Tanı',
   arrowword: 'Gazete Kupürü — Çengel Bulmaca',
-  passaparola: 'Pasaparola'
+  passaparola: 'Bilgi Çarkı'
 }
 
 export const App: React.FC = () => {

@@ -111,13 +111,22 @@ for (const lang of ['tr', 'en']) {
   eq(passCtas[0].key, 'p1-cta', `${lang}/passaparola: CTA anahtarı`)
   eq(passCtas[0].text, H.passCta, `${lang}/passaparola: CTA metni`)
 
-  // kabuk: CTA videonun en başında
+  // kabuk: CTA 1. turun karıştırması bitip cevap AÇILMADAN hemen önce — tek kez
   const shellItems = M.voiceItemsFor({ ...baseState(lang), template: 'shell' })
   const shellCta = shellItems.filter((i) => i.kind === 'cta')
   eq(shellCta.length, 1, `${lang}/shell: tek CTA`)
   eq(shellCta[0].key, 's1-cta', `${lang}/shell: CTA anahtarı`)
-  eq(shellCta[0].text, H.shellCta, `${lang}/shell: CTA metni`)
-  eq(shellItems[0].kind, 'cta', `${lang}/shell: CTA ilk sırada (karıştırmadan önce)`)
+  eq(shellCta[0].text, H.cta, `${lang}/shell: CTA metni (standart beğen/takip cümlesi)`)
+  eq(shellItems[0].kind, 'question', `${lang}/shell: ilk satır soru (CTA artık intro'da değil)`)
+  const shellQ = shellItems.find((i) => i.key === 's1-question')
+  eq(shellQ.text, H.shellAsk, `${lang}/shell: konum adlı soru kalıbı`)
+  ok(!/[123]\. bardak|cup [123]/i.test(shellItems.map((i) => i.text).join(' ')), `${lang}/shell: numaralı bardak ifadesi YOK`)
+  // cevap: kazanan konum tek gerçeklik kaynağından (slots.indexOf(ballCup))
+  const win = M.shellWinningSlot(M.SAMPLE_SHELL.rounds[0])
+  const shellA = shellItems.find((i) => i.key === 's1-answer')
+  eq(shellA.text, H.shellAnswerAt(win), `${lang}/shell: cevap = kazanan konum (${win})`)
+  if (lang === 'tr') ok(/Sol|Orta|Sağ/.test(shellA.text), `${lang}/shell: cevap konum adı içeriyor`, shellA.text)
+  else ok(/left|middle|right/i.test(shellA.text), `${lang}/shell: cevap konum adı içeriyor`, shellA.text)
 }
 
 /* --------- 2) zaman çizelgesi CTA fazını klipten hesaplar --------- */
@@ -164,11 +173,15 @@ for (const [name, builder, sample, key] of [
 {
   const plain = M.buildShellTimeline(M.SAMPLE_SHELL, opts)
   const withAudio = M.buildShellTimeline(withCta(M.SAMPLE_SHELL, 's1-cta'), opts)
-  eq(plain.introCtaFrames, 0, 'shell: CTA kliği yoksa intro uzamaz')
-  ok(withAudio.introCtaFrames >= Math.round(ctaSeconds * fps), 'shell: intro CTA süresi klipten', `${withAudio.introCtaFrames} kare`)
-  eq(withAudio.introFrames, plain.introFrames + withAudio.introCtaFrames, 'shell: intro CTA kadar uzar')
-  eq(withAudio.items[0].start, withAudio.introFrames, 'shell: ilk tur CTA bittikten sonra (karıştırma öncesi anons)')
-  eq(withAudio.items[0].ctaStart, undefined, 'shell: tur içinde CTA yok')
+  eq(plain.introCtaFrames, 0, 'shell: intro CTA kaldırıldı (ara ekran 1. turda)')
+  eq(withAudio.introCtaFrames, 0, 'shell: intro CTA her zaman 0')
+  eq(plain.items[0].ctaStart, undefined, 'shell: CTA kliği yoksa ara ekran fazı yok')
+  ok(withAudio.items[0].ctaStart !== undefined && withAudio.items[0].ctaEnd > withAudio.items[0].ctaStart, 'shell: 1. turda CTA fazı var')
+  eq(withAudio.items[0].ctaStart, plain.items[0].countdownStart + Math.round(M.DEFAULT_RENDER.countdownSeconds * fps), 'shell: CTA geri sayım bitince başlar (karıştırma sonrası)')
+  eq(withAudio.items[0].ctaEnd - withAudio.items[0].ctaStart, Math.round(ctaSeconds * fps) + Math.round(0.25 * fps), 'shell: ara ekran süresi = gerçek CTA klibi')
+  eq(withAudio.items[0].revealStart, withAudio.items[0].ctaEnd, 'shell: cevap CTA kartı kapanır kapanmaz açıklanır')
+  eq(withAudio.items[1]?.ctaStart, undefined, 'shell: 2. turda CTA YOK')
+  eq(withAudio.totalFrames - plain.totalFrames, withAudio.items[0].revealStart - plain.items[0].revealStart, 'shell: toplam süre CTA kadar uzar')
 }
 
 /* ------------------- 3) bozuk/eksik veri dayanıklılığı ------------------- */
@@ -220,6 +233,22 @@ for (const st of [
   }
 }
 
+/* ------- 3b) sunucu scripti düzenlemesi TTS metninin yerine geçer ------- */
+{
+  const st = { ...baseState('tr'), scriptByTemplate: { quiz: { 'q1-question': 'Elle yazılmış soru metni.', 'q2-answer': '   ', 'q1-cta': 'Bizi takip edin!' } } }
+  const items = M.voiceItemsFor(st)
+  const q1 = items.find((i) => i.key === 'q1-question')
+  eq(q1.text, 'Elle yazılmış soru metni.', 'script override: düzenlenen satır TTS metninin yerine geçer')
+  const cta = items.find((i) => i.key === 'q1-cta')
+  eq(cta.text, 'Bizi takip edin!', 'script override: CTA satırı da düzenlenebilir')
+  const a2 = items.find((i) => i.key === 'q2-answer')
+  ok(a2.text.length > 0 && a2.text !== 'q2-answer', 'script override: boş düzenleme otomatik metne döner')
+  const untouched = M.voiceItemsFor(baseState('tr')).find((i) => i.key === 'q1-question')
+  ok(untouched.text.includes('A:'), 'script override: diğer şablonlar/durumlar etkilenmez')
+  const otherTpl = M.voiceItemsFor({ ...st, template: 'duel' })
+  ok(!otherTpl.some((i) => i.text === 'Elle yazılmış soru metni.'), 'script override: şablonlar arası sızma yok')
+}
+
 /* --------------------- 4) marka + dil senkronu --------------------- */
 for (const lang of ['tr', 'en']) {
   const L = M.labels(lang)
@@ -240,8 +269,23 @@ eq(M.labels('tr').celebFormat, 'ÜNLÜYÜ TANI', 'TR: Ünlüyü Tanı kendi şab
 eq(M.labels('en').celebFormat, 'WHO IS THIS?', 'EN: Who Is This? kendi şablonu')
 eq(M.labels('tr').arrowFormat, 'ÇENGEL BULMACA', 'TR: çengel bulmaca etiketi')
 eq(M.labels('en').arrowFormat, 'ARROWWORD', 'EN: arrowword etiketi')
-eq(M.labels('tr').passFormat, 'PASAPAROLA', 'TR: pasaparola etiketi')
-eq(M.labels('en').passFormat, 'ALPHABET WHEEL', 'EN: alphabet wheel etiketi')
+eq(M.labels('tr').passFormat, 'BİLGİ ÇARKI', 'TR: Bilgi Çarkı etiketi (Pasaparola adı kalktı)')
+eq(M.labels('en').passFormat, 'QUIZ WHEEL', 'EN: Quiz Wheel etiketi')
+ok(!Object.values(M.labels('tr')).some((v) => /pasaparola/i.test(v)), 'TR etiketlerinde Pasaparola kalıntısı yok')
+ok(!Object.values(M.labels('en')).some((v) => /pasaparola/i.test(v)), 'EN etiketlerinde Pasaparola kalıntısı yok')
+ok(!Object.values(M.hostLines('tr')).some((v) => typeof v === 'string' && /pasaparola/i.test(v)), 'TR sunucu metinlerinde Pasaparola yok')
+eq(M.labels('tr').shellPosLeft, 'SOL', 'TR: SOL etiketi')
+eq(M.labels('tr').shellPosMiddle, 'ORTA', 'TR: ORTA etiketi')
+eq(M.labels('tr').shellPosRight, 'SAĞ', 'TR: SAĞ etiketi')
+eq(M.labels('en').shellPosLeft, 'LEFT', 'EN: LEFT etiketi')
+eq(M.labels('en').shellPosMiddle, 'MIDDLE', 'EN: MIDDLE etiketi')
+eq(M.labels('en').shellPosRight, 'RIGHT', 'EN: RIGHT etiketi')
+eq(M.hostLines('tr').shellAsk, 'Top hangi bardakta? Sol mu, orta mı, sağ mı?', 'TR sunucu: shell soru kalıbı')
+eq(M.hostLines('en').shellAsk, 'Which cup hides the ball? Left, middle, or right?', 'EN sunucu: shell soru kalıbı')
+eq(M.hostLines('tr').shellAnswerAt(1), 'Doğru cevap: Orta bardak!', 'TR sunucu: orta cevabı')
+eq(M.hostLines('en').shellAnswerAt(2), 'The ball is under the right cup!', 'EN sunucu: sağ cevabı')
+eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Doğru cevabı görmeden önce videoyu beğenmeyi ve @CluePaperTR hesabımızı takip etmeyi unutmayın!', 'TR: CTA ara ekran kartı metni')
+eq(M.hostLines('en').ctaCardText('CluePaper'), "Before we reveal the answer, don't forget to like this video and follow @CluePaper!", 'EN: CTA ara ekran kartı metni')
 eq(M.hostLines('tr').passStartsWith('B'), 'B harfiyle başlar', 'TR sunucu: harf yönlendirmesi')
 eq(M.hostLines('en').passStartsWith('B'), 'Starts with B', 'EN sunucu: harf yönlendirmesi')
 eq(M.hostLines('tr').passHasLetter('B'), 'İçinde B harfi geçer', 'TR sunucu: içinde geçer')

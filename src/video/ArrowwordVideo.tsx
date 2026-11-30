@@ -7,6 +7,7 @@ import { buildArrowwordTimeline, countdownEndOf } from '@shared/timeline'
 import { buildArrowword } from '@shared/arrowword'
 import { assetUrl, PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
+import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
@@ -40,7 +41,8 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
   const { fps } = useVideoConfig()
 
   const photo = (content?.photo ?? '').trim()
-  const layout = useMemo(() => buildArrowword(content, { withPhoto: photo.length > 0 }), [content, photo])
+  // Fotoğraf karesi her zaman ayrılır: görsel yoksa yer tutucu desen gösterilir
+  const layout = useMemo(() => buildArrowword(content), [content])
   const timeline = useMemo(() => buildArrowwordTimeline(content, { render }), [content, render])
 
   const { introFrames, items } = timeline
@@ -211,13 +213,18 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
                 {T.arrowPage}
               </span>
             </div>
+            {/* Başlık kolonu esnek: kırmızı sayaç rozetiyle arasına güvenli
+                boşluk bırakılır, uzun başlıkta punto hafifçe ölçeklenir */}
             <div
               style={{
                 ...display,
-                fontSize: Math.max(52, Math.min(96, 1500 / Math.max(9, (content?.title || T.arrowFormat).length))),
+                fontSize: Math.max(46, Math.min(92, 1240 / Math.max(9, (content?.title || T.arrowFormat).length))),
                 lineHeight: 0.94,
                 marginTop: 14,
-                letterSpacing: '-0.03em'
+                letterSpacing: '-0.03em',
+                paddingRight: 200,
+                boxSizing: 'border-box',
+                overflowWrap: 'break-word'
               }}
             >
               {(content?.title || T.arrowFormat).toUpperCase()}
@@ -269,13 +276,13 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
                 caption={T.arrowPhoto}
               />
             ) : null}
-            {/* Fotoğraf → ilk kelime oku */}
-            {layout.photo && activeWord ? (
+            {/* Fotoğraf → bağlı kelimenin cevap hücrelerine net yön oku */}
+            {layout.photo && layout.order.length ? (
               <ArrowLink
                 fromRow={layout.photo.row + layout.photo.rows - 1}
                 fromCol={layout.photo.col + layout.photo.cols - 1}
-                toRow={layout.order[0]?.row ?? 0}
-                toCol={layout.order[0]?.col ?? 0}
+                toRow={layout.photo.targetRow}
+                toCol={layout.photo.targetCol}
                 size={cell}
                 rows={rows}
                 cols={cols}
@@ -307,6 +314,12 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
               pop={phase === 'countdown' && activeItem ? 1 - ((countdownEndOf(activeItem) - frame) % fps) / fps : 0}
             />
           </div>
+
+          {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
+              süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
+          {phase === 'cta' && activeItem?.ctaStart !== undefined && activeItem?.ctaEnd !== undefined ? (
+            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} />
+          ) : null}
         </AbsoluteFill>
       )}
 
@@ -462,8 +475,35 @@ const LetterGridCell: React.FC<{
 }
 
 /**
+ * İpucu metnini kutuya TAM SIĞDIRAN font boyutunu bulur (auto-fit):
+ * en büyük aday boyuttan başlar, satır sayısı × satır yüksekliği (1.08) ve
+ * en geniş satır kutuya sığana kadar küçültür. Böylece hiçbir harf/kelime
+ * üstten veya alttan kırpılmaz.
+ */
+export function fitClueText(
+  clue: string,
+  boxW: number,
+  boxH: number
+): { lines: string[]; fontSize: number } {
+  const text = (clue ?? '').trim()
+  const maxFont = Math.max(10, Math.min(30, Math.floor(boxH / 1.6)))
+  for (let fs = maxFont; fs >= 9; fs--) {
+    const charW = fs * 0.55
+    const perLine = Math.max(3, Math.floor(boxW / charW))
+    const lines = wrapBalanced(text, perLine)
+    const widest = lines.reduce((m, l) => Math.max(m, l.length), 0)
+    if (lines.length * fs * 1.08 <= boxH && widest * charW <= boxW) return { lines, fontSize: fs }
+  }
+  const fs = 9
+  const perLine = Math.max(3, Math.floor(boxW / (fs * 0.55)))
+  return { lines: wrapBalanced(text, perLine), fontSize: fs }
+}
+
+/**
  * İpucu hücresi: metin kutunun İÇİNDE yazar, siyah ok cevap hücrelerini
- * gösterir. Aktif hücre vurgulanır ve hafifçe büyür (z-index üstte).
+ * gösterir. Metin uzunluğuna göre dinamik font (auto-fit), sıkı satır aralığı
+ * (1.08), kelime kırma (break-word) ve ok için ayrılmış net kenar boşluğu —
+ * kutu içindeki hiçbir harf kırpılmaz. Aktif hücre vurgulanır (z-index üstte).
  */
 const ClueGridCell: React.FC<{
   row: number
@@ -476,65 +516,73 @@ const ClueGridCell: React.FC<{
   solved: boolean
 }> = ({ row, col, size, clue, glyph, number, active, solved }) => {
   const scale = active ? 1.06 : 1
-  const lines = wrapBalanced(clue, size > 150 ? 16 : size > 110 ? 13 : 10)
-  const fontSize = Math.max(13, Math.min(Math.round(size * 0.185), Math.round((size * 0.86) / Math.max(1, lines.length) / 1.12)))
+  const borderWidth = active ? 5 : 3
+  const pad = Math.max(4, Math.round(size * 0.06))
+  const numberH = Math.max(12, Math.round(size * 0.17))
+  const arrowReserve = Math.round(size * 0.2)
+  const boxW = size - borderWidth * 2 - pad * 2 - 2
+  const boxH = size - borderWidth * 2 - pad * 2 - numberH - arrowReserve
+  const fit = fitClueText(clue, Math.max(20, boxW), Math.max(16, boxH))
   return (
     <div
       style={{
         ...cellBase(row, col, size),
         backgroundColor: active ? COLORS.highlight : solved ? COLORS.greenSoft : '#EFEAD9',
-        border: `${active ? 5 : 3}px solid ${COLORS.ink}`,
-        padding: Math.max(4, Math.round(size * 0.07)),
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        overflow: 'hidden',
+        border: `${borderWidth}px solid ${COLORS.ink}`,
+        padding: pad,
+        boxSizing: 'border-box',
+        overflow: 'visible',
         transform: `scale(${scale})`,
         transformOrigin: 'center',
         zIndex: active ? 6 : 4,
-        boxShadow: active ? '0 8px 0 rgba(30,30,30,0.18)' : 'none'
+        boxShadow: active ? '0 8px 0 rgba(30,30,30,0.18)' : 'none',
+        position: 'absolute'
       }}
     >
+      {/* numara: sol üstte küçük */}
       <div
         style={{
           fontFamily: FONTS.sans,
           fontWeight: 800,
-          fontSize: Math.max(9, Math.round(size * 0.13)),
+          fontSize: Math.max(9, Math.round(size * 0.12)),
           letterSpacing: '0.04em',
           color: COLORS.ink,
           opacity: 0.55,
-          lineHeight: 1
+          lineHeight: 1,
+          height: numberH - pad
         }}
       >
         {number}
       </div>
+      {/* ipucu metni: auto-fit font, line-height 1.08, break-word */}
       <div
         style={{
           fontFamily: FONTS.sans,
           fontWeight: active ? 800 : 600,
-          fontSize,
-          lineHeight: 1.14,
+          fontSize: fit.fontSize,
+          lineHeight: 1.08,
           color: COLORS.ink,
           textAlign: 'center',
-          overflow: 'hidden',
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center'
+          overflowWrap: 'break-word',
+          wordBreak: 'break-word',
+          paddingRight: Math.round(size * 0.08)
         }}
       >
-        {lines.slice(0, 4).map((line, i) => (
+        {fit.lines.map((line, i) => (
           <div key={i}>{line}</div>
         ))}
       </div>
+      {/* ok ikonu: sağ altta, kendi ayrılmış alanında */}
       <div
         style={{
+          position: 'absolute',
+          right: pad + 1,
+          bottom: Math.max(1, pad - 2),
           fontFamily: FONTS.sans,
           fontWeight: 900,
-          fontSize: Math.round(size * 0.34),
+          fontSize: Math.round(size * 0.3),
           lineHeight: 1,
           color: COLORS.ink,
-          textAlign: 'right',
           opacity: solved ? 0.5 : 1
         }}
       >
@@ -572,7 +620,17 @@ const PhotoBox: React.FC<{
       }}
     >
       {src ? (
-        <Img src={assetUrl(src)} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'grayscale(1) contrast(1.08)' }} />
+        <Img
+          src={assetUrl(src)}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            // Yüz odaklı kırpma: klasik gazete kupürü fotoğrafı gibi
+            objectPosition: 'center top',
+            filter: 'grayscale(1) contrast(1.08)'
+          }}
+        />
       ) : (
         <AbsoluteFill
           style={{

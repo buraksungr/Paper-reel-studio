@@ -1,17 +1,19 @@
 /**
- * Pasaparola (Alphabet Wheel) motoru.
+ * Bilgi Çarkı (Quiz Wheel) motoru.
  *
- * - TR modda Türkçe alfabe (Ç, Ğ, İ, Ö, Ş, Ü dahil), EN modda A–Z.
- * - Çark: seçilen harf sayısı kadar hücre dairesel halkaya dizilir.
+ * - Çark HER ZAMAN tam alfabeyi gösterir: TR modda Ğ hariç 28 harf,
+ *   EN modda A–Z 26 harf.
+ * - Turlar alfabenin alt kümesidir (4–28); turu olan harf aktif halkadır,
+ *   cevaplanan harf yeşile döner.
  * - Turlar deterministiktir: aynı içerik → aynı çark, aynı sıra.
  */
 
 import { asArray, asNumber, asString } from './safe'
 import type { Language, LetterRule, PassaparolaContent, PassaparolaRound } from './types'
 
-/** Türkçe alfabe (29 harf) — Pasaparola'nın klasik harf kümesi. */
+/** Türkçe alfabe — Ğ HARİÇ 28 harf (çarkta Ğ kullanılmaz). */
 export const ALPHABET_TR = [
-  'A', 'B', 'C', 'Ç', 'D', 'E', 'F', 'G', 'Ğ', 'H', 'I', 'İ', 'J', 'K', 'L', 'M',
+  'A', 'B', 'C', 'Ç', 'D', 'E', 'F', 'G', 'H', 'I', 'İ', 'J', 'K', 'L', 'M',
   'N', 'O', 'Ö', 'P', 'R', 'S', 'Ş', 'T', 'U', 'Ü', 'V', 'Y', 'Z'
 ]
 
@@ -33,8 +35,8 @@ export function normalizeLetter(input: unknown, lang: Language | string | undefi
   const upper = raw.toLocaleUpperCase(lang === 'en' ? 'en-US' : 'tr-TR')
   const exact = alpha.find((l) => l === upper)
   if (exact) return exact
-  // Türkçe/İngilizce eşdeğerleri (ı↔I, i↔İ)
-  const equivalents: Record<string, string> = { I: 'İ', İ: 'I', i: 'İ', ı: 'I' }
+  // Türkçe/İngilizce eşdeğerleri (ı↔I, i↔İ, Ğ→G)
+  const equivalents: Record<string, string> = { I: 'İ', İ: 'I', i: 'İ', ı: 'I', Ğ: 'G', ğ: 'G' }
   const mapped = alpha.find((l) => l === equivalents[raw] || l === equivalents[upper])
   if (mapped) return mapped
   // Alfabe dışı harf: en yakın ASCII eşleniği
@@ -42,10 +44,10 @@ export function normalizeLetter(input: unknown, lang: Language | string | undefi
   return base.slice(0, 1) || alpha[0]
 }
 
-/** Varsayılan harf sayısı (editörden değiştirilebilir) */
+/** Varsayılan tur sayısı (editörden değiştirilebilir; çark daima tam alfabe) */
 export const DEFAULT_WHEEL_SIZE = 7
 export const MIN_WHEEL_SIZE = 4
-export const MAX_WHEEL_SIZE = 12
+export const MAX_WHEEL_SIZE = 28
 
 export function sanitizeWheelSize(value: unknown): number {
   return Math.max(MIN_WHEEL_SIZE, Math.min(MAX_WHEEL_SIZE, Math.round(asNumber(value, DEFAULT_WHEEL_SIZE))))
@@ -81,26 +83,13 @@ export function sanitizeRounds(content: unknown, lang: Language | string | undef
   return out.slice(0, MAX_WHEEL_SIZE)
 }
 
-/** Çarktaki harfler: turların harfleri + alfabeden tamamlama (deterministik). */
-export function wheelLetters(content: PassaparolaContent | undefined, lang: Language | string | undefined = 'tr'): string[] {
-  const rounds = sanitizeRounds(content, lang)
-  const size = sanitizeWheelSize(content?.wheelSize ?? Math.max(DEFAULT_WHEEL_SIZE, rounds.length))
-  const letters: string[] = []
-  for (const r of rounds) {
-    if (letters.length >= size) break
-    if (!letters.includes(r.letter)) letters.push(r.letter)
-  }
-  if (letters.length < size) {
-    const alpha = alphabetFor(lang)
-    // Turlarda kullanılmayan harflerle halka tamamlanır (pasif hücreler)
-    for (const l of alpha) {
-      if (letters.length >= size) break
-      if (!letters.includes(l)) letters.push(l)
-    }
-  }
-  // Halka dengeli görünsün diye alfabetik sıraya dizilir
-  const alpha = alphabetFor(lang)
-  return letters.sort((a, b) => alpha.indexOf(a) - alpha.indexOf(b))
+/**
+ * Çark halkasındaki harfler: HER ZAMAN tam alfabe (TR: Ğ hariç 28, EN: 26).
+ * Turlar bu halkanın alt kümesidir; turu olan harfler `wheelPositions` içinde
+ * `active` olarak işaretlenir.
+ */
+export function wheelLetters(_content?: PassaparolaContent | undefined, lang: Language | string | undefined = 'tr'): string[] {
+  return [...alphabetFor(lang)]
 }
 
 export interface WheelPosition {

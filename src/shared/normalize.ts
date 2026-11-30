@@ -201,6 +201,7 @@ export function normalizeArrowwordContent(raw: unknown): ArrowwordProjectContent
     title: asString(c.title, 'ÇENGEL BULMACA'),
     dateline: asString(c.dateline, ''),
     photo: asString(c.photo, ''),
+    photoEntryId: asString(c.photoEntryId, ''),
     entries,
     audio: audioMap(c.audio)
   }
@@ -217,10 +218,10 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
       answer: asString(r.answer, 'CEVAP').toUpperCase()
     }))
     .filter((r) => r.letter.length > 0 && r.clue.length > 0 && r.answer.length > 0)
-    .slice(0, 12)
+    .slice(0, 28)
   return {
-    title: asString(c.title, 'PASAPAROLA'),
-    wheelSize: Math.max(4, Math.min(12, asNumber(c.wheelSize, 7))),
+    title: asString(c.title, 'BİLGİ ÇARKI'),
+    wheelSize: Math.max(4, Math.min(28, asNumber(c.wheelSize, 7))),
     rounds,
     audio: audioMap(c.audio)
   }

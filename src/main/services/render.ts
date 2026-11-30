@@ -34,7 +34,7 @@ const FILE_PREFIX: Record<TemplateId, string> = {
   shell: 'Bardakta-Top',
   clue: 'Unluyu-Tani',
   arrowword: 'Cengel-Bulmaca',
-  passaparola: 'Pasaparola'
+  passaparola: 'Bilgi-Carki'
 }
 
 /** Kare dizisi biçimi: JPEG (disk dostu) — kalite yüksek tutulur. */

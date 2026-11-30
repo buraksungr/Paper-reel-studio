@@ -42,7 +42,7 @@ import {
 import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { sanitizeArrowEntries } from '@shared/arrowword'
-import { makeShellContent, shellBallStart, shellMoves } from '@shared/shell'
+import { makeShellContent, shellWinningSlot } from '@shared/shell'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings } from '@shared/normalize'
 
@@ -105,6 +105,11 @@ interface StudioState extends ContentSlots {
   revisionByTemplate: RevisionByTemplate
   /** Şablon değiştiğinde artar → tüm önizleme sesleri durdurulur */
   audioEpoch: number
+  /**
+   * Şablon başına düzenlenmiş sunucu scripti (anahtar → metin).
+   * Boş/olmayan her satır TTS'te otomatik üretilen metnin YERİNE geçer.
+   */
+  scriptByTemplate: Partial<Record<TemplateId, Record<string, string>>>
   safeZone: boolean
   difficulty: Difficulty
   lastGen: { topic: string; count: number } | null
@@ -127,6 +132,8 @@ interface StudioState extends ContentSlots {
   setClue: (c: ClueProjectContent) => void
   setArrowword: (a: ArrowwordProjectContent) => void
   setPassaparola: (p: PassaparolaProjectContent) => void
+  setScriptLine: (key: string, text: string) => void
+  resetScript: () => void
   setSafeZone: (v: boolean) => void
   setDifficulty: (d: Difficulty) => void
   generateShellLocal: (rounds: number, difficulty: Difficulty) => void
@@ -188,7 +195,7 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
  *
  * - Çoktan seçmeli: soru + TÜM şıklar bir yarışma sunucusu gibi okunur.
  * - İkili Düello: soru + doğal düello kalıbı ("A mı, yoksa B mi?").
- * - Pasaparola: harf + yönlendirme + tanım ("B harfiyle başlar: …").
+ * - Bilgi Çarkı: harf + yönlendirme + tanım ("B harfiyle başlar: …").
  * - Beğen/takip et çağrısı (CTA) YALNIZCA BİR KEZ konuşulur.
  * - Anahtarlar zaman çizelgesinin beklediği biçimdedir: `q1-question`,
  *   `q1-cta`, `q1-answer`.
@@ -196,7 +203,8 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
 export type VoiceItemKind = 'question' | 'answer' | 'cta'
 
 export function voiceItemsFor(
-  state: Pick<StudioState, 'template' | 'settings'> & ContentSlots
+  state: Pick<StudioState, 'template' | 'settings'> &
+    ContentSlots & { scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>> }
 ): Array<{ key: string; kind: VoiceItemKind; text: string }> {
   const lang = state.settings?.language ?? 'tr'
   const H = hostLines(lang)
@@ -269,18 +277,13 @@ export function voiceItemsFor(
     })
   } else if (state.template === 'shell') {
     const rounds = asArray<ShellRound>(state.shell?.rounds)
-    // Bardakta Top: CTA videonun EN BAŞINDA (ilk karıştırmadan önce), bir kez
-    if (rounds.length > 0) push('s1-cta', 'cta', H.shellCta)
+    // Bardakta Top: konum adlarıyla (Sol/Orta/Sağ) — numara yok.
+    // Kazanan konum TEK gerçeklik kaynağından: slots.indexOf(ballCup).
     rounds.forEach((r, i) => {
       const base = `s${i + 1}`
-      const moves = shellMoves(r)
-      let ball = shellBallStart(r)
-      for (const m of moves) {
-        if (ball === m.a) ball = m.b
-        else if (ball === m.b) ball = m.a
-      }
-      push(`${base}-question`, 'question', `${r?.label ?? ''}. ${H.shellRound}`)
-      push(`${base}-answer`, 'answer', `${H.shellWas}: ${ball + 1}.`)
+      push(`${base}-question`, 'question', H.shellAsk)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', H.shellAnswerAt(shellWinningSlot(r)))
     })
   } else if (state.template === 'arrowword') {
     sanitizeArrowEntries(state.arrowword).forEach((e: ArrowEntry, i: number) => {
@@ -306,6 +309,15 @@ export function voiceItemsFor(
       push(`${base}-answer`, 'answer', `${H.clueAnswer}: ${k?.name ?? ''}.`)
     })
   }
+
+  // Kullanıcının düzenlediği sunucu scripti otomatik metnin yerine geçer
+  const scripts = state.scriptByTemplate?.[state.template]
+  if (scripts) {
+    for (const it of items) {
+      const edited = (scripts[it.key] ?? '').replace(/\s+/g, ' ').trim()
+      if (edited) it.text = edited
+    }
+  }
   return items
 }
 
@@ -325,6 +337,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   synthByTemplate: emptySynthMap(),
   revisionByTemplate: emptyRevisionMap(),
   audioEpoch: 0,
+  scriptByTemplate: {},
   safeZone: true,
   difficulty: 'medium',
   lastGen: null,
@@ -404,6 +417,23 @@ export const useStudio = create<StudioState>((set, get) => ({
   setClue: (clue) => set(bumpPatch('clue', { clue })),
   setArrowword: (arrowword) => set(bumpPatch('arrowword', { arrowword })),
   setPassaparola: (passaparola) => set(bumpPatch('passaparola', { passaparola })),
+  /**
+   * Sunucu scripti satırını düzenler (yalnızca aktif şablon). Boş metin
+   * satırı otomatik üretime geri döndürür.
+   */
+  setScriptLine: (key, text) =>
+    set((s) => {
+      const cur = { ...(s.scriptByTemplate[s.template] ?? {}) }
+      if (text.trim()) cur[key] = text
+      else delete cur[key]
+      return { scriptByTemplate: { ...s.scriptByTemplate, [s.template]: cur } }
+    }),
+  resetScript: () =>
+    set((s) => {
+      const next = { ...s.scriptByTemplate }
+      delete next[s.template]
+      return { scriptByTemplate: next }
+    }),
   setSafeZone: (safeZone) => set({ safeZone }),
   setDifficulty: (difficulty) => set({ difficulty }),
   generateShellLocal: (rounds, difficulty) => {

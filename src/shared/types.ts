@@ -189,13 +189,15 @@ export interface ArrowwordContent {
   title: string
   /** Gazete başlığı / tarih şeridi (opsiyonel) */
   dateline?: string
-  /** Sol üst fotoğraf karesi (public/ altındaki yol). Boşsa fotoğrafsız mod. */
+  /** Sol üst fotoğraf karesi (public/ altındaki yol). Boşsa yer tutucu desen. */
   photo?: string
+  /** Fotoğraf okunun bağlandığı kelime (entry id). Boşsa ilk kelime. */
+  photoEntryId?: string
   entries: ArrowEntry[]
 }
 
 /* ------------------------------------------------------------------ */
-/* Pasaparola (Alphabet Wheel)                                         */
+/* Bilgi Çarkı (Quiz Wheel)                                            */
 /* ------------------------------------------------------------------ */
 
 export type LetterRule = 'starts' | 'contains'
@@ -214,7 +216,7 @@ export interface PassaparolaRound {
 
 export interface PassaparolaContent {
   title: string
-  /** Çarktaki harf sayısı (6–8 önerilir; editörden değiştirilebilir) */
+  /** Tur sayısı (4–28; çark görsel olarak her zaman tam alfabeyi gösterir) */
   wheelSize?: number
   rounds: PassaparolaRound[]
 }

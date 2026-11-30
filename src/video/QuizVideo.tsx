@@ -15,6 +15,7 @@ import { buildQuizTimeline, countdownEndOf } from '@shared/timeline'
 import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
+import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
@@ -194,6 +195,12 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
             pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
         </div>
+
+        {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
+            süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
+        {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+        ) : null}
       </AbsoluteFill>
 
       {/* durum şeridi */}

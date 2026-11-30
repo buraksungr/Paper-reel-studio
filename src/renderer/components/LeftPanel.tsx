@@ -87,8 +87,8 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
   },
   {
     id: 'passaparola',
-    name: 'Pasaparola',
-    desc: 'Harf çarkı, tanım, geri sayım, yeşil harf.',
+    name: 'Bilgi Çarkı',
+    desc: 'Tam alfabe çarkı (TR 28 / EN 26 harf), tanım, geri sayım, yeşil harf.',
     glyph: (
       <span className="glyph" style={{ alignItems: 'center' }}>
         <i style={{ width: 13, height: 13, borderRadius: '50%' }} />

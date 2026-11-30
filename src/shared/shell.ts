@@ -55,32 +55,80 @@ export function shellMoves(round: ShellRound): ShellMove[] {
   return moves
 }
 
+/* ------------------------------------------------------------------ */
+/* TEK GERÇEKLIK KAYNAĞI: slot dizisi                                   */
+/* ------------------------------------------------------------------ */
+
 /**
- * Verilen anda her bardağın slot'unu ve topun slot'unu döndürür.
+ * Slot dizisi: `slots[i]` = o an i. slotta (0=Sol, 1=Orta, 2=Sağ) duran
+ * FİZİKSEL bardağın kimliği (cupA=0, cupB=1, cupC=2). Başlangıç: [0, 1, 2].
+ *
+ * Her `swap(slotI, slotJ)` adımı YALNIZCA bu diziyi değiştirir; görsel
+ * animasyon, top takibi, tahmin ekranı ve sunucu seslendirmesi hepsi aynı
+ * diziden beslenir. Kazanan konum HER ZAMAN `slots.indexOf(ballCup)`.
+ */
+export type ShellSlots = [number, number, number]
+
+export const INITIAL_SLOTS: ShellSlots = [0, 1, 2]
+
+/** Tamamlanmış takasları uygulayarak verilen andaki slot dizisini döndürür. */
+export function shellSlotsAt(moves: ShellMove[], elapsed: number): ShellSlots {
+  const slots: ShellSlots = [0, 1, 2]
+  for (const m of moves) {
+    if (elapsed >= m.at + m.dur) {
+      const i = Math.max(0, Math.min(2, Math.round(m.a)))
+      const j = Math.max(0, Math.min(2, Math.round(m.b)))
+      if (i === j) continue
+      const tmp = slots[i]
+      slots[i] = slots[j]
+      slots[j] = tmp
+    }
+  }
+  return slots
+}
+
+/** Karıştırma bittiğindeki slot dizisi (turun kesin sonucu). */
+export function shellFinalSlots(round: ShellRound | undefined): ShellSlots {
+  if (!round) return [0, 1, 2]
+  return shellSlotsAt(shellMoves(round), Number.POSITIVE_INFINITY)
+}
+
+/**
+ * Topun altına konduğu FİZİKSEL bardak (cupA/cupB/cupC).
+ * Başlangıçta cup i slot i'de olduğu için ilk slot = cup kimliği.
+ */
+export function shellBallCup(round: ShellRound | undefined): number {
+  if (!round) return 0
+  return Math.max(0, Math.min(2, Math.floor(mulberry32(round.seed * 31 + 7)() * 3)))
+}
+
+/** Kazanan KONUM (0=Sol, 1=Orta, 2=Sağ) — her zaman slots.indexOf(ballCup). */
+export function shellWinningSlot(round: ShellRound | undefined): number {
+  return Math.max(0, shellFinalSlots(round).indexOf(shellBallCup(round)))
+}
+
+/**
+ * Verilen anda her bardağın slot'unu ve topun slot'unu döndürür (uyumluluk
+ * sarmalayıcısı). Top artık bardağı TAKİP EDER: ballSlot = slots.indexOf(ballCup).
  * `elapsed` = karıştırma penceresinin başından itibaren saniye.
  */
 export function shellStateAt(
   moves: ShellMove[],
   elapsed: number,
-  ballStart: number
-): { cupSlot: [number, number, number]; ballSlot: number } {
-  const cupSlot: [number, number, number] = [0, 1, 2]
-  let ballSlot = ballStart
-  for (const m of moves) {
-    if (elapsed >= m.at + m.dur) {
-      const tmp = cupSlot[m.a]
-      cupSlot[m.a] = cupSlot[m.b]
-      cupSlot[m.b] = tmp
-      if (ballSlot === m.a) ballSlot = m.b
-      else if (ballSlot === m.b) ballSlot = m.a
-    }
-  }
-  return { cupSlot, ballSlot }
+  ballCup: number
+): { cupSlot: [number, number, number]; ballSlot: number; slots: ShellSlots } {
+  const slots = shellSlotsAt(moves, elapsed)
+  const cupSlot: [number, number, number] = [0, 0, 0]
+  slots.forEach((cup, slot) => {
+    cupSlot[cup] = slot
+  })
+  const cup = Math.max(0, Math.min(2, Math.round(ballCup)))
+  return { cupSlot, ballSlot: slots.indexOf(cup), slots }
 }
 
-/** Topun başlangıç slot'u (seed'e göre deterministik) */
+/** Eski ad (başlangıç slot'u = topun bardağı; başlangıçta cup i slot i'de). */
 export function shellBallStart(round: ShellRound): number {
-  return Math.floor(mulberry32(round.seed * 31 + 7)() * 3)
+  return shellBallCup(round)
 }
 
 /* ------------------------------------------------------------------ */

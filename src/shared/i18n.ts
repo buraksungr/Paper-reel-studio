@@ -50,6 +50,9 @@ const TR = {
   ballWas: 'Top işte buradaydı!',
   pickGuess: 'TAHMİNİNİ SEÇ',
   correctCup: 'DOĞRU BARDAK',
+  shellPosLeft: 'SOL',
+  shellPosMiddle: 'ORTA',
+  shellPosRight: 'SAĞ',
   watch: 'İZLE…',
   roundsDone: 'TUR BİTTİ',
   round: 'TUR',
@@ -64,7 +67,7 @@ const TR = {
   arrowPhoto: 'FOTOĞRAF',
   arrowSolved: 'KELİME ÇÖZÜLDÜ',
   arrowEmpty: 'Bu projede henüz çengel bulmaca kelimesi yok. Sağdaki editörden kelime ekleyin.',
-  passFormat: 'PASAPAROLA',
+  passFormat: 'BİLGİ ÇARKI',
   passWheel: 'HARF ÇARKI',
   passStarts: 'harfiyle başlar',
   passContains: 'harfi geçer',
@@ -73,7 +76,7 @@ const TR = {
   passAnswer: 'CEVAP',
   passRound: 'TUR',
   passDone: 'HARF BİTTİ',
-  passEmpty: 'Bu projede henüz Pasaparola turu yok. Sağdaki editörden tur ekleyin.',
+  passEmpty: 'Bu projede henüz Bilgi Çarkı turu yok. Sağdaki editörden tur ekleyin.',
   celebFormat: 'ÜNLÜYÜ TANI',
   outroBadgeTop: 'NE KADAR',
   outroBadgeBottom: 'BİLDİN?',
@@ -132,6 +135,9 @@ const EN: Record<LabelKey, string> = {
   ballWas: 'The ball was right here!',
   pickGuess: 'PICK YOUR GUESS',
   correctCup: 'CORRECT CUP',
+  shellPosLeft: 'LEFT',
+  shellPosMiddle: 'MIDDLE',
+  shellPosRight: 'RIGHT',
   watch: 'WATCH…',
   roundsDone: 'ROUNDS DONE',
   round: 'ROUND',
@@ -146,7 +152,7 @@ const EN: Record<LabelKey, string> = {
   arrowPhoto: 'PHOTO',
   arrowSolved: 'WORDS SOLVED',
   arrowEmpty: 'No arrowword entries yet. Add words in the editor on the right.',
-  passFormat: 'ALPHABET WHEEL',
+  passFormat: 'QUIZ WHEEL',
   passWheel: 'LETTER WHEEL',
   passStarts: 'Starts with',
   passContains: 'Contains',
@@ -155,7 +161,7 @@ const EN: Record<LabelKey, string> = {
   passAnswer: 'ANSWER',
   passRound: 'ROUND',
   passDone: 'LETTERS DONE',
-  passEmpty: 'No Alphabet Wheel rounds yet. Add rounds in the editor on the right.',
+  passEmpty: 'No Quiz Wheel rounds yet. Add rounds in the editor on the right.',
   celebFormat: 'WHO IS THIS?',
   outroBadgeTop: 'HOW WELL',
   outroBadgeBottom: 'DID YOU DO?',
@@ -217,7 +223,7 @@ export function hostLines(lang?: string) {
     duelChoices: (a: string, b: string) =>
       en ? `Is it ${a}, or ${b}?` : `${a} ${trQuestion(a)}, yoksa ${b} ${trQuestion(b)}?`,
     arrowAnswer: en ? 'The answer is' : 'Cevap',
-    /** Pasaparola: "B harfiyle başlar: ..." / "Starts with B: ..." */
+    /** Bilgi Çarkı: "B harfiyle başlar: ..." / "Starts with B: ..." */
     passStartsWith: (letter: string) => (en ? `Starts with ${letter}` : `${letter} harfiyle başlar`),
     passHasLetter: (letter: string) => (en ? `Contains the letter ${letter}` : `İçinde ${letter} harfi geçer`),
     passAnswer: en ? 'The answer is' : 'Cevap',
@@ -227,11 +233,23 @@ export function hostLines(lang?: string) {
     orderAnswer: en ? 'The correct order is' : 'Doğru sıra',
     crossAnswer: en ? 'The answer is' : 'Cevap',
     clueAnswer: en ? 'The answer is' : 'Cevap',
-    /** Bardakta Top: videonun en başında, ilk karıştırma başlamadan — BİR kez */
-    shellCta: en
-      ? 'Before the first shuffle begins, don’t forget to like this video and follow our account.'
-      : 'İlk karıştırma başlamadan önce videoyu beğenmeyi ve bizi takip etmeyi unutmayın.',
-    shellRound: en ? 'Keep your eyes on the ball, follow it closely.' : 'Topu gözden kaçırma, topu takip et.',
-    shellWas: en ? 'The ball was under cup' : 'Top şu numaralı bardaktaydı'
+    /**
+     * Bardakta Top: numara YOK, konum adları kullanılır.
+     * Soru: "Top hangi bardakta? Sol mu, orta mı, sağ mı?"
+     */
+    shellAsk: en
+      ? 'Which cup hides the ball? Left, middle, or right?'
+      : 'Top hangi bardakta? Sol mu, orta mı, sağ mı?',
+    /** Cevap: "Doğru cevap: Orta bardak!" / "The ball is under the middle cup!" */
+    shellAnswerAt: (slot: number) => {
+      const sideTr = ['Sol', 'Orta', 'Sağ'][slot] ?? 'Orta'
+      const sideEn = ['left', 'middle', 'right'][slot] ?? 'middle'
+      return en ? `The ball is under the ${sideEn} cup!` : `Doğru cevap: ${sideTr} bardak!`
+    },
+    /** CTA ara ekranı kart metni (görsel; kanal adıyla) */
+    ctaCardText: (channel: string) =>
+      en
+        ? `Before we reveal the answer, don't forget to like this video and follow @${channel}!`
+        : `Doğru cevabı görmeden önce videoyu beğenmeyi ve @${channel} hesabımızı takip etmeyi unutmayın!`
   }
 }

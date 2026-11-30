@@ -7,6 +7,7 @@ import type { DuelItem, DuelProjectContent, RenderSettings, ThemeSettings, Voice
 import { buildDuelTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
+import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
@@ -191,6 +192,12 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
             pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
         </div>
+
+        {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
+            süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
+        {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+        ) : null}
       </AbsoluteFill>
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>

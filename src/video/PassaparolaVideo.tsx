@@ -7,6 +7,7 @@ import { buildPassaparolaTimeline, countdownEndOf } from '@shared/timeline'
 import { sanitizeRounds, wheelLetters, wheelPositions } from '@shared/passaparola'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge } from './components/Badge'
+import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
@@ -24,18 +25,27 @@ export interface PassaparolaVideoProps {
 const PAD_X = 48
 type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 
-const WHEEL_CX = 540
-const WHEEL_CY = 760
-const WHEEL_R = 336
-const LETTER_BOX = 116
+/**
+ * Çark geometrisi — TEK ortak merkez (CX, CY):
+ * kesikli kılavuz çember, harf daireleri ve ortadaki aktif harf rozeti
+ * aynı matematiksel merkezden hesaplanır; hiçbir öğe birbirine göre kaymaz.
+ * 28 harf (TR, Ğ hariç) / 26 harf (EN) halkaya eşit açılarla dizilir
+ * (360°/N, saat 12 yönünden başlayıp saat yönünde).
+ */
+const CX = 540
+const CY = 760
+const R = 402
+const LETTER_BOX = 72
 
 /**
- * Pasaparola (Alphabet Wheel).
+ * Bilgi Çarkı (Quiz Wheel).
  *
- * Dairesel harf çarkı (varsayılan 7 harf, editörden 4–12), aktif harf büyütülüp
- * vurgulanır, cevaplanan harf yeşile döner. Çarkın altında aktif harf rozeti,
- * yönlendirme etiketi ("B harfiyle başlar" / "İçinde B harfi geçer"), tanım
- * kutusu ve geri sayım çubuğu yer alır. TR modda Türkçe alfabe (Ç Ğ İ Ö Ş Ü).
+ * Çark HER ZAMAN tam alfabeyi gösterir: TR modda Ğ hariç 28 harf (A B C Ç D
+ * E F G H I İ J K L M N O Ö P R S Ş T U Ü V Y Z), EN modda 26 harf (A–Z).
+ * Turu olan harf aktif halka olarak büyütülüp vurgulanır, cevaplanan harf
+ * yeşile döner. Çarkın tam geometrik merkezinde aktif harf rozeti ve altında
+ * yönlendirme etiketi ("B harfiyle başlar" / "Starts with B") durur; altında
+ * tanım kutusu ve geri sayım çubuğu yer alır.
  */
 export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
   const T = labels(lang)
@@ -151,99 +161,84 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
             </div>
           </div>
 
-          {/* --- Harf çarkı --- */}
+          {/* --- Harf çarkı: kesikli kılavuz çember (tam merkezli) --- */}
           <div
             style={{
               position: 'absolute',
-              left: WHEEL_CX - WHEEL_R - LETTER_BOX,
-              top: WHEEL_CY - WHEEL_R - LETTER_BOX,
-              width: (WHEEL_R + LETTER_BOX) * 2,
-              height: (WHEEL_R + LETTER_BOX) * 2
+              left: CX - R,
+              top: CY - R,
+              width: R * 2,
+              height: R * 2,
+              borderRadius: '50%',
+              border: `5px dashed ${COLORS.ink}`,
+              opacity: 0.35,
+              boxSizing: 'border-box'
+            }}
+          />
+          {/* Harf daireleri: 360°/N eşit açı, saat 12'den saat yönüne,
+              hepsi translate(-50%,-50%) ile tam kendi merkezinden konumlanır */}
+          {positions.map((p) => (
+            <WheelLetter
+              key={p.letter}
+              letter={p.letter}
+              x={CX + p.x * R}
+              y={CY + p.y * R}
+              active={activeRound?.letter === p.letter}
+              done={doneLetters.has(p.letter)}
+              passive={!p.active}
+              phase={phase}
+            />
+          ))}
+          {/* Çark merkezi: aktif harf rozeti + yönlendirme — tam (CX, CY) */}
+          <div
+            style={{
+              position: 'absolute',
+              left: CX,
+              top: CY,
+              transform: 'translate(-50%, -50%)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 14,
+              zIndex: 9
             }}
           >
-            {/* Halka çizgisi */}
             <div
               style={{
-                position: 'absolute',
-                left: LETTER_BOX / 2,
-                top: LETTER_BOX / 2,
-                width: WHEEL_R * 2,
-                height: WHEEL_R * 2,
+                width: 216,
+                height: 216,
                 borderRadius: '50%',
-                border: `5px dashed ${COLORS.ink}`,
-                opacity: 0.35,
-                boxSizing: 'border-box'
-              }}
-            />
-            {positions.map((p) => {
-              const isActive = activeRound?.letter === p.letter
-              const isDone = doneLetters.has(p.letter)
-              const x = WHEEL_R + LETTER_BOX + p.x * WHEEL_R - LETTER_BOX / 2
-              const y = WHEEL_R + LETTER_BOX + p.y * WHEEL_R - LETTER_BOX / 2
-              return (
-                <WheelLetter
-                  key={p.letter}
-                  letter={p.letter}
-                  x={x}
-                  y={y}
-                  active={isActive}
-                  done={isDone}
-                  passive={!p.active}
-                  phase={phase}
-                />
-              )
-            })}
-            {/* Çark merkezi: aktif harf rozeti + yönlendirme */}
-            <div
-              style={{
-                position: 'absolute',
-                left: WHEEL_R + LETTER_BOX - 190,
-                top: WHEEL_R + LETTER_BOX - 190,
-                width: 380,
-                height: 380,
+                backgroundColor: phase === 'reveal' ? COLORS.green : COLORS.highlight,
+                border: `7px solid ${COLORS.ink}`,
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 10
+                color: phase === 'reveal' ? COLORS.white : COLORS.ink,
+                boxShadow: '0 14px 0 rgba(30,30,30,0.12)'
               }}
             >
-              <div
-                style={{
-                  width: 232,
-                  height: 232,
-                  borderRadius: '50%',
-                  backgroundColor: phase === 'reveal' ? COLORS.green : COLORS.highlight,
-                  border: `7px solid ${COLORS.ink}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: phase === 'reveal' ? COLORS.white : COLORS.ink,
-                  boxShadow: '0 14px 0 rgba(30,30,30,0.12)'
-                }}
-              >
-                <span style={{ ...display, fontSize: 132, lineHeight: 1 }}>{activeRound?.letter ?? '?'}</span>
-              </div>
-              <div
-                style={{
-                  ...sans,
-                  fontWeight: 800,
-                  fontSize: 26,
-                  letterSpacing: '0.12em',
-                  textAlign: 'center',
-                  backgroundColor: COLORS.ink,
-                  color: COLORS.paper,
-                  padding: '8px 16px',
-                  maxWidth: 380
-                }}
-              >
-                {ruleText}
-              </div>
+              <span style={{ ...display, fontSize: 122, lineHeight: 1 }}>{activeRound?.letter ?? '?'}</span>
+            </div>
+            <div
+              style={{
+                ...sans,
+                fontWeight: 800,
+                fontSize: 26,
+                letterSpacing: '0.12em',
+                textAlign: 'center',
+                backgroundColor: COLORS.ink,
+                color: COLORS.paper,
+                padding: '8px 18px',
+                maxWidth: 420
+              }}
+            >
+              {ruleText}
             </div>
           </div>
 
           {/* --- Tanım kutusu --- */}
-          <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: WHEEL_CY + WHEEL_R + LETTER_BOX / 2 + 34 }}>
+          <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: CY + R + LETTER_BOX / 2 + 30 }}>
             <DefinitionCard
               T={T}
               key={activeRound?.id ?? 'none'}
@@ -262,7 +257,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
               position: 'absolute',
               left: PAD_X,
               right: PAD_X,
-              top: WHEEL_CY + WHEEL_R + LETTER_BOX / 2 + 268,
+              top: CY + R + LETTER_BOX / 2 + 276,
               height: 26,
               border: `4px solid ${COLORS.ink}`,
               backgroundColor: COLORS.white,
@@ -288,6 +283,12 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
               pop={phase === 'countdown' && activeItem ? 1 - ((countdownEndOf(activeItem) - frame) % fps) / fps : 0}
             />
           </div>
+
+          {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
+              süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
+          {phase === 'cta' && activeItem?.ctaStart !== undefined && activeItem?.ctaEnd !== undefined ? (
+            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} />
+          ) : null}
         </AbsoluteFill>
       )}
 
@@ -353,7 +354,7 @@ const WheelLetter: React.FC<{
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 15, mass: 0.7, stiffness: 170 } })
-  const scale = active ? interpolate(s, [0, 1], [0.7, 1.28], { extrapolateRight: 'clamp' }) : done ? 1.04 : 1
+  const scale = active ? interpolate(s, [0, 1], [0.7, 1.22], { extrapolateRight: 'clamp' }) : done ? 1.04 : 1
   const bg = done ? COLORS.green : active ? COLORS.highlight : passive ? '#E4DFCE' : COLORS.white
   const fg = done ? COLORS.white : COLORS.ink
   return (
@@ -367,33 +368,34 @@ const WheelLetter: React.FC<{
         borderRadius: '50%',
         backgroundColor: bg,
         color: fg,
-        border: `${active ? 7 : 4}px solid ${COLORS.ink}`,
+        border: `${active ? 6 : 3}px solid ${COLORS.ink}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        transform: `scale(${scale})`,
+        // ortak geometrik merkez: her daire TAM kendi (x, y) noktasında ortalanır
+        transform: `translate(-50%, -50%) scale(${scale})`,
         opacity: passive ? 0.72 : 1,
         zIndex: active ? 8 : done ? 5 : 3,
-        boxShadow: active ? '0 12px 0 rgba(30,30,30,0.16)' : 'none',
+        boxShadow: active ? '0 10px 0 rgba(30,30,30,0.16)' : 'none',
         boxSizing: 'border-box'
       }}
     >
-      <span style={{ ...display, fontSize: active ? 66 : 54, lineHeight: 1 }}>{letter}</span>
+      <span style={{ ...display, fontSize: active ? 44 : 38, lineHeight: 1 }}>{letter}</span>
       {done && phase !== 'idle' ? (
         <span
           style={{
             position: 'absolute',
-            bottom: -6,
-            right: -2,
+            bottom: -5,
+            right: -3,
             ...sans,
             fontWeight: 900,
-            fontSize: 26,
+            fontSize: 19,
             color: COLORS.greenDeep,
             backgroundColor: COLORS.white,
             border: `3px solid ${COLORS.ink}`,
             borderRadius: '50%',
-            width: 38,
-            height: 38,
+            width: 28,
+            height: 28,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center'

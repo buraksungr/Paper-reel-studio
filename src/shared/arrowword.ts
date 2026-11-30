@@ -215,11 +215,11 @@ function bestCompactPlacement(entries: ArrowEntry[]): ReturnType<typeof buildCro
     const cols = Math.max(1, v.cols)
     const rows = Math.max(1, v.rows)
     const score =
-      v.entries.length * 120 -
+      v.entries.length * 200 -
       Math.abs(cols - 6.5) * 30 -
       Math.abs(rows - 7.5) * 14 -
       cols * rows * 1.6 -
-      v.unplaced.length * 40
+      v.unplaced.length * 220
     if (score > bestScore) {
       bestScore = score
       best = v
@@ -245,7 +245,9 @@ export function buildArrowword(
   opts: { maxCols?: number; withPhoto?: boolean } = {}
 ): ArrowwordLayout {
   const entries = sanitizeArrowEntries(content)
-  const withPhoto = opts.withPhoto ?? Boolean(asString(content?.photo).trim())
+  // Fotoğraf karesi VARSAYILAN OLARAK her zaman ayrılır: görsel boşsa klasik
+  // gazete bulmacasındaki gibi yer tutucu (tarama desenli) kutu gösterilir.
+  const withPhoto = opts.withPhoto ?? true
   const empty: ArrowwordLayout = {
     rows: 0,
     cols: 0,
@@ -380,10 +382,12 @@ export function buildArrowword(
     })
   }
 
-  // 5) Fotoğraf oku ilk kelimenin başlangıcına bağlanır
+  // 5) Fotoğraf oku, editörde seçilen kelimeye (yoksa ilk kelimeye) bağlanır
   if (photo && order.length > 0) {
-    photo.targetRow = order[0].row
-    photo.targetCol = order[0].col
+    const linkId = asString((content as { photoEntryId?: unknown })?.photoEntryId).trim()
+    const target = (linkId ? order.find((o) => o.id === linkId) : undefined) ?? order[0]
+    photo.targetRow = target.row
+    photo.targetCol = target.col
     photo.arrowGlyph = arrowBetween(photo.row + photo.rows - 1, photo.col + photo.cols - 1, photo.targetRow, photo.targetCol)
   }
 

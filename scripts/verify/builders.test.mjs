@@ -78,33 +78,87 @@ for (const g of [{}, null, undefined, ...garbage]) {
   if (!ph.photo) { console.log('FAIL arrowword fotoğraf kutusu yok'); fail++ }
   else console.log(`✓ arrowword: fotoğraflı mod ${ph.rows}x${ph.cols} · fotoğraf ${ph.photo.rows}x${ph.photo.cols} → ok ${ph.photo.arrowGlyph}`)
 }
-// pasaparola çarkı: TR alfabesi, tekil harfler, deterministik halka
+// bilgi çarkı: TAM alfabe halkası (TR Ğ hariç 28, EN 26), tekil harfler
 for (const g of [{}, null, undefined, ...garbage]) {
   try {
-    const letters = M.wheelLetters(g ?? {}, (g && g.lang) || 'tr')
-    if (!Array.isArray(letters) || letters.length < 4 || letters.length > 12) { console.log('FAIL wheel boyutu', letters.length); fail++ }
+    const letters = M.wheelLetters(g ?? {}, 'tr')
+    if (!Array.isArray(letters) || letters.length !== 28) { console.log('FAIL wheel TR boyutu', letters.length); fail++ }
+    if (letters.includes('Ğ')) { console.log('FAIL wheel TR Ğ içermemeli'); fail++ }
     if (new Set(letters).size !== letters.length) { console.log('FAIL wheel tekrarlı harf'); fail++ }
     const rounds = M.sanitizeRounds(g ?? {}, 'tr')
-    if (!Array.isArray(rounds)) { console.log('FAIL sanitizeRounds'); fail++ }
+    if (!Array.isArray(rounds) || rounds.length > 28) { console.log('FAIL sanitizeRounds'); fail++ }
     if (rounds.some((r) => !r.letter || !r.clue || !r.answer)) { console.log('FAIL round boş alan'); fail++ }
-  } catch (e) { console.log('THROW passaparola', e.message.split('\n')[0]); fail++ }
+    if (rounds.some((r) => r.letter === 'Ğ')) { console.log('FAIL round Ğ harfi'); fail++ }
+  } catch (e) { console.log('THROW bilgicarki', e.message.split('\n')[0]); fail++ }
 }
 {
   const tr = M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'tr')
   const en = M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'en')
-  console.log(`✓ pasaparola: TR çark ${tr.length} harf [${tr.join(' ')}] · EN çark ${en.length} harf`)
-  if (M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'tr').join() !== tr.join()) { console.log('FAIL pasaparola determinizm'); fail++ }
+  if (tr.length !== 28 || tr.includes('Ğ')) { console.log('FAIL TR çark 28 harf (Ğ hariç) olmalı', tr.join(' ')); fail++ }
+  if (en.length !== 26 || en[0] !== 'A' || en[25] !== 'Z') { console.log('FAIL EN çark A–Z 26 harf olmalı'); fail++ }
+  const trExpected = ['A','B','C','Ç','D','E','F','G','H','I','İ','J','K','L','M','N','O','Ö','P','R','S','Ş','T','U','Ü','V','Y','Z']
+  if (tr.join() !== trExpected.join()) { console.log('FAIL TR alfabe sırası', tr.join(' ')); fail++ }
+  console.log(`✓ bilgi çarkı: TR 28 harf (Ğ yok) · EN 26 harf · çark her zaman tam alfabe`)
+  if (M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'tr').join() !== tr.join()) { console.log('FAIL bilgi çarkı determinizm'); fail++ }
   const rounds = M.sanitizeRounds(M.SAMPLE_PASSAPAROLA, 'tr')
-  if (rounds.length !== M.SAMPLE_PASSAPAROLA.rounds.length) { console.log('FAIL pasaparola tur kaybı'); fail++ }
-  if (!rounds.every((r) => r.rule === 'starts' || r.rule === 'contains')) { console.log('FAIL pasaparola kural'); fail++ }
+  if (rounds.length !== M.SAMPLE_PASSAPAROLA.rounds.length) { console.log('FAIL bilgi çarkı tur kaybı'); fail++ }
+  if (!rounds.every((r) => r.rule === 'starts' || r.rule === 'contains')) { console.log('FAIL bilgi çarkı kural'); fail++ }
   const starts = rounds.filter((r) => r.rule === 'starts')
   if (!starts.every((r) => r.answer.startsWith(r.letter))) { console.log('FAIL starts kuralı cevapla uyuşmuyor', JSON.stringify(starts)); fail++ }
   const contains = rounds.filter((r) => r.rule === 'contains')
   if (!contains.every((r) => r.answer.includes(r.letter))) { console.log('FAIL contains kuralı cevapla uyuşmuyor', JSON.stringify(contains)); fail++ }
   if (M.normalizeLetter('i', 'tr') !== 'İ' || M.normalizeLetter('ı', 'tr') !== 'I') { console.log('FAIL Türkçe i/İ eşlemesi'); fail++ }
+  if (M.normalizeLetter('ğ', 'tr') !== 'G' && M.normalizeLetter('Ğ', 'tr') !== 'G') { console.log('FAIL Ğ → G eşlemesi'); fail++ }
   if (M.ruleLabel({ letter: 'B', rule: 'starts' }, 'tr') !== 'B harfiyle başlar') { console.log('FAIL ruleLabel TR'); fail++ }
   if (M.ruleLabel({ letter: 'B', rule: 'contains' }, 'en') !== 'Contains the letter B') { console.log('FAIL ruleLabel EN'); fail++ }
-  console.log('✓ pasaparola: TR/EN alfabe, tekil harf, kural-cevap tutarlılığı doğrulandı')
+  // wheelPositions: 360°/N eşit açı, 12 yönünden saat yönüne
+  const pos = M.wheelPositions(tr, rounds)
+  let posFail = 0
+  pos.forEach((p, i) => {
+    const angle = -Math.PI / 2 + (i / tr.length) * Math.PI * 2
+    if (Math.abs(p.x - Math.cos(angle)) > 1e-9 || Math.abs(p.y - Math.sin(angle)) > 1e-9) posFail++
+    if (Math.abs(Math.hypot(p.x, p.y) - 1) > 1e-9) posFail++
+  })
+  if (Math.abs(pos[0].x) > 1e-9 || Math.abs(pos[0].y + 1) > 1e-9) posFail++ // 12 yönü tam üstte
+  if (posFail) { console.log('FAIL wheelPositions geometri', posFail); fail += posFail }
+  else console.log('✓ bilgi çarkı geometri: birim çember, 12 yönü başlangıç, saat yönü, eşit açı')
+  console.log('✓ bilgi çarkı: kural-cevap tutarlılığı + Ğ→G eşlemesi doğrulandı')
+}
+
+// bardakta top: TEK GERÇEKLİK KAYNAĞI — winningSlot = slots.indexOf(ballCup)
+{
+  let shellFail = 0
+  let scenarios = 0
+  for (let seed = 1; seed <= 60; seed++) {
+    for (const speed of ['slow', 'medium', 'fast']) {
+      for (const swaps of [1, 3, 6, 10]) {
+        const round = { id: 'r', label: 'T', speed, swaps, seed }
+        const moves = M.shellMoves(round)
+        const ballCup = M.shellBallCup(round)
+        scenarios++
+        // bağımsız simülasyon: slot dizisi (görselle aynı takas sırası)
+        const sim = [0, 1, 2]
+        for (const m of moves) { const t = sim[m.a]; sim[m.a] = sim[m.b]; sim[m.b] = t }
+        if (M.shellFinalSlots(round).join() !== sim.join()) shellFail++
+        if (M.shellWinningSlot(round) !== sim.indexOf(ballCup)) shellFail++
+        if ([...M.shellFinalSlots(round)].sort().join() !== '0,1,2') shellFail++ // permütasyon
+        // her takas anında ara durum birebir
+        let t = 0
+        for (const m of moves) {
+          t = m.at + m.dur
+          const partial = M.shellSlotsAt(moves, t)
+          const sim2 = [0, 1, 2]
+          for (const mm of moves) { if (t >= mm.at + mm.dur) { const x = sim2[mm.a]; sim2[mm.a] = sim2[mm.b]; sim2[mm.b] = x } }
+          if (partial.join() !== sim2.join()) shellFail++
+        }
+        // top her zaman ballCup bardağını takip eder
+        const st = M.shellStateAt(moves, Number.POSITIVE_INFINITY, ballCup)
+        if (st.ballSlot !== M.shellWinningSlot(round)) shellFail++
+      }
+    }
+  }
+  if (shellFail) { console.log('FAIL shell top takibi', shellFail); fail += shellFail }
+  else console.log(`✓ shell: ${scenarios} senaryoda winningSlot = slots.indexOf(ballCup) (görsel + tahmin + ses %100 tutarlı)`)
 }
 
 // prepareCrossword doğrudan çöp ile

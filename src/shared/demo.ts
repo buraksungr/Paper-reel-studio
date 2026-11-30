@@ -158,6 +158,7 @@ export const SAMPLE_ARROWWORD: ArrowwordContent = {
   title: 'ÇENGEL BULMACA',
   dateline: 'PAZAR BULMACA SAYFASI',
   photo: '',
+  photoEntryId: '',
   entries: [
     { id: 'a1', clue: 'Kahvenin bakır demliği', answer: 'CEZVE', direction: 'right' },
     { id: 'a2', clue: 'Kahve yanında ikram edilir', answer: 'LOKUM', direction: 'down' },
@@ -169,7 +170,7 @@ export const SAMPLE_ARROWWORD: ArrowwordContent = {
 }
 
 export const SAMPLE_PASSAPAROLA: PassaparolaContent = {
-  title: 'PASAPAROLA',
+  title: 'BİLGİ ÇARKI',
   wheelSize: 7,
   rounds: [
     { id: 'p1', letter: 'C', rule: 'starts', clue: 'Türk kahvesinin pişirildiği bakır kap', answer: 'CEZVE' },

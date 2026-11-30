@@ -238,7 +238,7 @@ ${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI kelimeler/ipu
 Kurallar:
 - Cevaplar TÜRKÇE, TEK KELİME, BÜYÜK HARF, yalnızca harf (boşluk/tire/rakam yok). Türkçe karakterler serbest (Ç Ğ İ Ö Ş Ü).
 - Her cevap 3-7 harf olmalı; kelimeler birbiriyle KESİŞEBİLSİN diye ortak harfler bol olsun (aynı tema).
-- "clue": çengel bulmaca üslubunda ÇOK KISA ipucu (en fazla 34 karakter) — bu metin ızgaranın İÇİNDEKİ küçük kutuda yazacak, o yüzden kısa olmalı.
+- "clue": gazete çengel bulmacası üslubunda EN FAZLA 2-4 KELİMELİK kısa, öz ifade (en fazla 24 karakter; örn. "bakır kahve demliği", "telvesinden fal bakılır") — bu metin ızgaranın İÇİNDEKİ küçük kutuda yazacak; kutuya tam sığmalı, asla cümle uzunluğunda olmamalı.
 - "direction": "right" (sağa) veya "down" (aşağı); yaklaşık yarısı right, yarısı down olsun.
 - "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÇENGEL BULMACA").
 - "dateline": gazete künyesi şeridi, en fazla 26 karakter (örn. "PAZAR BULMACA SAYFASI").
@@ -256,7 +256,7 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }
 
 function passaparolaPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
-  return `Sen bir Türkçe yarışma metin yazarısın. Instagram Reels için PASAPAROLA (harf çarkı) turu hazırlıyorsun.
+  return `Sen bir Türkçe yarışma metin yazarısın. Instagram Reels için BİLGİ ÇARKI (harf çarkı) turu hazırlıyorsun.
 
 Konu/kategori: "${topic}"
 Tur (harf) sayısı: ${count}
@@ -264,18 +264,18 @@ ${difficultyBlock('passaparola', difficulty)}
 ${nonce ? `VARYASYON NO: ${nonce} — önceki turlardan FARKLI harf/kelime seç.` : ''}
 
 Kurallar:
-- Her tur FARKLI bir Türkçe harf kullanmalı (Türkçe alfabe: A B C Ç D E F G Ğ H I İ J K L M N O Ö P R S Ş T U Ü V Y Z). Aynı harf iki kez kullanılamaz.
+- Her tur FARKLI bir Türkçe harf kullanmalı (çark alfabesi, Ğ HARİÇ 28 harf: A B C Ç D E F G H I İ J K L M N O Ö P R S Ş T U Ü V Y Z). Aynı harf iki kez kullanılamaz; Ğ harfini ASLA kullanma.
 - "letter": tek BÜYÜK harf.
 - "rule": turların çoğunda "starts" (kelime bu harfle başlar); en fazla 2 turda "contains" (harf kelimenin içinde geçer) kullan.
 - "answer": TEK KELİME, BÜYÜK HARF, Türkçe; rule "starts" ise cevap MUTLAKA o harfle başlamalı, "contains" ise cevap o harfi İÇERMELİ (başta olmak zorunda değil).
 - "clue": sunucunun okuyacağı tanım — en fazla 80 karakter, cevabı harf harf söylemeden tanıtmalı.
 - Kelimeler konu ile ilgili olsun; 4-9 harf arası tercih edilir.
-- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "PASAPAROLA").
+- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "BİLGİ ÇARKI"). "Pasaparola" adını HİÇBİR yerde kullanma.
 - "wheelSize": tur sayısıyla aynı olsun (${count}).
 
 SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 {
-  "title": "PASAPAROLA",
+  "title": "BİLGİ ÇARKI",
   "wheelSize": ${count},
   "rounds": [
     { "id": "p1", "letter": "B", "rule": "starts", "clue": "Tanım metni", "answer": "CEVAP" }
@@ -314,9 +314,9 @@ function languageBlock(language: string, template: string): string {
   if (en) {
     const extra =
       template === 'crossword' || template === 'arrowword'
-        ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be very short (max 34 characters) because they are printed inside tiny grid boxes.'
+        ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be VERY short: 2-4 words, max 24 characters (e.g. "copper coffee pot"), because they are printed inside tiny grid boxes and must fit without clipping.'
         : template === 'passaparola'
-          ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that satisfies its rule ("starts" = answer begins with that letter, "contains" = answer includes that letter). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü).'
+          ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that satisfies its rule ("starts" = answer begins with that letter, "contains" = answer includes that letter). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü). Title must be "QUIZ WHEEL" style — never use the word "Pasaparola".'
           : ''
     return `
 
@@ -682,7 +682,7 @@ function normalizeClue(obj: unknown): AnyProjectContent {
 }
 
 function normalizeArrowword(obj: unknown): AnyProjectContent {
-  const src = obj as { title?: unknown; dateline?: unknown; photo?: unknown; entries?: unknown }
+  const src = obj as { title?: unknown; dateline?: unknown; photo?: unknown; photoEntryId?: unknown; entries?: unknown }
   const dirs: Array<'right' | 'down' | 'left' | 'up'> = ['right', 'down', 'left', 'up']
   const entries = (Array.isArray(src.entries) ? src.entries : [])
     .map((it, i) => {
@@ -700,21 +700,24 @@ function normalizeArrowword(obj: unknown): AnyProjectContent {
     title: asString(src.title, 'ÇENGEL BULMACA').trim().toUpperCase().slice(0, 30),
     dateline: asString(src.dateline, '').trim().slice(0, 40),
     photo: asString(src.photo, ''),
+    photoEntryId: asString(src.photoEntryId, ''),
     entries
   }
 }
 
 function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent {
   const src = obj as { title?: unknown; wheelSize?: unknown; rounds?: unknown }
+  // Çark alfabesi: TR Ğ HARİÇ 28 harf, EN 26 harf
   const alphabet = language === 'en'
     ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
-    : ['A','B','C','Ç','D','E','F','G','Ğ','H','I','İ','J','K','L','M','N','O','Ö','P','R','S','Ş','T','U','Ü','V','Y','Z']
+    : ['A','B','C','Ç','D','E','F','G','H','I','İ','J','K','L','M','N','O','Ö','P','R','S','Ş','T','U','Ü','V','Y','Z']
   const used = new Set<string>()
   const rounds = (Array.isArray(src.rounds) ? src.rounds : [])
     .map((it, i) => {
       const o = it as { id?: unknown; letter?: unknown; rule?: unknown; clue?: unknown; answer?: unknown }
       const answer = normalizeAnswer(asString(o.answer)).slice(0, 24)
-      let letter = asString(o.letter).trim().toUpperCase().slice(0, 2)
+      let letter = asString(o.letter).trim().toLocaleUpperCase(language === 'en' ? 'en-US' : 'tr-TR').slice(0, 2)
+      if (letter === 'Ğ') letter = 'G'
       if (!alphabet.includes(letter)) letter = alphabet.includes(answer[0]) ? answer[0] : ''
       if (!letter || used.has(letter)) {
         const alt = answer[0] ?? ''
@@ -734,8 +737,8 @@ function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent 
       Boolean(r) && (r as { clue: string }).clue.length > 0 && (r as { answer: string }).answer.length > 0
     )
   return {
-    title: asString(src.title, 'PASAPAROLA').trim().toUpperCase().slice(0, 30),
-    wheelSize: Math.max(4, Math.min(12, Math.round(Number(src.wheelSize) || Math.max(4, rounds.length)))),
+    title: (asString(src.title, language === 'en' ? 'QUIZ WHEEL' : 'BİLGİ ÇARKI') || (language === 'en' ? 'QUIZ WHEEL' : 'BİLGİ ÇARKI')).trim().toLocaleUpperCase(language === 'en' ? 'en-US' : 'tr-TR').replace(/PASAPAROLA/gi, language === 'en' ? 'QUIZ WHEEL' : 'BİLGİ ÇARKI').slice(0, 30),
+    wheelSize: Math.max(4, Math.min(28, Math.round(Number(src.wheelSize) || Math.max(4, rounds.length)))),
     rounds
   }
 }
@@ -746,7 +749,8 @@ export function registerContentHandlers(store: SettingsStore) {
     if (!settings.apiKey) {
       return { ok: false, error: 'Google AI Studio API anahtarı kayıtlı değil. Ayarlar → API Anahtarı bölümünden ekleyin.' }
     }
-    const count = Math.max(1, Math.min(12, Math.round(req.count || 5)))
+    const countMax = req.template === 'passaparola' ? 28 : req.template === 'shell' ? 3 : 12
+    const count = Math.max(1, Math.min(countMax, Math.round(req.count || 5)))
     const topic = (req.topic || '').trim() || 'genel kültür'
     const prompts: Record<string, (t: string, c: number, d?: string, n?: number) => string> = {
       quiz: quizPrompt,

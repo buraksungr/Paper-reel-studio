@@ -4,7 +4,7 @@
  * ve verify kapısı bunu denetler). Üst bardaki rozet ve kurulum dosyası adı
  * buradaki değeri kullanır.
  */
-export const APP_VERSION = '1.0.1'
+export const APP_VERSION = '1.0.2'
 
-/** Kurulum dosyası adı: Paper-Reel-Studio-Setup-v1.0.1.exe */
+/** Kurulum dosyası adı: Paper-Reel-Studio-Setup-v1.0.2.exe */
 export const INSTALLER_BASENAME = `Paper-Reel-Studio-Setup-v${APP_VERSION}`

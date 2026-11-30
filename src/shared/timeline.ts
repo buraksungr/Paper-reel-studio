@@ -47,8 +47,8 @@ export interface Timeline {
   introFrames: number
   outroFrames: number
   /**
-   * Bardakta Top: video en başındaki tek seferlik beğen/takip et anonsu
-   * (ilk karıştırmadan önce). Diğer şablonlarda 0.
+   * Eski alan (v1.0.1): Bardakta Top'ta CTA artık 1. turun cevap
+   * penceresinde (items[0].ctaStart/ctaEnd) — bu alan her zaman 0.
    */
   introCtaFrames: number
   /** Intro sonrası öğe listesi */
@@ -310,10 +310,7 @@ export function shellShuffleSeconds(round: ShellRound | undefined): number {
 export function buildShellTimeline(content: ShellContent, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  // Bardakta Top'ta beğen/takip et anonsu videonun EN BAŞINDA, ilk
-  // karıştırmadan önce yapılır; süre gerçek ses klibinden ölçülür.
-  const introCtaFrames = ctaFrames(content, 's', fps)
-  const introFrames = Math.round(rs.introSeconds * fps) + introCtaFrames
+  const introFrames = Math.round(rs.introSeconds * fps)
   const outroFrames = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
@@ -333,13 +330,18 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
     const reveal = clampFrames(Math.max(Math.round(2.6 * fps), aAudio + Math.round(0.8 * fps)), Math.round(2 * fps), Math.round(20 * fps))
     const start = cursor
     const countdownStart = start + prompt
-    const revealStart = countdownStart + countdown
+    // Beğen/takip et ara ekranı YALNIZCA 1. turda: karıştırma + geri sayım
+    // biter, cevap açılmadan hemen önce. Süre gerçek CTA klibinden gelir.
+    const cta = index === 0 ? ctaFrames(content, 's', fps) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
     const end = revealStart + reveal
-    items.push({ index, start, countdownStart, revealStart, end })
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
   const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames, items }
+  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -436,11 +438,11 @@ export function buildArrowwordTimeline(
 }
 
 /* ------------------------------------------------------------------ */
-/* Pasaparola (Alphabet Wheel)                                         */
+/* Bilgi Çarkı (Quiz Wheel)                                            */
 /* ------------------------------------------------------------------ */
 
 /**
- * Pasaparola zaman çizelgesi. Her harf bir turdur:
+ * Bilgi Çarkı zaman çizelgesi. Her harf bir turdur:
  * harf + tanım okunur → geri sayım → (yalnızca İLK harfte CTA) → onay SFX'i
  * + cevap seslendirmesiyle kelime açılır, çarktaki harf yeşile döner.
  */

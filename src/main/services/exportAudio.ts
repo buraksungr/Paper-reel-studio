@@ -141,7 +141,8 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
   const voiceVolume = voice.enabled ? Math.max(0.05, Math.min(1.6, voice.volume ?? 1)) : 0
   const sfxVolume = Math.max(0, Math.min(1.4, voice.sfxVolume ?? 0.8))
 
-  // Bardakta Top: tek seferlik CTA videonun en başında (ilk karıştırmadan önce)
+  // Eski intro-CTA yolu (v1.0.1): artık kullanılmıyor — Bardakta Top'ta da
+  // CTA, 1. turun cevap penceresinde (item.ctaStart) aşağıdaki genel dalla çalar.
   if (template === 'shell' && timeline.introCtaFrames > 0) {
     pushVoice(`${prefix}1-cta`, 0, voiceVolume)
   }
