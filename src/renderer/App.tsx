@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { APP_VERSION } from '@shared/version'
 import { useStudio } from './store'
 import { stopAllPreviewAudio } from './audioGuard'
@@ -17,12 +17,59 @@ const TEMPLATE_NAMES: Record<string, string> = {
   passaparola: 'Bilgi Çarkı'
 }
 
+/** v1.0.5: gerçek şeffaf PNG logo (build/icon.png ile aynı çizim). */
+const LOGO_SRC = `${(typeof window !== 'undefined' && window.__ASSET_BASE__) || './'}logo.png`
+
 export const App: React.FC = () => {
   const { init, loaded, themeMode, setThemeMode, template, toast, notify, settings, patchSettings, audioEpoch } = useStudio()
+
+  /**
+   * v1.0.5: macOS tarzı pencere kontrolleri (trafik ışıkları).
+   * Yalnızca Electron'da görünür (preload `window.native: true`); web
+   * önizlemede kontroller gizlenir ve hiçbir çağrı hata üretmez.
+   */
+  const winCtl = typeof window !== 'undefined' ? window.studio?.window : undefined
+  const nativeWin = Boolean(winCtl?.native)
+  const [maximized, setMaximized] = useState(false)
+  const [winFocused, setWinFocused] = useState(true)
 
   useEffect(() => {
     void init()
   }, [init])
+
+  useEffect(() => {
+    if (!nativeWin || !winCtl) return undefined
+    let unsub: (() => void) | undefined
+    winCtl.isMaximized().then(setMaximized).catch(() => undefined)
+    try {
+      unsub = winCtl.onMaximizeChange(setMaximized)
+    } catch {
+      /* web/eksik köprü: yoksay */
+    }
+    const onFocus = () => setWinFocused(true)
+    const onBlur = () => setWinFocused(false)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      unsub?.()
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('blur', onBlur)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativeWin])
+
+  const toggleMaximize = () => {
+    if (!winCtl) return
+    winCtl.toggleMaximize().then(setMaximized).catch(() => undefined)
+  }
+
+  /** Üst barda çift tıklama: boş alanlarda büyüt/küçült (kontrollerde değil). */
+  const onTopbarDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!nativeWin) return
+    const t = e.target as HTMLElement
+    if (t.closest('button, input, select, a, .segmented, .traffic-lights')) return
+    toggleMaximize()
+  }
 
   /**
    * Şablon geçişinde önizlemede çalan TÜM sesler anında durdurulur; eski
@@ -51,11 +98,7 @@ export const App: React.FC = () => {
   if (!loaded) {
     return (
       <div className="app" style={{ alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <div className="topbar logo" style={{ width: 44, height: 44 }}>
-          <span className="grid2">
-            <i /> <i /> <i /> <i />
-          </span>
-        </div>
+        <img className="logo-img" style={{ width: 44, height: 44 }} src={LOGO_SRC} alt="" draggable={false} />
         <h1 style={{ fontSize: 16 }}>Paper Reel Studio</h1>
         <p className="hint">Yükleniyor…</p>
       </div>
@@ -64,13 +107,27 @@ export const App: React.FC = () => {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="logo">
-          <span className="grid2">
-            <i /> <i /> <i /> <i />
-          </span>
-          <span className="play" />
-        </div>
+      <header className="topbar" onDoubleClick={onTopbarDoubleClick}>
+        {/* v1.0.5: Apple/macOS trafik ışıkları — kapat / küçült / büyüt */}
+        {nativeWin ? (
+          <div className={`traffic-lights${winFocused ? '' : ' blurred'}`}>
+            <button className="tl tl-close" title="Kapat" aria-label="Pencereyi kapat" onClick={() => winCtl?.close().catch(() => undefined)}>
+              <span>×</span>
+            </button>
+            <button className="tl tl-min" title="Simge durumuna küçült" aria-label="Küçült" onClick={() => winCtl?.minimize().catch(() => undefined)}>
+              <span>−</span>
+            </button>
+            <button
+              className="tl tl-max"
+              title={maximized ? 'Önceki boyut' : 'Tam ekran'}
+              aria-label={maximized ? 'Önceki boyut' : 'Tam ekran'}
+              onClick={toggleMaximize}
+            >
+              <span>⤢</span>
+            </button>
+          </div>
+        ) : null}
+        <img className="logo-img" src={LOGO_SRC} alt="Paper Reel Studio" draggable={false} />
         <div>
           <h1>
             Paper Reel Studio <span className="version-badge" title="Sürüm">v{APP_VERSION}</span>

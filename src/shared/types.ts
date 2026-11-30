@@ -195,6 +195,11 @@ export interface ArrowwordContent {
   photo?: string
   /** Fotoğraf okunun bağlandığı kelime (entry id). Boşsa ilk kelime. */
   photoEntryId?: string
+  /**
+   * v1.0.5: "Fotoğraf Kullan" anahtarı. false ise sol üstte fotoğraf karesi
+   * AYRILMAZ (boş çerçeve yok); o hücreler normal ızgaraya katılır.
+   */
+  photoEnabled?: boolean
   entries: ArrowEntry[]
 }
 
@@ -262,6 +267,12 @@ export interface VoiceSettings {
   volume: number
   sfxEnabled: boolean
   sfxVolume: number
+  /**
+   * v1.0.5: "Sadece SFX (Seslendirmesiz)" modu. true iken HİÇBİR TTS isteği
+   * yapılmaz; video ekran süreleri metin uzunluğundan otomatik hesaplanır ve
+   * tüm ses efektleri (whoosh, tik, gong, kapanış) çalmaya devam eder.
+   */
+  sfxOnly?: boolean
 }
 
 export interface RenderSettings {
@@ -295,43 +306,55 @@ export interface SyncedAudio {
   durationSeconds: number
 }
 
-export interface QuizProjectContent extends QuizContent {
+/**
+ * v1.0.5: Giriş kartı (Konu & Zorluk) meta verisi — 8 şablonun hepsinde
+ * videonun başındaki ~2 sn'lik açılış ekranında gösterilir. Üretimde konu ve
+ * zorluktan otomatik doldurulur; editörden değiştirilebilir.
+ */
+export interface IntroMeta {
+  /** Giriş kartı konu satırı (boşsa başlığa düşer) */
+  introTopic?: string
+  /** Giriş kartı zorluk satırı (Kolay/Orta/Zor/Ultra Zor) */
+  introDifficulty?: Difficulty
+}
+
+export interface QuizProjectContent extends QuizContent, IntroMeta {
   /** içerik üretiminde kullanılan kategori */
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface CrosswordProjectContent extends CrosswordContent {
+export interface CrosswordProjectContent extends CrosswordContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface DuelProjectContent extends DuelContent {
+export interface DuelProjectContent extends DuelContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface OrderProjectContent extends OrderContent {
+export interface OrderProjectContent extends OrderContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface ShellProjectContent extends ShellContent {
+export interface ShellProjectContent extends ShellContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface ClueProjectContent extends ClueContent {
+export interface ClueProjectContent extends ClueContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface ArrowwordProjectContent extends ArrowwordContent {
+export interface ArrowwordProjectContent extends ArrowwordContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
 
-export interface PassaparolaProjectContent extends PassaparolaContent {
+export interface PassaparolaProjectContent extends PassaparolaContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }

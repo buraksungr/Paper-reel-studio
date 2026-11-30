@@ -125,8 +125,37 @@ export const RightPanel: React.FC = () => {
             {generateError ? <div className="err">{generateError}</div> : null}
           </>
         )}
+        <label className="label">{en ? 'Audio Mode' : 'Ses Modu'}</label>
+        {/* v1.0.5: iki konumlu ses modu — sağ panel ses bölümü */}
+        <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Audio mode' : 'Ses modu'}>
+          <button
+            className={!settings.voice.sfxOnly ? 'on' : ''}
+            style={{ flex: 1, justifyContent: 'center' }}
+            title={en ? 'Host voiceover + sound effects (default)' : 'Sunucu seslendirmesi + ses efektleri (varsayılan)'}
+            onClick={() => patchSettings({ voice: { sfxOnly: false, enabled: true } })}
+          >
+            {en ? 'Voiceover + SFX' : 'Seslendirme + SFX'}
+          </button>
+          <button
+            className={settings.voice.sfxOnly ? 'on' : ''}
+            style={{ flex: 1, justifyContent: 'center' }}
+            title={en ? 'No TTS at all: 0 API requests; screen timings computed from text' : 'Hiç TTS yok: 0 API isteği; ekran süreleri metinden otomatik'}
+            onClick={() => patchSettings({ voice: { sfxOnly: true, enabled: false, sfxEnabled: true } })}
+          >
+            {en ? 'SFX Only (no voice)' : 'Sadece SFX (Seslendirmesiz)'}
+          </button>
+        </div>
+        <p className="hint">
+          {settings.voice.sfxOnly
+            ? en
+              ? 'SFX-only: ZERO TTS requests. Screen durations are computed from text length; all effects (whoosh, ticks, gong, finish) still play in preview and exported MP4.'
+              : 'Sadece SFX: HİÇ TTS isteği yapılmaz (0 kota). Ekran süreleri metin uzunluğundan otomatik hesaplanır; whoosh, tik-tak, gong ve kapanış efektleri önizlemede ve MP4’te çalar.'
+            : en
+              ? 'Voiceover clips are synthesized with free Gemini TTS keys; effects play alongside.'
+              : 'Seslendirme klipleri ücretsiz Gemini TTS ile üretilir; efektler eşlik eder.'}
+        </p>
         <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn small block" disabled={synth.status === 'working'} onClick={synthesize}>
+          <button className="btn small block" disabled={synth.status === 'working' || settings.voice.sfxOnly} onClick={synthesize}>
             {synth.status === 'working'
               ? en
                 ? 'Synthesizing voice…'
@@ -239,6 +268,13 @@ const ScriptPanel: React.FC = () => {
   return (
     <div className="card">
       <h2>{en ? 'Voiceover Script (Host Lines)' : 'Seslendirme Metni (Sunucu Scripti)'}</h2>
+      {st.settings.voice.sfxOnly ? (
+        <div className="ok-line">
+          {en
+            ? 'SFX-only mode is ON: there is no voiceover script and no missing-audio warning. Preview and MP4 export work directly with effects.'
+            : 'Sadece SFX modu AÇIK: seslendirme metni ve "eksik klip" uyarısı yok. Önizleme ve MP4 dışa aktarma efektlerle doğrudan çalışır.'}
+        </div>
+      ) : null}
       <p className="hint">
         {en
           ? 'This is EXACTLY what the TTS host will read, in order — including the closing (outro) line. Edit any line; ↻ regenerates ONLY that clip. No subtitles are burned into the video.'
@@ -335,6 +371,96 @@ const ScriptPanel: React.FC = () => {
   )
 }
 
+/* ------------------- Giriş Kartı Alanları (v1.0.5) ------------------- */
+
+/**
+ * v1.0.5: "Konu & Zorluk" giriş kartı alanları — 8 şablonun HEPSİNİN
+ * editöründe görünür. Üretimde otomatik dolar; boş bırakılırsa video
+ * güvenle başlığa / Orta seviyeye düşer.
+ */
+const IntroFields: React.FC = () => {
+  const {
+    template,
+    settings,
+    quiz,
+    setQuiz,
+    crossword,
+    setCrossword,
+    duel,
+    setDuel,
+    order,
+    setOrder,
+    shell,
+    setShell,
+    clue,
+    setClue,
+    arrowword,
+    setArrowword,
+    passaparola,
+    setPassaparola
+  } = useStudio()
+  const en = settings.language === 'en'
+  const cur = ({ quiz, crossword, duel, order, shell, clue, arrowword, passaparola } as Record<string, { title?: string; introTopic?: string; introDifficulty?: Difficulty }>)[template]
+  const patch = (p: { introTopic?: string; introDifficulty?: Difficulty }) => {
+    switch (template) {
+      case 'quiz':
+        setQuiz({ ...quiz, ...p })
+        break
+      case 'crossword':
+        setCrossword({ ...crossword, ...p })
+        break
+      case 'duel':
+        setDuel({ ...duel, ...p })
+        break
+      case 'order':
+        setOrder({ ...order, ...p })
+        break
+      case 'shell':
+        setShell({ ...shell, ...p })
+        break
+      case 'clue':
+        setClue({ ...clue, ...p })
+        break
+      case 'arrowword':
+        setArrowword({ ...arrowword, ...p })
+        break
+      case 'passaparola':
+        setPassaparola({ ...passaparola, ...p })
+        break
+    }
+  }
+  const difficulty = cur?.introDifficulty ?? 'medium'
+  return (
+    <>
+      <label className="label">{en ? 'Intro Topic (opening card)' : 'Giriş Konusu (açılış kartı)'}</label>
+      <input
+        type="text"
+        placeholder={cur?.title || (en ? 'Topic shown on the opening card' : 'Açılış kartında görünecek konu')}
+        value={cur?.introTopic ?? ''}
+        onChange={(e) => patch({ introTopic: e.target.value })}
+      />
+      <label className="label">{en ? 'Difficulty (opening card)' : 'Zorluk (açılış kartı)'}</label>
+      <div className="segmented" style={{ width: '100%' }}>
+        {DIFFICULTIES.map((d) => (
+          <button
+            key={d.id}
+            className={difficulty === d.id ? 'on' : ''}
+            style={{ flex: 1, justifyContent: 'center' }}
+            onClick={() => patch({ introDifficulty: d.id })}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+      <p className="hint">
+        {en
+          ? 'Shown on the ~2s opening card at the start of the video, in both audio modes.'
+          : 'Videonun başındaki ~2 sn giriş kartında gösterilir; iki ses modunda da görünür.'}
+      </p>
+    </>
+  )
+}
+
 /* ------------------------------ Quiz ------------------------------ */
 
 const QuizEditor: React.FC = () => {
@@ -352,6 +478,7 @@ const QuizEditor: React.FC = () => {
     })
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={quiz.title} onChange={(e) => setQuiz({ ...quiz, title: e.target.value })} />
       {quiz.questions.map((q, qi) => (
@@ -400,6 +527,7 @@ const CrosswordEditor: React.FC = () => {
     setCrossword({ ...crossword, clues: crossword.clues.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={crossword.title} onChange={(e) => setCrossword({ ...crossword, title: e.target.value })} />
       <p className="hint">
@@ -448,6 +576,7 @@ const DuelEditor: React.FC = () => {
   const { duel, setDuel } = useStudio()
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={duel.title} onChange={(e) => setDuel({ ...duel, title: e.target.value })} />
       {duel.items.map((d, di) => (
@@ -513,6 +642,7 @@ const OrderEditor: React.FC = () => {
   const { order, setOrder } = useStudio()
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={order.title} onChange={(e) => setOrder({ ...order, title: e.target.value })} />
       {order.items.map((o, oi) => (
@@ -578,6 +708,7 @@ const ShellEditor: React.FC = () => {
   const { shell, setShell } = useStudio()
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={shell.title} onChange={(e) => setShell({ ...shell, title: e.target.value })} />
       <p className="hint">Karıştırma koreografisi seed'e göre deterministiktir; hız ve swap sayısı tur zorluğunu belirler.</p>
@@ -620,6 +751,7 @@ const ClueEditor: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null)
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={clue.title} onChange={(e) => setClue({ ...clue, title: e.target.value })} />
       {clue.items.map((k, ki) => (
@@ -689,11 +821,12 @@ const ARROW_DIRECTIONS: Array<{ id: ArrowDirection; label: string }> = [
 const ArrowwordEditor: React.FC = () => {
   const { arrowword, setArrowword, notify, settings } = useStudio()
   const [busy, setBusy] = useState(false)
-  const layout = useMemo(() => buildArrowword(arrowword, { withPhoto: Boolean((arrowword.photo ?? '').trim()) }), [arrowword])
+  const layout = useMemo(() => buildArrowword(arrowword), [arrowword])
   const patchEntry = (id: string, patch: Partial<ArrowEntry>) =>
     setArrowword({ ...arrowword, entries: arrowword.entries.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input type="text" value={arrowword.title} onChange={(e) => setArrowword({ ...arrowword, title: e.target.value })} />
       <label className="label">Tarih / Editoryal Şerit</label>
@@ -714,16 +847,25 @@ const ArrowwordEditor: React.FC = () => {
           ))}
         </ul>
       ) : null}
+      {/* v1.0.5: Fotoğraf Kullan — kapalıysa boş çerçeve YOK, hücreler ızgaraya katılır */}
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, fontWeight: 700, margin: '6px 0' }}>
+        <input
+          type="checkbox"
+          checked={arrowword.photoEnabled !== false}
+          onChange={(e) => setArrowword({ ...arrowword, photoEnabled: e.target.checked })}
+        />
+        {settings.language === 'en' ? 'Use Photo (top-left puzzle block)' : 'Fotoğraf Kullan (sol üst bulmaca bloğu)'}
+      </label>
       <div className="row" style={{ marginBottom: 8 }}>
         <button
           className="btn small"
-          disabled={busy}
+          disabled={busy || arrowword.photoEnabled === false}
           onClick={async () => {
             setBusy(true)
             const res = await window.studio.photo.importFile()
             setBusy(false)
             if (res.ok && res.file) {
-              setArrowword({ ...arrowword, photo: res.file })
+              setArrowword({ ...arrowword, photo: res.file, photoEnabled: true })
               notify('Fotoğraf sol üst kareye yerleştirildi.')
             }
           }}
@@ -749,8 +891,9 @@ const ArrowwordEditor: React.FC = () => {
         ))}
       </select>
       <p className="hint">
-        Sol üstteki fotoğraf karesi her zaman gösterilir (görsel yoksa yer tutucu desen). Ok, seçtiğiniz
-        kelimenin cevap hücrelerine çıkar.
+        {settings.language === 'en'
+          ? 'When ON, the photo block is a physical grid piece (2×2/2×3): its answer word starts at the block edge with a → or ↓ arrow and every other word truly intersects it. When OFF there is no empty frame — those cells join the normal grid.'
+          : 'AÇIKKEN fotoğraf bloğu ızgaranın FİZİKSEL parçasıdır (2×2/2×3): cevap kelimesi bloğun kenarından → veya ↓ okuyla başlar, diğer tüm kelimeler onunla gerçekten kesişir. KAPALIYKEN boş çerçeve yoktur — o hücreler normal ızgaraya katılır.'}
       </p>
       {arrowword.entries.map((e, ei) => (
         <div className="c-item" key={e.id}>
@@ -826,6 +969,7 @@ const PassaparolaEditor: React.FC = () => {
     setPassaparola({ ...passaparola, rounds: passaparola.rounds.map((r) => (r.id === id ? { ...r, ...patch } : r)) })
   return (
     <>
+      <IntroFields />
       <label className="label">Başlık</label>
       <input
         type="text"

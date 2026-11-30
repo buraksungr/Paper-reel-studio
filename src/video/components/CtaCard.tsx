@@ -2,8 +2,11 @@ import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { COLORS } from '@shared/theme'
 import { hostLines } from '@shared/i18n'
+import type { VoiceSettings } from '@shared/types'
 import { display, sans } from '../styles'
 import { wrapBalanced } from '../helpers'
+import { Sequence } from 'remotion'
+import { Sfx } from '../audio'
 
 export interface CtaCardProps {
   /** Ara ekran dili */
@@ -14,6 +17,11 @@ export interface CtaCardProps {
   startFrame: number
   /** CTA penceresinin bitiş karesi (mutlak) — kart tam bu anda kapanır */
   endFrame: number
+  /**
+   * v1.0.5: ses ayarları — CTA geçiş efekti (whoosh) SFX modunda da çalar.
+   * Seslendirme kapalıyken kartın açılışı SESSİZ kalmaz.
+   */
+  voice?: VoiceSettings
 }
 
 /** Kalp (Beğen) ikonu — retro baskı rozeti */
@@ -86,7 +94,7 @@ const FollowIcon: React.FC<{ size: number; pop: number }> = ({ size, pop }) => (
  * pürüzsüzce açılır, ctaEnd'te (sunucu cümleyi bitirir bitirmez) kapanır ve
  * hemen ardından cevap açıklanır. 2. ve sonraki sorularda ASLA görünmez.
  */
-export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, endFrame }) => {
+export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, endFrame, voice }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const en = lang === 'en'
@@ -102,6 +110,13 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
     extrapolateRight: 'clamp'
   })
   const visible = frame >= startFrame && frame <= endFrame
+  // v1.0.5: geçiş efekti — kartla aynı pencerede, klibe BAĞLI OLMADAN çalar
+  const sfx =
+    voice?.sfxEnabled && voice.sfxVolume > 0 ? (
+      <Sequence from={startFrame} layout="none" durationInFrames={Math.max(4, Math.round(fps * 0.6))}>
+        <Sfx file="whoosh.wav" volume={voice.sfxVolume * 0.6} />
+      </Sequence>
+    ) : null
   if (!visible) return null
 
   const scale = interpolate(enter, [0, 1], [0.82, 1], { extrapolateRight: 'clamp' }) * exit
@@ -118,7 +133,9 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
   const lines = wrapBalanced(text, 30)
 
   return (
-    <AbsoluteFill
+    <>
+      {sfx}
+      <AbsoluteFill
       style={{
         backgroundColor: 'rgba(30,30,30,0.34)',
         alignItems: 'center',
@@ -187,6 +204,7 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
           @{channel}
         </div>
       </div>
-    </AbsoluteFill>
+      </AbsoluteFill>
+    </>
   )
 }

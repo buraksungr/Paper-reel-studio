@@ -18,8 +18,8 @@
  */
 
 import { asArray, asNumber, asString } from './safe'
-import { buildCrossword, normalizeAnswer } from './puzzle'
-import type { ArrowDirection, ArrowEntry, ArrowwordContent, CrosswordClue } from './types'
+import { applyPlacement, boundsOf, buildCrossword, canPlace, normalizeAnswer, type Grid } from './puzzle'
+import type { ArrowDirection, ArrowEntry, ArrowwordContent, CrosswordClue, PlacedEntry } from './types'
 
 /* ------------------------------------------------------------------ */
 /* Tipler                                                              */
@@ -58,10 +58,12 @@ export interface ArrowPhotoBox {
   col: number
   rows: number
   cols: number
-  /** Okun bağlandığı cevap hücresi (ilk kelime) */
+  /** Okun bağlandığı cevap hücresi (fotoğraf cevabının İLK harfi) */
   targetRow: number
   targetCol: number
   arrowGlyph: string
+  /** v1.0.5: fotoğrafın cevapladığı kelime (rotasyonda bu turda çerçeve parlar) */
+  entryId: string
 }
 
 export interface ArrowwordLayout {
@@ -229,6 +231,193 @@ function bestCompactPlacement(entries: ArrowEntry[]): ReturnType<typeof buildCro
 }
 
 /* ------------------------------------------------------------------ */
+/* v1.0.5: FOTOĞRAF ÇAPALI YERLEŞİM (photo-first seeded placement)     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Fotoğraf karesi artık GERÇEK bir bulmaca parçasıdır:
+ *  1) Fotoğraf bloğu (2×2 veya 2×3) sol üstte fiziksel hücreler olarak ayrılır.
+ *  2) Fotoğraf cevabı (çapa kelime) bloğun sağ/alt kenarına, OK yönünde
+ *     yerleştirilir (→ veya ↓: okun bağlandığı ilk harf hücresi).
+ *  3) Diğer TÜM kelimeler çapa kelimenin harfleriyle gerçekten kesişecek
+ *     şekilde yerleştirilir — fotoğraf cevabı asla izole kalmaz.
+ */
+
+export interface SeededAnchorResult {
+  entries: PlacedEntry[]
+  rows: number
+  cols: number
+  unplaced: string[]
+  anchor: { row: number; col: number; direction: 'across' | 'down' }
+}
+
+/**
+ * Çapa kelimeyi SABİT konuma yerleştirip diğerlerini kesişimlerle çevresine
+ * örer. Fotoğraf hücreleri '#' bekçisiyle rezerve edilir: hiçbir kelime o
+ * alana giremez veya dik komşu olarak yapışamaz. Negatif koordinatlar
+ * reddedilir (fotoğraf her zaman sol üstte kalır).
+ */
+function attemptPlacementSeeded(
+  clues: CrosswordClue[],
+  anchor: { id: string; row: number; col: number; direction: 'across' | 'down' },
+  photoCells: Set<string>
+): { grid: Grid; placements: Array<{ clue: CrosswordClue; placement: { row: number; col: number; direction: 'across' | 'down' } }>; failed: CrosswordClue[] } | null {
+  const grid: Grid = new Map()
+  for (const k of photoCells) grid.set(k, { letter: '#', across: true, down: true, crossings: 0 })
+  const placements: Array<{ clue: CrosswordClue; placement: { row: number; col: number; direction: 'across' | 'down' } }> = []
+  const failed: CrosswordClue[] = []
+  const anchorClue = clues.find((c) => c.id === anchor.id)
+  if (!anchorClue) return null
+  applyPlacement(grid, anchorClue.answer, { row: anchor.row, col: anchor.col, direction: anchor.direction })
+  placements.push({ clue: anchorClue, placement: { row: anchor.row, col: anchor.col, direction: anchor.direction } })
+
+  for (const clue of clues) {
+    if (clue.id === anchor.id) continue
+    let best: { placement: { row: number; col: number; direction: 'across' | 'down' }; score: number } | null = null
+    for (const [k, cell] of grid.entries()) {
+      if (cell.letter === '#') continue
+      for (let i = 0; i < clue.answer.length; i++) {
+        if (clue.answer[i] !== cell.letter) continue
+        const [r, c] = k.split(':').map(Number)
+        for (const direction of ['across', 'down'] as const) {
+          if (direction === 'across' && cell.across) continue
+          if (direction === 'down' && cell.down) continue
+          const row = direction === 'down' ? r - i : r
+          const col = direction === 'across' ? c - i : c
+          // Fotoğraf sol üstte kalmalı: negatif koordinat yasak
+          if (row < 0 || col < 0) continue
+          const res = canPlace(grid, clue.answer, row, col, direction)
+          if (!res.ok) continue
+          const { minR, maxR, minC, maxC } = boundsOf(grid)
+          const nr0 = Math.min(minR, row)
+          const nr1 = Math.max(maxR, row + (direction === 'down' ? clue.answer.length - 1 : 0))
+          const nc0 = Math.min(minC, col)
+          const nc1 = Math.max(maxC, col + (direction === 'across' ? clue.answer.length - 1 : 0))
+          const h = nr1 - nr0 + 1
+          const w = nc1 - nc0 + 1
+          const area = h * w
+          const aspect = Math.abs(h - w)
+          const growth = area - (maxR - minR + 1) * (maxC - minC + 1)
+          let score = res.crossings * 100 - growth * 0.9 - area * 0.15 - aspect * 2
+          if (direction === clue.direction) score += 4
+          // Çapa kelimeyle kesişim ekstra değerli: fotoğraf cevabı izole kalmaz
+          if (intersectsPlacement({ row, col, direction, len: clue.answer.length }, anchor, anchorClue.answer.length)) score += 140
+          if (!best || score > best.score) best = { placement: { row, col, direction }, score }
+        }
+      }
+    }
+    if (best) {
+      applyPlacement(grid, clue.answer, best.placement)
+      placements.push({ clue, placement: best.placement })
+    } else {
+      failed.push(clue)
+    }
+  }
+  return { grid, placements, failed }
+}
+
+/** İki yerleşim (biri çapa) geometrik olarak kesişiyor mu? */
+function intersectsPlacement(
+  a: { row: number; col: number; direction: 'across' | 'down'; len: number },
+  b: { row: number; col: number; direction: 'across' | 'down' },
+  bLen: number
+): boolean {
+  if (a.direction === b.direction) return false
+  const h = a.direction === 'across' ? a : { ...b, len: bLen }
+  const v = a.direction === 'across' ? { ...b, len: bLen } : a
+  const hCol1 = h.col + h.len - 1
+  const vRow1 = v.row + v.len - 1
+  return v.col >= h.col && v.col <= hCol1 && h.row >= v.row && h.row <= vRow1
+}
+
+/** Fotoğraf bloğu hücre anahtarları (bekçi hücreler). */
+function photoCellKeys(rows: number, cols: number): Set<string> {
+  const out = new Set<string>()
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.add(`${r}:${c}`)
+  return out
+}
+
+/**
+ * Çapa + fotoğraf bloğu için en iyi yerleşimi seçer: yön varyantları ×
+ * çapa yönü (→ sağ kenardan / ↓ alt kenardan) kombinasyonları deterministik
+ * olarak denenir. Çapanın EN AZ bir kesişimi yoksa kombinasyon elenir
+ * (fotoğraf cevabı asla izole kalmaz).
+ */
+function bestAnchorPlacement(entries: ArrowEntry[], anchorEntry: ArrowEntry, photoRows: number, photoCols: number): SeededAnchorResult | null {
+  const photoCells = photoCellKeys(photoRows, photoCols)
+  let best: { result: SeededAnchorResult; score: number } | null = null
+  const anchorDirs: Array<'across' | 'down'> = ['across', 'down']
+  for (let variant = 0; variant < LAYOUT_VARIANTS; variant++) {
+    for (const dir of anchorDirs) {
+      const clues = cluesFor(entries, variant)
+      const anchor: { id: string; row: number; col: number; direction: 'across' | 'down' } =
+        dir === 'across'
+          ? { id: anchorEntry.id, row: photoRows - 1, col: photoCols, direction: 'across' }
+          : { id: anchorEntry.id, row: photoRows, col: photoCols - 1, direction: 'down' }
+      const attempt = attemptPlacementSeeded(clues, anchor, photoCells)
+      if (!attempt) continue
+      const { grid, placements, failed } = attempt
+      const anchorClue = clues.find((c) => c.id === anchorEntry.id)
+      if (!anchorClue) continue
+      const anchorCross = placements
+        .filter((pl) => pl.clue.id !== anchorEntry.id)
+        .filter((pl) => intersectsPlacement({ row: pl.placement.row, col: pl.placement.col, direction: pl.placement.direction, len: pl.clue.answer.length }, anchor, anchorClue.answer.length))
+        .length
+      const { maxR, maxC } = boundsOf(grid)
+      const rows = maxR + 1
+      const cols = maxC + 1
+      if (entries.length > 1 && anchorCross === 0) continue
+      const score =
+        placements.length * 200 +
+        anchorCross * 240 -
+        Math.abs(cols - 6.5) * 30 -
+        Math.abs(rows - 7.5) * 14 -
+        rows * cols * 1.6 -
+        failed.length * 260
+      if (!best || score > best.score) {
+        // Numaralandırma: satır-major; ÇAPA her zaman 1 numaradır
+        const starts = Array.from(
+          new Map(placements.map((pl) => [`${pl.placement.row}:${pl.placement.col}`, { row: pl.placement.row, col: pl.placement.col }])).values()
+        ).sort((a, b) => {
+          const aAnchor = a.row === anchor.row && a.col === anchor.col ? 1 : 0
+          const bAnchor = b.row === anchor.row && b.col === anchor.col ? 1 : 0
+          if (aAnchor !== bAnchor) return bAnchor - aAnchor
+          return a.row - b.row || a.col - b.col
+        })
+        const numberFor = new Map<string, number>()
+        starts.forEach((st, i) => numberFor.set(`${st.row}:${st.col}`, i + 1))
+        const placedEntries: PlacedEntry[] = placements.map(({ clue, placement }) => ({
+          id: clue.id,
+          direction: placement.direction,
+          number: numberFor.get(`${placement.row}:${placement.col}`) ?? 0,
+          clue: clue.clue,
+          answer: clue.answer,
+          row: placement.row,
+          col: placement.col,
+          valid: true
+        }))
+        best = {
+          result: {
+            entries: placedEntries,
+            rows,
+            cols,
+            unplaced: failed.map((f) => f.clue || f.answer),
+            anchor: { row: anchor.row, col: anchor.col, direction: dir }
+          },
+          score
+        }
+      }
+    }
+  }
+  return best ? best.result : null
+}
+
+/** Fotoğraf bloğu genişliği: uzun cevaplar 2×3, diğerleri 2×2 kare kullanır. */
+export function photoBoxCols(answerLength: number): number {
+  return answerLength >= 7 ? 3 : 2
+}
+
+/* ------------------------------------------------------------------ */
 /* Ana yerleşim                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -245,9 +434,10 @@ export function buildArrowword(
   opts: { maxCols?: number; withPhoto?: boolean } = {}
 ): ArrowwordLayout {
   const entries = sanitizeArrowEntries(content)
-  // Fotoğraf karesi VARSAYILAN OLARAK her zaman ayrılır: görsel boşsa klasik
-  // gazete bulmacasındaki gibi yer tutucu (tarama desenli) kutu gösterilir.
-  const withPhoto = opts.withPhoto ?? true
+  // v1.0.5: "Fotoğraf Kullan" anahtarı (photoEnabled) — kapalıysa sol üstte
+  // HİÇBİR çerçeve ayrılmaz; o hücreler normal ızgaraya katılır. Açıkken
+  // görsel boşsa klasik gazete bulmacasındaki gibi yer tutucu desen gösterilir.
+  const withPhoto = opts.withPhoto ?? (content?.photoEnabled ?? true)
   const empty: ArrowwordLayout = {
     rows: 0,
     cols: 0,
@@ -258,16 +448,27 @@ export function buildArrowword(
   }
   if (entries.length === 0) return empty
 
-  // 1) Kelimeleri kesişimlerle yerleştir (kare bulmaca motoru).
-  // Çengel bulmaca 9:16 ekranda OKUNAKLI olmalı: bu yüzden yön dağılımının
-  // birkaç deterministik varyantı denenir ve en kompakt (dar sütun, az alan,
-  // çok yerleşen kelime) ızgara seçilir. Hedef ~5-7 sütun × 6-8 satır.
-  const validation = bestCompactPlacement(entries)
+  const byId = new Map(entries.map((e) => [e.id, e]))
+  // Fotoğraf cevabı = çapa kelime (editörde seçilen, yoksa ilk kelime)
+  const photoLinkId = asString((content as { photoEntryId?: unknown })?.photoEntryId).trim()
+  const anchorEntry = (photoLinkId ? entries.find((e) => e.id === photoLinkId) : undefined) ?? entries[0]
+
+  // 1) Yerleşim. v1.0.5: fotoğraf etkinse ÖNCE fotoğraf bloğu + çapa kelime
+  // yerleştirilir (çapa, bloğun sağ/alt kenarından okla çıkar), diğer tüm
+  // kelimeler çapayla gerçekten kesişir. Fotoğraf kapalıysa/çapa yerleşemezse
+  // klasik kompakt yerleşime düşülür (deterministik, test edilmiş motor).
+  let seeded: SeededAnchorResult | null = null
+  let seededPhotoCols = PHOTO_COLS
+  if (withPhoto && anchorEntry) {
+    seededPhotoCols = photoBoxCols(anchorEntry.answer.length)
+    seeded = bestAnchorPlacement(entries, anchorEntry, PHOTO_ROWS, seededPhotoCols)
+  }
+  const validation = seeded ?? bestCompactPlacement(entries)
   const placed = validation.entries
   if (placed.length === 0) return empty
 
-  const byId = new Map(entries.map((e) => [e.id, e]))
-  const photoOffset = withPhoto ? PHOTO_ROWS : 0
+  // Yalnızca eski (çapasız) yolda harfler fotoğrafın altına kayar
+  const photoOffset = withPhoto && !seeded ? PHOTO_ROWS : 0
 
   // 2) Harf hücreleri (fotoğraf varsa ızgara fotoğrafın altına kayar)
   const letterMap = new Map<string, ArrowLetterCell>()
@@ -289,21 +490,28 @@ export function buildArrowword(
     if (startCell && startCell.number === null) startCell.number = p.number
   }
 
-  // 3) Fotoğraf kutusu (sol üst) — yalnızca fotoğraf varsa ayrılır
+  // 3) Fotoğraf kutusu (sol üst) — ızgaranın FİZİKSEL parçası. Çapa kelime
+  // bloğun hemen sağından (→) veya altından (↓) başlar; ok bu kenardan çıkar.
   const occupied = new Set<string>(letterMap.keys())
   let photo: ArrowPhotoBox | undefined
+  const photoCols = seeded ? seededPhotoCols : PHOTO_COLS
   if (withPhoto) {
     photo = {
       row: 0,
       col: 0,
       rows: PHOTO_ROWS,
-      cols: PHOTO_COLS,
-      targetRow: 0,
-      targetCol: 0,
-      arrowGlyph: ARROW_GLYPH.down
+      cols: photoCols,
+      targetRow: seeded ? seeded.anchor.row : 0,
+      targetCol: seeded ? seeded.anchor.col : 0,
+      arrowGlyph: seeded
+        ? seeded.anchor.direction === 'across'
+          ? ARROW_GLYPH.right
+          : ARROW_GLYPH.down
+        : ARROW_GLYPH.down,
+      entryId: anchorEntry?.id ?? ''
     }
     for (let r = 0; r < PHOTO_ROWS; r++) {
-      for (let c = 0; c < PHOTO_COLS; c++) occupied.add(key(r, c))
+      for (let c = 0; c < photoCols; c++) occupied.add(key(r, c))
     }
   }
 
@@ -341,7 +549,25 @@ export function buildArrowword(
     }
     if (!chosen) {
       // Izgara dışında da yer yoksa ızgarayı bir satır/sütun büyüt
-      chosen = { row: startRow - delta.dr, col: startCol - delta.dc }
+      const base = { row: startRow - delta.dr, col: startCol - delta.dc }
+      if (base.row >= 0 && base.col >= 0 && !occupied.has(key(base.row, base.col))) {
+        chosen = base
+      } else {
+        // v1.0.5: fotoğraf bloğuna/cepheye düşmesin — en yakın boş hücreyi tara
+        let nearest: { row: number; col: number } | null = null
+        let bestD = Infinity
+        for (let r = 0; r <= startRow + 4; r++) {
+          for (let c = 0; c <= startCol + 4; c++) {
+            if (occupied.has(key(r, c))) continue
+            const d = Math.abs(r - startRow) + Math.abs(c - startCol)
+            if (d < bestD) {
+              bestD = d
+              nearest = { row: r, col: c }
+            }
+          }
+        }
+        chosen = nearest ?? base
+      }
     }
     occupied.add(key(chosen.row, chosen.col))
 
@@ -382,12 +608,12 @@ export function buildArrowword(
     })
   }
 
-  // 5) Fotoğraf oku, editörde seçilen kelimeye (yoksa ilk kelimeye) bağlanır
-  if (photo && order.length > 0) {
-    const linkId = asString((content as { photoEntryId?: unknown })?.photoEntryId).trim()
-    const target = (linkId ? order.find((o) => o.id === linkId) : undefined) ?? order[0]
+  // 5) Yedek yol (çapa yerleşemedi): fotoğraf oku sonradan ilk kelimeye bağlanır
+  if (photo && !seeded && order.length > 0) {
+    const target = (photoLinkId ? order.find((o) => o.id === photoLinkId) : undefined) ?? order[0]
     photo.targetRow = target.row
     photo.targetCol = target.col
+    photo.entryId = target.id
     photo.arrowGlyph = arrowBetween(photo.row + photo.rows - 1, photo.col + photo.cols - 1, photo.targetRow, photo.targetCol)
   }
 

@@ -44,7 +44,7 @@ import {
 import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { sanitizeArrowEntries } from '@shared/arrowword'
-import { makeShellContent, shellWinningSlot } from '@shared/shell'
+import { makeShellContent, shellRoundChain } from '@shared/shell'
 import { answerLine, pairPhrase } from '@shared/script'
 import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
@@ -231,6 +231,9 @@ export function voiceItemsFor(
 ): Array<{ key: string; kind: VoiceItemKind; text: string }> {
   const lang = state.settings?.language ?? 'tr'
   const en = lang === 'en'
+  // v1.0.5: "Sadece SFX (Seslendirmesiz)" modunda TEK BİR TTS satırı bile
+  // üretilmez — 0 API isteği, 0 kota. Video metin-otomatik sürelerle çalışır.
+  if (state.settings?.voice?.sfxOnly === true) return []
   // CTA cümlesi kanal adıyla akıcı biçimde kurulur (v1.0.3)
   const channel = channelFor(lang, state.settings?.channelTr, state.settings?.channelEn)
   const H = hostLines(lang, channel)
@@ -319,12 +322,14 @@ export function voiceItemsFor(
   } else if (state.template === 'shell') {
     const rounds = asArray<ShellRound>(state.shell?.rounds)
     // Bardakta Top: konum adlarıyla (Sol/Orta/Sağ) — numara yok.
-    // Kazanan konum TEK gerçeklik kaynağından: slots.indexOf(ballCup).
-    rounds.forEach((r, i) => {
+    // v1.0.5: kazanan konum TUR ZİNCİRİNDEN (turlar arası taşınan slotlar) —
+    // videodaki açılışla %100 aynı: slots.indexOf(ballCup).
+    const chain = shellRoundChain(state.shell)
+    rounds.forEach((_r, i) => {
       const base = `s${i + 1}`
       push(`${base}-question`, 'question', H.shellAsk)
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', H.shellAnswerAt(shellWinningSlot(r)))
+      push(`${base}-answer`, 'answer', H.shellAnswerAt(chain[i]?.winningSlot ?? 1))
     })
   } else if (state.template === 'arrowword') {
     sanitizeArrowEntries(state.arrowword).forEach((e: ArrowEntry, i: number) => {
@@ -529,9 +534,16 @@ export const useStudio = create<StudioState>((set, get) => ({
   generateShellLocal: (rounds, difficulty) => {
     const seedBase = Date.now() % 99991
     const content = makeShellContent(rounds, difficulty, seedBase, get().shell.title)
+    // v1.0.5: giriş kartı — Bardakta Top yereldir, konu varsayılanı Görsel Takip
+    const en = get().settings.language === 'en'
     set(
       bumpPatch('shell', {
-        shell: { ...content, audio: {} },
+        shell: {
+          ...content,
+          introTopic: content.introTopic || (en ? 'Visual Tracking' : 'Görsel Takip'),
+          introDifficulty: difficulty,
+          audio: {}
+        },
         toast: 'Yeni koreografi üretildi (yerel, API çağrısı yok).'
       })
     )
@@ -561,9 +573,15 @@ export const useStudio = create<StudioState>((set, get) => ({
       }
       const c = normalizeContent(template, res.content)
       // İçerik YALNIZCA kendi şablonunun alanına yazılır (izolasyon)
+      // v1.0.5: giriş kartı (Konu & Zorluk) üretimden otomatik doldurulur
       set(
         bumpPatch(template, {
-          [slotFor(template)]: { ...(c as object), audio: {} }
+          [slotFor(template)]: {
+            ...(c as object),
+            introTopic: topic.trim() || (c as { topic?: string }).topic || '',
+            introDifficulty: difficulty,
+            audio: {}
+          }
         } as Partial<ContentSlots>)
       )
       set({ toast: 'İçerik üretildi ve editöre dolduruldu.' })
@@ -699,6 +717,20 @@ async function synthKeys(
   keys: string[] | null
 ): Promise<void> {
   const state = get()
+  // v1.0.5: Sadece SFX modunda TTS'e HİÇ çıkılmaz — düğme kullanıcıyı
+  // bilgilendirir, 0 API isteği, 0 kota harcanır.
+  if (state.settings?.voice?.sfxOnly === true) {
+    const en0 = (state.settings?.language ?? 'tr') === 'en'
+    set(
+      setSynth(state.template, {
+        status: 'done',
+        message: en0
+          ? 'SFX-only mode: no voiceover generated (0 TTS requests). Preview & MP4 export work with effects only.'
+          : 'Sadece SFX modu: seslendirme üretilmez (0 TTS isteği). Önizleme ve MP4 yalnız efektlerle çalışır.'
+      })
+    )
+    return
+  }
   // Üretim hangi şablon için başlatıldıysa sonuç YALNIZCA ona yazılır;
   // kullanıcı bu arada şablon değiştirirse başka şablona sızma olmaz.
   const targetTemplate = state.template

@@ -149,7 +149,12 @@ const withCta = (content, key) => ({
   const withAudio = M.buildQuizTimeline(withCta(M.SAMPLE_QUIZ, 'q1-cta'), opts)
   const p0 = plain.items[0]
   const w0 = withAudio.items[0]
-  ok(p0.ctaStart === undefined, 'CTA kliği yoksa cta fazı yok')
+  // v1.0.5: CTA ara ekranı seslendirmesiz modda DA görünür — klip yoksa
+  // sabit ~2.9 sn'lik pencere açılır (yumuşak animasyon + geçiş efekti).
+  ok(
+    p0.ctaStart !== undefined && p0.ctaEnd - p0.ctaStart === Math.round(2.9 * fps),
+    'v1.0.5: CTA kliği yoksa sabit ~2.9 sn CTA penceresi açılır'
+  )
   eq(plain.totalFrames, M.buildQuizTimeline(M.SAMPLE_QUIZ, opts).totalFrames, 'CTA yokken süre değişmez')
   ok(w0.ctaStart !== undefined && w0.ctaEnd !== undefined, 'CTA kliği varsa faz açılır')
   eq(w0.ctaStart, p0.countdownStart + Math.round(M.DEFAULT_RENDER.countdownSeconds * fps), 'CTA geri sayım biter bitmez başlar')
@@ -182,7 +187,10 @@ for (const [name, builder, sample, key] of [
   const withAudio = M.buildShellTimeline(withCta(M.SAMPLE_SHELL, 's1-cta'), opts)
   eq(plain.introCtaFrames, 0, 'shell: intro CTA kaldırıldı (ara ekran 1. turda)')
   eq(withAudio.introCtaFrames, 0, 'shell: intro CTA her zaman 0')
-  eq(plain.items[0].ctaStart, undefined, 'shell: CTA kliği yoksa ara ekran fazı yok')
+  ok(
+    plain.items[0].ctaStart !== undefined && plain.items[0].ctaEnd - plain.items[0].ctaStart === Math.round(2.9 * fps),
+    'shell v1.0.5: CTA kliği yoksa 1. turda sabit ~2.9 sn ara ekran'
+  )
   ok(withAudio.items[0].ctaStart !== undefined && withAudio.items[0].ctaEnd > withAudio.items[0].ctaStart, 'shell: 1. turda CTA fazı var')
   eq(withAudio.items[0].ctaStart, plain.items[0].countdownStart + Math.round(M.DEFAULT_RENDER.countdownSeconds * fps), 'shell: CTA geri sayım bitince başlar (karıştırma sonrası)')
   eq(withAudio.items[0].ctaEnd - withAudio.items[0].ctaStart, Math.round(ctaSeconds * fps) + Math.round(0.25 * fps), 'shell: ara ekran süresi = gerçek CTA klibi')
@@ -427,8 +435,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.0.4', 'sürüm etiketi 1.0.4')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.4', 'kurulum dosyası adı 1.0.4')
+eq(M.APP_VERSION, '1.0.5', 'sürüm etiketi 1.0.5')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.5', 'kurulum dosyası adı 1.0.5')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {

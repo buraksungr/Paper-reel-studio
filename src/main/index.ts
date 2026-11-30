@@ -103,7 +103,9 @@ async function createWindow() {
     backgroundColor: '#F5F3E8',
     title: 'Paper Reel Studio',
     autoHideMenuBar: true,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // v1.0.5: çerçevesiz pencere — macOS tarzı trafik ışığı düğmeleri ve
+    // sürüklenebilir üst bar uygulama içinde çizilir (renderer/App.tsx).
+    frame: false,
     webPreferences: {
       preload: resolvePreload(),
       contextIsolation: true,
@@ -114,6 +116,9 @@ async function createWindow() {
   })
 
   win.on('ready-to-show', () => win.show())
+  // Üst bardaki yeşil düğmenin simgesi (⤢ / ❐) için durum yayınlanır
+  win.on('maximize', () => win.webContents.send('window:maximizedChanged', true))
+  win.on('unmaximize', () => win.webContents.send('window:maximizedChanged', false))
   hardenWindow(win)
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
@@ -135,6 +140,21 @@ app.whenReady().then(async () => {
   registerTtsHandlers(settings)
   registerAudioHandlers(settings)
   registerRenderHandlers(settings, () => win)
+
+  // v1.0.5: pencere kontrolleri (trafik ışıkları) — güvenli preload/IPC
+  ipcMain.handle('window:minimize', () => {
+    if (!win.isDestroyed()) win.minimize()
+  })
+  ipcMain.handle('window:toggleMaximize', () => {
+    if (win.isDestroyed()) return false
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+    return win.isMaximized()
+  })
+  ipcMain.handle('window:close', () => {
+    if (!win.isDestroyed()) win.close()
+  })
+  ipcMain.handle('window:isMaximized', () => !win.isDestroyed() && win.isMaximized())
 
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),

@@ -8,6 +8,7 @@ import { buildClueTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
+import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { mulberry32 } from '@shared/shell'
@@ -62,16 +63,16 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
-        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
-          <BrandTag name={brand} />
-          <NewspaperFrame T={T} effect="halftone" photo="" revealed={false} frame={0} fps={fps} />
-          <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || T.clueFormat, 13).map((l, i) => (
-              <div key={i}>{l}</div>
-            ))}
-          </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.clipping}</div>
-        </AbsoluteFill>
+        <TopicCard
+          lang={lang}
+          channel={brand}
+          title={content.title || T.clueFormat}
+          formatLabel={T.clueFormat}
+          topic={content.introTopic ?? content.topic}
+          difficulty={content.introDifficulty}
+          theme={theme}
+          voice={voice}
+        />
       </PaperBackground>
     )
   }
@@ -135,7 +136,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} />
         ) : null}
       </AbsoluteFill>
 

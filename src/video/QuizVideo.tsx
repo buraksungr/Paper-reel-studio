@@ -16,6 +16,7 @@ import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
+import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
@@ -77,8 +78,16 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
-        <IntroCard T={T} brand={brand} title={content.title} />
-        {voice.sfxEnabled && frame < Math.round(fps) ? <Sfx file="whoosh.wav" volume={voice.sfxVolume} /> : null}
+        <TopicCard
+          lang={lang}
+          channel={brand}
+          title={content.title || T.quizFallbackTitle}
+          formatLabel={T.quizFallbackTitle}
+          topic={content.introTopic ?? content.topic}
+          difficulty={content.introDifficulty}
+          theme={theme}
+          voice={voice}
+        />
       </PaperBackground>
     )
   }
@@ -202,7 +211,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} />
         ) : null}
       </AbsoluteFill>
 

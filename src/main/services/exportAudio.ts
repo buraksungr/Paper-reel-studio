@@ -120,6 +120,8 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
 
   const pushVoice = (key: string, startFrame: number | undefined, volume: number) => {
     if (startFrame === undefined) return
+    // v1.0.5: Sadece SFX modunda (seslendirme kapalı) TTS klipleri mikse GİRMEZ
+    if (volume <= 0) return
     const rel = audioMap[key]?.file
     if (!rel) return
     const file = join(publicDir, String(rel).replace(/^\/+/, ''))
@@ -146,8 +148,9 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
   if (template === 'shell' && timeline.introCtaFrames > 0) {
     pushVoice(`${prefix}1-cta`, 0, voiceVolume)
   }
-  // Diğer şablonlarda açılış efekti
-  if (template === 'quiz') pushSfx('whoosh.wav', 0, sfxVolume)
+  // v1.0.5: açılış (giriş kartı) efektleri TÜM şablonlarda — whoosh + kağıt
+  pushSfx('whoosh.wav', 0, sfxVolume * (template === 'quiz' ? 1 : 0.7))
+  pushSfx('paper.wav', 0, sfxVolume * 0.7)
 
   const countdownSeconds = Math.max(1, Math.min(12, Math.round(render?.countdownSeconds ?? 3)))
 
@@ -157,6 +160,8 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
     pushVoice(`${prefix}${n}-question`, item.start, voiceVolume)
     // 2) Tek seferlik beğen & takip et anonsu
     if (item.ctaStart !== undefined) pushVoice(`${prefix}1-cta`, item.ctaStart, voiceVolume)
+    // v1.0.5: CTA geçiş efekti — seslendirme OLMASA DA çalar (Sadece SFX)
+    if (item.ctaStart !== undefined) pushSfx('whoosh.wav', item.ctaStart, sfxVolume * 0.6)
     // 3) Sunucu: doğru cevap anonsu (reveal'de HER ZAMAN)
     pushVoice(`${prefix}${n}-answer`, item.revealStart, voiceVolume)
 

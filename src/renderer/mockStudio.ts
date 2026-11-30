@@ -177,6 +177,16 @@ export function installMockStudio(): void {
         }
       }
     },
+    // v1.0.5: web önizlemede pencere kontrolü YOK — trafik ışıkları gizlenir,
+    // çağrılar hatasız no-op (tarayıcı penceresi küçültülemez/kapatılamaz).
+    window: {
+      native: false,
+      minimize: async () => undefined,
+      toggleMaximize: async () => false,
+      close: async () => undefined,
+      isMaximized: async () => false,
+      onMaximizeChange: () => () => undefined
+    },
     system: {
       info: async () => ({
         version: '0.1.0-web',

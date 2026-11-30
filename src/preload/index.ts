@@ -116,6 +116,22 @@ const api = {
       return () => ipcRenderer.removeListener('render:progress', listener)
     }
   },
+  /**
+   * v1.0.5: macOS tarzı pencere kontrolleri (trafik ışıkları). Electron'da
+   * gerçek IPC; web önizlemede mockStudio `native: false` ile no-op sağlar.
+   */
+  window: {
+    native: true,
+    minimize: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
+    toggleMaximize: (): Promise<boolean> => ipcRenderer.invoke('window:toggleMaximize'),
+    close: (): Promise<void> => ipcRenderer.invoke('window:close'),
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:isMaximized'),
+    onMaximizeChange: (cb: (maximized: boolean) => void): (() => void) => {
+      const listener = (_e: IpcRendererEvent, maximized: boolean) => cb(maximized)
+      ipcRenderer.on('window:maximizedChanged', listener)
+      return () => ipcRenderer.removeListener('window:maximizedChanged', listener)
+    }
+  },
   system: {
     info: (): Promise<AppInfo> => ipcRenderer.invoke('system:appInfo'),
     binaries: (): Promise<BinariesInfo> => ipcRenderer.invoke('system:binaries'),

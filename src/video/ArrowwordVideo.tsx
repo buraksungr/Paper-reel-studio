@@ -8,6 +8,7 @@ import { buildArrowword } from '@shared/arrowword'
 import { assetUrl, PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
+import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
@@ -192,7 +193,16 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       {inIntro ? (
-        <ArrowIntro T={T} brand={brand} title={content?.title || T.arrowFormat} dateline={content?.dateline ?? ''} />
+        <TopicCard
+          lang={lang}
+          channel={brand}
+          title={content?.title || T.arrowFormat}
+          formatLabel={T.arrowFormat}
+          topic={content.introTopic ?? content.topic}
+          difficulty={content.introDifficulty}
+          theme={theme}
+          voice={voice}
+        />
       ) : inOutro ? (
         <>
           <ArrowOutro T={T} brand={brand} title={content?.title || T.arrowFormat} words={layout.order.length} />
@@ -278,6 +288,7 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
                 size={cell}
                 src={photo}
                 caption={T.arrowPhoto}
+                active={activeWord?.id === layout.photo.entryId && (phase === 'prompt' || phase === 'countdown')}
               />
             ) : null}
             {/* Fotoğraf → bağlı kelimenin cevap hücrelerine net yön oku */}
@@ -323,7 +334,7 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
           {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
               süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
           {phase === 'cta' && activeItem?.ctaStart !== undefined && activeItem?.ctaEnd !== undefined ? (
-            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} />
+            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} voice={voice} />
           ) : null}
         </AbsoluteFill>
       )}
@@ -606,7 +617,9 @@ const PhotoBox: React.FC<{
   size: number
   src: string
   caption: string
-}> = ({ row, col, rows, cols, size, src, caption }) => {
+  /** v1.0.5: fotoğraf sorusu rotasyonda aktifken çerçeve kırmızı parlar */
+  active?: boolean
+}> = ({ row, col, rows, cols, size, src, caption, active }) => {
   const w = size * cols
   const h = size * rows
   return (
@@ -618,7 +631,8 @@ const PhotoBox: React.FC<{
         width: w,
         height: h,
         boxSizing: 'border-box',
-        border: `4px solid ${COLORS.ink}`,
+        border: active ? `8px solid ${COLORS.red}` : `4px solid ${COLORS.ink}`,
+        boxShadow: active ? `0 0 0 6px ${COLORS.red}33, 0 14px 0 rgba(30,30,30,0.14)` : undefined,
         backgroundColor: '#DDD8C8',
         overflow: 'hidden',
         zIndex: 5

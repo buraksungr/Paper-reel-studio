@@ -96,7 +96,13 @@ const TR = {
   emptyClue: 'Bu projede henüz kupür yok. Sağdaki editörden kupür ekleyin.',
   halftone: 'NOKTA BASKI',
   pixel: 'PİKSEL BASKI',
-  zoom: 'YAKIN KESİT'
+  zoom: 'YAKIN KESİT',
+  introTopic: 'Konu',
+  introDifficulty: 'Zorluk',
+  diffEasy: 'Kolay',
+  diffMedium: 'Orta',
+  diffHard: 'Zor',
+  diffUltra: 'Ultra Zor'
 } as const
 
 export type LabelKey = keyof typeof TR
@@ -181,11 +187,37 @@ const EN: Record<LabelKey, string> = {
   emptyClue: 'No clippings yet. Add one in the editor on the right.',
   halftone: 'HALFTONE',
   pixel: 'PIXEL PRINT',
-  zoom: 'CLOSE CROP'
+  zoom: 'CLOSE CROP',
+  introTopic: 'Topic',
+  introDifficulty: 'Difficulty',
+  diffEasy: 'Easy',
+  diffMedium: 'Medium',
+  diffHard: 'Hard',
+  diffUltra: 'Ultra Hard'
 }
 
 export function labels(lang?: string): Record<LabelKey, string> {
   return lang === 'en' ? EN : TR
+}
+
+/**
+ * v1.0.5: Giriş kartı zorluk etiketi (Konu & Zorluk ekranı + editörler).
+ * TR: Kolay/Orta/Zor/Ultra Zor · EN: Easy/Medium/Hard/Ultra Hard.
+ */
+export function difficultyLabel(lang: string | undefined, difficulty: string | undefined): string {
+  const T = labels(lang)
+  switch (difficulty) {
+    case 'easy':
+      return T.diffEasy
+    case 'hard':
+      return T.diffHard
+    case 'ultra':
+      return T.diffUltra
+    case 'medium':
+      return T.diffMedium
+    default:
+      return T.diffMedium
+  }
 }
 
 /** Sunucu kalıpları (seslendirme metinleri, altyazı DEĞİL). */

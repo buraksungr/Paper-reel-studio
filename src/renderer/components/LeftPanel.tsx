@@ -417,8 +417,16 @@ export const LeftPanel: React.FC = () => {
           <span className="val">%{Math.round(voice.sfxVolume * 100)}</span>
         </div>
         <div className="row" style={{ marginTop: 8, gap: 14 }}>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 600 }}>
-            <input type="checkbox" checked={voice.enabled} onChange={(e) => patchSettings({ voice: { enabled: e.target.checked } })} />
+          <label
+            style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 600, opacity: voice.sfxOnly ? 0.55 : 1 }}
+            title={voice.sfxOnly ? 'Sadece SFX modunda seslendirme kapalıdır (sağ panelden değiştirin)' : undefined}
+          >
+            <input
+              type="checkbox"
+              checked={voice.enabled && !voice.sfxOnly}
+              disabled={voice.sfxOnly}
+              onChange={(e) => patchSettings({ voice: { enabled: e.target.checked, sfxOnly: false } })}
+            />
             Seslendirme
           </label>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 600 }}>

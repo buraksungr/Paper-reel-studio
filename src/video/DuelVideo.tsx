@@ -8,6 +8,7 @@ import { buildDuelTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
+import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
@@ -88,20 +89,16 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
-        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 40, padding: 90, boxSizing: 'border-box' }}>
-          <BrandTag name={brand} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 26 }}>
-            <DuelMiniCard letter="A" />
-            <RedBadge label="" value="VS" size={150} rotate={-10} />
-            <DuelMiniCard letter="B" />
-          </div>
-          <div style={{ ...display, fontSize: 96, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(title, 13).map((l, i) => (
-              <div key={i}>{l}</div>
-            ))}
-          </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.duelFormat}</div>
-        </AbsoluteFill>
+        <TopicCard
+          lang={lang}
+          channel={brand}
+          title={title || T.duelFormat}
+          formatLabel={T.duelFormat}
+          topic={content.introTopic ?? content.topic}
+          difficulty={content.introDifficulty}
+          theme={theme}
+          voice={voice}
+        />
       </PaperBackground>
     )
   }
@@ -199,7 +196,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} />
         ) : null}
       </AbsoluteFill>
 

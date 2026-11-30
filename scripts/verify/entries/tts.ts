@@ -18,8 +18,10 @@ export {
   isWavBuffer,
   localKeyPoolPort,
   toAttemptInfo,
-  TTS_KEY_BACKOFF_MS
+  TTS_KEY_BACKOFF_MS,
+  ttsRequestBody
 } from '../../../src/main/services/ttsCore'
+export { sanitizeTtsText, ttsContents } from '../../../src/shared/ttsText'
 export {
   parseApiKeys,
   maskApiKey,

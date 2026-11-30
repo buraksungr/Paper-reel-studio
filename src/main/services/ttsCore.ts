@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolveFfmpeg } from './binaries'
 import { GEMINI_TTS_MODELS, isGeminiTtsModel } from '@shared/demo'
+import { sanitizeTtsText, ttsContents } from '@shared/ttsText'
 import {
   acquireKey,
   classifyGeminiError,
@@ -310,37 +311,38 @@ export function toAttemptInfo(err: unknown, model?: string, keyIndex?: number): 
  * Payload güncel GenerateContent TTS spesifikasyonuyla birebir:
  * `generationConfig.responseModalities: ["AUDIO"]` +
  * `generationConfig.speechConfig.voiceConfig` (modele göre `voice` veya
- * `prebuiltVoiceConfig.voiceName`).
+ * `prebuiltVoiceConfig.voiceName`). v1.0.5: `contents` yalnızca çıplak
+ * cümledir — talimat metinleri asla seslendirilmez (sanitizeTtsText).
  */
+/**
+ * v1.0.5: Gemini TTS istek gövdesi — `contents` YALNIZCA çıplak cümleyi
+ * taşır (rol/ton/talimat önekleri sesli okunmasın diye). `systemInstruction`
+ * HİÇ kullanılmaz; ses kimliği yalnızca `speechConfig.voiceConfig`'tedir.
+ * Payload saf bir fonksiyondur; birim testi talimat sızıntısını kilitler.
+ */
+export function ttsRequestBody(text: string, voiceConfig: Record<string, unknown>): Record<string, unknown> {
+  return {
+    contents: ttsContents(text),
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: { voiceConfig }
+    }
+  }
+}
+
 async function geminiTtsOnce(
   params: VoiceParams,
   model: string,
   apiKey: string,
   voiceConfig: Record<string, unknown>
 ): Promise<Buffer> {
-  const voice = params.voice || 'Sadaltager'
-  const rate = Math.max(0.6, Math.min(1.6, params.rate || 1))
-  const en = params.language === 'en'
-  const speedHint = en
-    ? rate > 1.06
-      ? 'Speak a little faster, with energy.'
-      : rate < 0.94
-        ? 'Speak calmly and slowly.'
-        : 'Speak at a natural game-show host pace.'
-    : rate > 1.06
-      ? 'Biraz hızlı ve enerjik konuş.'
-      : rate < 0.94
-        ? 'Sakin ve yavaş konuş.'
-        : 'Doğal bir sunucu temposunda konuş.'
-  const prompt = en
-    ? `Read this like a warm, clear English quiz-show host:
-${params.text}
-
-${speedHint} Read only the text; do not add titles, notes or any other language.`
-    : `Türkçe bir bilgi yarışması sunucusu gibi, sıcak ve net bir tonda oku:
-${params.text}
-
-${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle ekleme.`
+  const text = sanitizeTtsText(params.text)
+  if (!text) {
+    throw new GeminiTtsError('Seslendirilecek metin boş (talimat/etiket dışında okunacak cümle yok).', {
+      reason: 'bad-request',
+      model
+    })
+  }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
@@ -353,13 +355,7 @@ ${speedHint} Sadece metni oku; açıklama, başlık veya İngilizce cümle eklem
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl.signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig }
-        }
-      })
+      body: JSON.stringify(ttsRequestBody(text, voiceConfig))
     })
   } catch (err) {
     clearTimeout(timer)
@@ -551,7 +547,7 @@ export async function edgeTts(params: VoiceParams): Promise<Buffer> {
     if (m) prosody.pitch = `${m[1]}Hz`
   }
   await tts.setMetadata(voice.split('|')[0], mod.OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, { voiceLocale: locale })
-  const { audioStream } = tts.toStream(params.text, prosody)
+  const { audioStream } = tts.toStream(sanitizeTtsText(params.text), prosody)
   const chunks: Buffer[] = []
   await new Promise<void>((resolve, reject) => {
     audioStream.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)))
@@ -642,7 +638,7 @@ export async function sapiTts(params: {
   outFile: string
 }): Promise<Buffer> {
   if (process.platform !== 'win32') throw new Error('Yerel seslendirme (Windows SAPI) yalnızca Windows’ta kullanılabilir.')
-  const text = (params.text ?? '').trim()
+  const text = sanitizeTtsText(params.text)
   if (!text) throw new Error('SAPI: seslendirilecek metin boş.')
   const { writeFileSync: wf, mkdtempSync } = await import('node:fs')
   const { join } = await import('node:path')

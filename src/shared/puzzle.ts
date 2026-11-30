@@ -12,7 +12,7 @@
 import { asArray, asObject, asString } from './safe'
 import type { CrosswordClue, CrosswordContent, CrosswordValidation, PlacedEntry } from './types'
 
-interface Cell {
+export interface Cell {
   letter: string
   across: boolean
   down: boolean
@@ -20,7 +20,7 @@ interface Cell {
   crossings: number
 }
 
-type Grid = Map<string, Cell>
+export type Grid = Map<string, Cell>
 
 const key = (r: number, c: number) => `${r}:${c}`
 
@@ -46,14 +46,14 @@ export function normalizeAnswer(input: string): string {
   return out
 }
 
-interface Placement {
+export interface Placement {
   row: number
   col: number
   direction: 'across' | 'down'
 }
 
 /** Bir kelimenin geçerli biçimde yerleştirilip yerleştirilemeyeceğini test eder. */
-function canPlace(
+export function canPlace(
   grid: Grid,
   answer: string,
   row: number,
@@ -91,7 +91,7 @@ function canPlace(
   return { ok: true, crossings }
 }
 
-function applyPlacement(
+export function applyPlacement(
   grid: Grid,
   answer: string,
   placement: Placement
@@ -118,7 +118,7 @@ function applyPlacement(
   }
 }
 
-function boundsOf(grid: Grid) {
+export function boundsOf(grid: Grid) {
   let minR = Infinity
   let maxR = -Infinity
   let minC = Infinity

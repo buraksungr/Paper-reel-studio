@@ -206,7 +206,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     rate: 1,
     volume: 1,
     sfxEnabled: true,
-    sfxVolume: 0.55
+    sfxVolume: 0.55,
+    // v1.0.5: iki konumlu ses modu — varsayılan "Seslendirme + SFX"
+    sfxOnly: false
   }
 }
 

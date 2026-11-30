@@ -6,6 +6,7 @@
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import type {
   AppSettings,
+  Difficulty,
   ArrowDirection,
   ArrowwordProjectContent,
   ClueEffect,
@@ -39,6 +40,20 @@ const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
   return out
 }
 
+/**
+ * v1.0.5: Giriş kartı (Konu & Zorluk) alanları — normalizasyonda KORUNUR.
+ * Boş konu yazılmaz (video başlığa düşer); geçersiz zorluk yok sayılır.
+ */
+const introMeta = (raw: unknown): { introTopic?: string; introDifficulty?: Difficulty } => {
+  const c = asRecord(raw)
+  const out: { introTopic?: string; introDifficulty?: Difficulty } = {}
+  const topic = asString(c.introTopic, '').trim()
+  if (topic) out.introTopic = topic.slice(0, 80)
+  const d = asString(c.introDifficulty, '')
+  if (d === 'easy' || d === 'medium' || d === 'hard' || d === 'ultra') out.introDifficulty = d
+  return out
+}
+
 /** Eski/eksik şemalı ayar kayıtlarını varsayılanlarla birleştirir. */
 export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettings {
   const r = asRecord(raw)
@@ -54,7 +69,12 @@ export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettin
     lastExportDir: typeof r.lastExportDir === 'string' ? r.lastExportDir : defaults.lastExportDir,
     theme: { ...defaults.theme, ...theme } as AppSettings['theme'],
     render,
-    voice: { ...defaults.voice, ...voice } as AppSettings['voice']
+    voice: {
+      ...defaults.voice,
+      ...voice,
+      // v1.0.5: "Sadece SFX" modu — bozuk kayıtlarda asla true'ya yapışmaz
+      sfxOnly: voice.sfxOnly === true
+    } as AppSettings['voice']
   }
   return next
 }
@@ -78,6 +98,7 @@ export function normalizeQuizContent(raw: unknown): QuizProjectContent {
         }
       })
       .slice(0, 8),
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -97,6 +118,7 @@ export function normalizeCrosswordContent(raw: unknown): CrosswordProjectContent
         answer: asString(k.answer, 'CEVAP').toUpperCase()
       }))
       .slice(0, 12),
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -122,6 +144,7 @@ export function normalizeDuelContent(raw: unknown): DuelProjectContent {
         b: side(d.b, 'B')
       }))
       .slice(0, 6),
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -144,6 +167,7 @@ export function normalizeOrderContent(raw: unknown): OrderProjectContent {
           .slice(0, 4)
       }))
       .slice(0, 4),
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -162,6 +186,7 @@ export function normalizeShellContent(raw: unknown): ShellProjectContent {
   return {
     title: asString(c.title, 'TOP HANGİ BARDAKTA?'),
     rounds: rounds.length ? rounds : [{ id: 'r-1', label: '1. TUR', speed: 'medium', swaps: 4, seed: 1234 }],
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -179,6 +204,7 @@ export function normalizeClueContent(raw: unknown): ClueProjectContent {
         photo: asString(k.photo)
       }))
       .slice(0, 5),
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -204,7 +230,10 @@ export function normalizeArrowwordContent(raw: unknown): ArrowwordProjectContent
     dateline: asString(c.dateline, ''),
     photo: asString(c.photo, ''),
     photoEntryId: asString(c.photoEntryId, ''),
+    // v1.0.5: "Fotoğraf Kullan" — varsayılan açık; false ise boş çerçeve YOK
+    photoEnabled: c.photoEnabled !== false,
     entries,
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }
@@ -225,6 +254,7 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
     title: asString(c.title, 'BİLGİ ÇARKI'),
     wheelSize: Math.max(4, Math.min(28, asNumber(c.wheelSize, 7))),
     rounds,
+    ...introMeta(c),
     audio: audioMap(c.audio)
   }
 }

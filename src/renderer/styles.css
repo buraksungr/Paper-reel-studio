@@ -80,6 +80,80 @@ body {
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   backdrop-filter: blur(20px) saturate(1.6);
   border-bottom: 1px solid var(--border);
+  /* v1.0.5: çerçevesiz pencere — üst barın boş alanları sürüklenebilir */
+  -webkit-app-region: drag;
+}
+
+/* Tıklanabilir TÜM kontroller sürükleme bölgesinden muaftır */
+.topbar button,
+.topbar input,
+.topbar select,
+.topbar a,
+.topbar .segmented,
+.topbar .traffic-lights,
+.topbar .logo-img,
+.topbar h1,
+.topbar .version-badge {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------------- macOS trafik ışıkları (v1.0.5) ---------------- */
+
+.traffic-lights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding-right: 2px;
+}
+
+.traffic-lights .tl {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: filter 0.15s ease, background 0.15s ease;
+}
+
+.traffic-lights .tl span {
+  opacity: 0;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.55);
+  transition: opacity 0.12s ease;
+  user-select: none;
+}
+
+.traffic-lights:hover .tl span {
+  opacity: 1;
+}
+
+.tl-close { background: #ff5f56; }
+.tl-min { background: #ffbd2e; }
+.tl-max { background: #27c93f; }
+.tl:hover { filter: brightness(1.08); }
+.tl:active { filter: brightness(0.9); }
+
+/* Pencere odağı kaybolunca macOS gibi soluklaşır */
+.traffic-lights.blurred .tl {
+  background: #d5d3cb;
+}
+.traffic-lights.blurred .tl span {
+  display: none;
+}
+
+/* Gerçek şeffaf PNG uygulama logosu (v1.0.5) */
+.logo-img {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: block;
+  pointer-events: none;
 }
 
 .topbar .logo {

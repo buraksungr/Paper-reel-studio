@@ -5,10 +5,11 @@ import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { RenderSettings, ShellProjectContent, ShellRound, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildShellTimeline, countdownEndOf, shellShuffleSeconds } from '@shared/timeline'
-import { shellBallCup, shellMoves, shellSlotsAt } from '@shared/shell'
+import { shellBallCup, shellMoves, shellRoundChain, shellSlotsFrom, type ShellSlots } from '@shared/shell'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
+import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
@@ -62,8 +63,14 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   const shellRounds = asArray<ShellRound>(content?.rounds)
   const round = shellRounds[activeIndex] ?? shellRounds[0]
   // Hook'lar her zaman aynı sırada çağrılır (erken return'den önce)
-  const moves = useMemo(() => (round ? shellMoves(round) : []), [round])
-  const ballCup = useMemo(() => (round ? shellBallCup(round) : 0), [round])
+  // v1.0.5: TURLAR ARASI KESİNTİSİZ DEVAM — zincir slot dizisini ve topun
+  // bardağını turlar boyunca TAŞIR (açılan bardak yerinde kapanır, sonraki
+  // tur bir öncekinin bittiği diziden karışmaya başlar, her tur daha hızlı).
+  const chain = useMemo(() => shellRoundChain(content), [content])
+  const chainRound = chain[Math.max(0, activeIndex)]
+  const moves = useMemo(() => chainRound?.moves ?? (round ? shellMoves(round, Math.max(0, activeIndex)) : []), [chainRound, round, activeIndex])
+  const ballCup = useMemo(() => chainRound?.ballCup ?? (round ? shellBallCup(round) : 0), [chainRound, round])
+  const startSlots: ShellSlots = chainRound?.startSlots ?? [0, 1, 2]
 
   if (!shellRounds.length || !round) {
     return <EmptyState label={T.shellFormat} hint={T.emptyShell} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
@@ -94,9 +101,9 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   const shuffleElapsed = (frame - shuffleStartFrame) / fps
 
   /** Karıştırma bittiğindeki kesin slot dizisi (final açılışın tek kaynağı) */
-  const finalSlots = shellSlotsAt(moves, Number.POSITIVE_INFINITY)
-  /** Kazanan KONUM: her zaman slots.indexOf(ballCup) */
-  const winningSlot = Math.max(0, finalSlots.indexOf(ballCup))
+  const finalSlots = chainRound?.endSlots ?? shellSlotsFrom(startSlots, moves, Number.POSITIVE_INFINITY)
+  /** Kazanan KONUM: her zaman slots.indexOf(ballCup) — zincirde %100 tutarlı */
+  const winningSlot = chainRound?.winningSlot ?? Math.max(0, finalSlots.indexOf(ballCup))
 
   /**
    * Her bardağın o anki POZU — slot dizisinden türetilir (tek kaynak).
@@ -104,9 +111,10 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
    * biri ÖNDEDİR (yay aşağı, scale > 1, z üstte), diğeri ARKADA (yay yukarı).
    */
   const cupPose = (cup: number): { x: number; y: number; scale: number; z: number; depth: number } => {
-    const initialX = SLOT_X[cup] ?? 415
+    const initialX = SLOT_X[startSlots.indexOf(cup) >= 0 ? startSlots.indexOf(cup) : cup] ?? 415
     if (!item || shuffleElapsed <= 0) return { x: initialX, y: 0, scale: 1, z: 10, depth: 0 }
-    const slots: [number, number, number] = [0, 1, 2]
+    // v1.0.5: karıştırma turun TAŞIDIĞI slot dizisinden başlar (reset yok)
+    const slots: [number, number, number] = [startSlots[0], startSlots[1], startSlots[2]]
     for (const m of moves) {
       const t0 = m.at
       const t1 = m.at + m.dur
@@ -153,24 +161,16 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   if (inIntro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
-        <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 46, padding: 90, boxSizing: 'border-box' }}>
-          <BrandTag name={brand} />
-          {/* numarasız ters bardak siluetleri */}
-          <div style={{ display: 'flex', gap: 30, alignItems: 'flex-end' }}>
-            {[0, 1, 2].map((n) => (
-              <svg key={n} width={150} height={192} viewBox="0 0 250 320">
-                <MiniCup winner={false} uid={`intro${n}`} />
-              </svg>
-            ))}
-          </div>
-          <div style={{ width: 110, height: 110, borderRadius: '50%', backgroundColor: COLORS.red, border: `6px solid ${COLORS.ink}` }} />
-          <div style={{ ...display, fontSize: 92, lineHeight: 0.98, textAlign: 'center' }}>
-            {wrapBalanced(content.title || T.shellTitle, 13).map((l, i) => (
-              <div key={i}>{l}</div>
-            ))}
-          </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.28em' }}>{T.shellFormat}</div>
-        </AbsoluteFill>
+        <TopicCard
+          lang={lang}
+          channel={brand}
+          title={content.title || T.shellTitle}
+          formatLabel={T.shellFormat}
+          topic={content.introTopic ?? content.topic}
+          difficulty={content.introDifficulty}
+          theme={theme}
+          voice={voice}
+        />
       </PaperBackground>
     )
   }
@@ -202,7 +202,8 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   const positionLabels = [T.shellPosLeft, T.shellPosMiddle, T.shellPosRight]
   const showPositions = phase === 'countdown' || phase === 'cta' || phase === 'reveal'
   /** top şu an hangi slotta? (shuffle sırasında bardağın altında gizli) */
-  const ballSlotNow = phase === 'reveal' ? winningSlot : Math.max(0, shellSlotsAt(moves, shuffleElapsed).indexOf(ballCup))
+  const ballSlotNow =
+    phase === 'reveal' ? winningSlot : Math.max(0, shellSlotsFrom(startSlots, moves, shuffleElapsed).indexOf(ballCup))
 
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
@@ -259,10 +260,16 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
           const isWinnerCup = phase === 'reveal' && cup === ballCup
           const pose = cupPose(cup)
           const lift = isWinnerCup ? interpolate(revealLift, [0, 1], [0, -230]) : 0
-          // drop: tüm bardaklar kalkık başlar, top görünür, sonra sırayla inerler
+          // drop: 1. turda tüm bardaklar kalkık başlar, top görünür, sırayla
+          // inerler. v1.0.5: 2.+ turlarda bardaklar ZATEN yerinde kapalıdır;
+          // yalnızca cevap anında açılan bardak TOPUN ÜSTÜNE YERİNDE kapanır.
           const drop =
             phase === 'drop'
-              ? interpolate(spring({ frame: frame - item.start, fps, delay: 6 + cup * 3, config: { damping: 13, mass: 0.9 } }), [0, 1], [-260, 0])
+              ? activeIndex > 0
+                ? cup === ballCup
+                  ? interpolate(spring({ frame: frame - item.start, fps, delay: 4, config: { damping: 13, mass: 0.9 } }), [0, 1], [-230, 0])
+                  : 0
+                : interpolate(spring({ frame: frame - item.start, fps, delay: 6 + cup * 3, config: { damping: 13, mass: 0.9 } }), [0, 1], [-260, 0])
               : 0
           const liftNorm = Math.max(0, Math.min(1, (-lift - drop) / 230))
           return (
@@ -341,7 +348,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
         {/* CTA ara ekranı — yalnızca 1. turun karıştırması bitip cevap
             açılmadan önce, CTA ses klibine birebir senkron */}
         {phase === 'cta' && item.ctaStart !== undefined && item.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} />
         ) : null}
       </AbsoluteFill>
 
