@@ -29,7 +29,9 @@ const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
   for (const [k, v] of Object.entries(rec)) {
     const a = asRecord(v)
     out[k] = {
-      kind: a.kind === 'answer' ? 'answer' : a.kind === 'cta' ? 'cta' : 'question',
+      // v1.0.3: 'outro' (kapanış sunucu anonsu) da geçerli bir klip türüdür
+      kind:
+        a.kind === 'answer' ? 'answer' : a.kind === 'cta' ? 'cta' : a.kind === 'outro' ? 'outro' : 'question',
       file: asString(a.file),
       durationSeconds: asNumber(a.durationSeconds, 0)
     }

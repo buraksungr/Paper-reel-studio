@@ -25,7 +25,9 @@ import type {
   ShellRound,
   ClueItem,
   ArrowEntry,
-  PassaparolaRound
+  PassaparolaRound,
+  SyncedAudio,
+  VoiceClipKind
 } from '@shared/types'
 import { TEMPLATE_IDS } from '@shared/types'
 import {
@@ -43,6 +45,8 @@ import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellWinningSlot } from '@shared/shell'
+import { answerLine, pairPhrase } from '@shared/script'
+import { scriptLineLabel } from './scriptLabels'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings } from '@shared/normalize'
 
@@ -106,6 +110,11 @@ interface StudioState extends ContentSlots {
   /** Şablon değiştiğinde artar → tüm önizleme sesleri durdurulur */
   audioEpoch: number
   /**
+   * Şu anda tek başına üretilen klip anahtarı (satır bazlı "↻" düğmesi
+   * çalışırken yalnızca o satır meşgul görünür). Toplu üretimde null.
+   */
+  synthBusyKey: string | null
+  /**
    * Şablon başına düzenlenmiş sunucu scripti (anahtar → metin).
    * Boş/olmayan her satır TTS'te otomatik üretilen metnin YERİNE geçer.
    */
@@ -142,6 +151,10 @@ interface StudioState extends ContentSlots {
   notify: (msg: string | null) => void
   generate: (topic: string, count: number) => Promise<void>
   synthesize: () => Promise<void>
+  /** v1.0.3: YALNIZCA bu klibi yeniden üret ("↻ Bu klibi yenile") */
+  synthesizeClip: (key: string) => Promise<void>
+  /** v1.0.3: yalnızca üretilememiş klipleri tamamla ("Eksikleri Tamamla") */
+  synthesizeMissing: () => Promise<void>
   applyProgress: (ev: RenderProgressEvent) => void
   startExport: () => Promise<void>
   cancelExport: () => Promise<void>
@@ -200,14 +213,18 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
  * - Anahtarlar zaman çizelgesinin beklediği biçimdedir: `q1-question`,
  *   `q1-cta`, `q1-answer`.
  */
-export type VoiceItemKind = 'question' | 'answer' | 'cta'
+/** Seslendirme satırı türü (shared/types ile aynı: question | answer | cta | outro) */
+export type VoiceItemKind = VoiceClipKind
 
 export function voiceItemsFor(
   state: Pick<StudioState, 'template' | 'settings'> &
     ContentSlots & { scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>> }
 ): Array<{ key: string; kind: VoiceItemKind; text: string }> {
   const lang = state.settings?.language ?? 'tr'
-  const H = hostLines(lang)
+  const en = lang === 'en'
+  // CTA cümlesi kanal adıyla akıcı biçimde kurulur (v1.0.3)
+  const channel = channelFor(lang, state.settings?.channelTr, state.settings?.channelEn)
+  const H = hostLines(lang, channel)
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
   const items: Array<{ key: string; kind: VoiceItemKind; text: string }> = []
   const push = (key: string, kind: VoiceItemKind, text: string) => {
@@ -219,15 +236,21 @@ export function voiceItemsFor(
     asArray<QuizQuestion>(state.quiz?.questions).forEach((q, i) => {
       const base = `q${i + 1}`
       const opts = asArray<QuizOption>(q?.options)
-      const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' '
-      )
+      const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' ')
       push(`${base}-question`, 'question', `${q?.question ?? ''} ${readOptions}`)
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
       const correct = opts.find((o) => o?.correct)
+      // v1.0.3: cevap YALNIZCA BİR KEZ okunur — `explanation` cevabı
+      // tekrar ediyorsa ("Cevap: 7 gram") ASLA eklenmez.
       push(
         `${base}-answer`,
         'answer',
-        `${i === 0 ? H.answerFirst : H.answerNext}: ${correct?.text ?? ''}.${q?.explanation ? ` ${q.explanation}` : ''}`
+        answerLine({
+          lead: i === 0 ? H.answerFirst : H.answerNext,
+          answer: correct?.text ?? '',
+          explanation: q?.explanation,
+          lang
+        })
       )
     })
   } else if (state.template === 'crossword') {
@@ -236,7 +259,7 @@ export function voiceItemsFor(
       const base = `c${i + 1}`
       push(`${base}-question`, 'question', c?.clue ?? '')
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', `${H.crossAnswer}: ${c?.answer ?? ''}.`)
+      push(`${base}-answer`, 'answer', answerLine({ lead: H.crossAnswer, answer: c?.answer ?? '', lang }))
     })
   } else if (state.template === 'duel') {
     asArray<DuelItem>(state.duel?.items).forEach((d, i) => {
@@ -259,7 +282,12 @@ export function voiceItemsFor(
         `${d?.question ?? ''} ${H.duelChoices(a?.label ?? '', b?.label ?? '')}`
       )
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', `${H.duelAnswer}: ${winner?.label ?? ''}, ${winner?.display ?? ''}.`)
+      // "Ahmet, Ahmet." diye tekrar olmasın: etiket + gösterim tekilleştirilir
+      push(
+        `${base}-answer`,
+        'answer',
+        answerLine({ lead: H.duelAnswer, answer: pairPhrase(winner?.label ?? '', winner?.display ?? ''), lang })
+      )
     })
   } else if (state.template === 'order') {
     asArray<OrderItem>(state.order?.items).forEach((o, i) => {
@@ -272,7 +300,11 @@ export function voiceItemsFor(
       push(
         `${base}-answer`,
         'answer',
-        `${H.orderAnswer}: ${sorted.map((e, j) => `${j + 1}: ${e?.label ?? ''}, ${e?.display ?? ''}`).join('. ')}.`
+        answerLine({
+          lead: H.orderAnswer,
+          answer: sorted.map((e, j) => `${j + 1}: ${pairPhrase(e?.label ?? '', e?.display ?? '')}`).join('. '),
+          lang
+        })
       )
     })
   } else if (state.template === 'shell') {
@@ -290,7 +322,7 @@ export function voiceItemsFor(
       const base = `a${i + 1}`
       push(`${base}-question`, 'question', e?.clue ?? '')
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', `${H.arrowAnswer}: ${e?.answer ?? ''}.`)
+      push(`${base}-answer`, 'answer', answerLine({ lead: H.arrowAnswer, answer: e?.answer ?? '', lang }))
     })
   } else if (state.template === 'passaparola') {
     const rounds = sanitizeRounds(state.passaparola, state.settings?.language ?? 'tr')
@@ -299,16 +331,21 @@ export function voiceItemsFor(
       // Sunucu her turda harfi ve tanımı okur: "B harfiyle başlar: …"
       push(`${base}-question`, 'question', `${ruleLabel(r, lang)}: ${r?.clue ?? ''}`)
       if (i === 0) push(`${base}-cta`, 'cta', H.passCta)
-      push(`${base}-answer`, 'answer', `${H.passAnswer}: ${r?.answer ?? ''}.`)
+      push(`${base}-answer`, 'answer', answerLine({ lead: H.passAnswer, answer: r?.answer ?? '', lang }))
     })
   } else {
     asArray<ClueItem>(state.clue?.items).forEach((k, i) => {
       const base = `k${i + 1}`
       push(`${base}-question`, 'question', k?.hint ?? '')
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', `${H.clueAnswer}: ${k?.name ?? ''}.`)
+      push(`${base}-answer`, 'answer', answerLine({ lead: H.clueAnswer, answer: k?.name ?? '', lang }))
     })
   }
+
+  // v1.0.3: KAPANIŞ (OUTRO) sunucu anonsu — tüm şablonlarda tek ortak satır.
+  // Kapanış ekranı ("NE KADAR BİLDİN?") artık sessiz değil; süre bu klibin
+  // gerçek uzunluğuna (+0.4 sn) senkronlanır (shared/timeline outroFramesFor).
+  if (items.length > 0) push('outro', 'outro', H.outro)
 
   // Kullanıcının düzenlediği sunucu scripti otomatik metnin yerine geçer
   const scripts = state.scriptByTemplate?.[state.template]
@@ -319,6 +356,49 @@ export function voiceItemsFor(
     }
   }
   return items
+}
+
+/** Aktif şablonun ses haritası (content.audio). */
+export function audioMapFor(state: SlotsOnly): Record<string, SyncedAudio> {
+  const slot = slotFor(state.template)
+  return ((state[slot] as { audio?: Record<string, SyncedAudio> } | undefined)?.audio ?? {}) as Record<
+    string,
+    SyncedAudio
+  >
+}
+
+/** Bu klip hazır mı? (dosya var ve boş değil) */
+export function isClipReady(state: SlotsOnly, key: string): boolean {
+  const rec = audioMapFor(state)[key]
+  return Boolean(rec && typeof rec.file === 'string' && rec.file.trim().length > 0)
+}
+
+/**
+ * ÜRETİLEMEMİŞ klip anahtarları (v1.0.3).
+ * Boş/başarısız TTS sonucu sessizce yutulmaz: bu liste hem arayüzdeki
+ * "⚠ Üretilemedi" rozetini hem de "Eksikleri Tamamla" eylemini besler.
+ */
+export function missingVoiceKeysFor(
+  state: Pick<StudioState, 'template' | 'settings'> & ContentSlots & {
+    scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>>
+  }
+): string[] {
+  const map = audioMapFor(state)
+  return voiceItemsFor(state)
+    .filter((it) => !(map[it.key]?.file ?? '').trim())
+    .map((it) => it.key)
+}
+
+/** Eksik kliplerin kullanıcıya okunabilir adları ("2. Soru", "Kapanış (Outro)"). */
+export function missingClipLabels(
+  state: Pick<StudioState, 'template' | 'settings'> & ContentSlots & {
+    scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>>
+  },
+  keys: string[]
+): string[] {
+  const en = (state.settings?.language ?? 'tr') === 'en'
+  const byKey = new Map(voiceItemsFor(state).map((it) => [it.key, it.kind]))
+  return keys.map((k) => scriptLineLabel(k, byKey.get(k) ?? 'answer', en))
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
@@ -337,6 +417,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   synthByTemplate: emptySynthMap(),
   revisionByTemplate: emptyRevisionMap(),
   audioEpoch: 0,
+  synthBusyKey: null,
   scriptByTemplate: {},
   safeZone: true,
   difficulty: 'medium',
@@ -487,50 +568,30 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
 
   synthesize: async () => {
+    await synthKeys(get, set, null)
+  },
+
+  /** Tek klibi yeniden üret — tüm videoyu yeniden seslendirmez. */
+  synthesizeClip: async (key) => {
+    if (!key) return
+    await synthKeys(get, set, [key])
+  },
+
+  /** Yalnızca eksik/üretilememiş klipleri üret. */
+  synthesizeMissing: async () => {
     const state = get()
-    // Üretim hangi şablon için başlatıldıysa sonuç YALNIZCA ona yazılır;
-    // kullanıcı bu arada şablon değiştirirse başka şablona sızma olmaz.
-    const targetTemplate = state.template
-    const items = voiceItemsFor(state)
-    if (items.length === 0) return
-    const { settings } = state
-    set(setSynth(targetTemplate, { status: 'working', message: `Seslendirme üretiliyor (0/${items.length})…` }))
-    try {
-      const pack = await window.studio.audio.synthPack({
-        engine: settings.voice.engine,
-        language: settings.language,
-        voice: settings.voice.engine === 'gemini' ? settings.voice.geminiVoice : settings.voice.edgeVoice,
-        rate: settings.voice.rate,
-        volume: settings.voice.volume,
-        apiKey: settings.apiKey || undefined,
-        model: settings.geminiModel,
-        items
-      })
-      const map: Record<string, { kind: VoiceItemKind; file: string; durationSeconds: number }> = {}
-      for (const f of pack.files) {
-        if (f.file) map[f.key] = { kind: f.kind, file: f.file, durationSeconds: f.durationSeconds }
-      }
-      const slot = slotFor(targetTemplate)
-      const current = get()[slot] as { audio?: unknown }
+    const keys = missingVoiceKeysFor(state)
+    const en = (state.settings?.language ?? 'tr') === 'en'
+    if (keys.length === 0) {
       set(
-        bumpPatch(targetTemplate, {
-          [slot]: { ...(current as object), audio: map }
-        } as Partial<ContentSlots>)
-      )
-      set(
-        setSynth(targetTemplate, {
-          status: pack.ok ? 'done' : 'error',
-          message: pack.summary ?? (pack.ok ? 'Ses dosyaları üretildi.' : pack.warnings[0] ?? 'Ses üretilemedi.')
+        setSynth(state.template, {
+          status: 'done',
+          message: en ? 'All clips are ready — nothing missing.' : 'Tüm klipler hazır — eksik yok.'
         })
       )
-    } catch (err) {
-      set(
-        setSynth(targetTemplate, {
-          status: 'error',
-          message: err instanceof Error ? err.message : String(err)
-        })
-      )
+      return
     }
+    await synthKeys(get, set, keys)
   },
 
   applyProgress: (ev) => {
@@ -610,6 +671,111 @@ function setSynth(template: TemplateId, state: SynthUiState): (s: StudioState) =
   return (s) => ({
     synthByTemplate: { ...s.synthByTemplate, [template]: state }
   })
+}
+
+/**
+ * Ses paketini üretir ve sonucu YALNIZCA hedef şablonun `content.audio`
+ * haritasına BİRLEŞTİREREK yazar (v1.0.3).
+ *
+ * - `keys === null` → tüm satırlar ("Seslendirmeyi Üret / Yenile")
+ * - `keys` verilirse → yalnızca o satırlar ("↻ Bu klibi yenile",
+ *   "Eksikleri Tamamla"); diğer klipler KORUNUR.
+ * - Başarısız klip sessizce yutulmaz: `⚠ Üretilemedi` rozeti + eksik listesi
+ *   ("X/Y klip üretildi, şu klipler eksik: 2. Soru, 3. Soru — 'Eksikleri
+ *   Tamamla'ya basın") kullanıcıya gösterilir.
+ */
+async function synthKeys(
+  get: () => StudioState,
+  set: (partial: Partial<StudioState> | ((s: StudioState) => Partial<StudioState>)) => void,
+  keys: string[] | null
+): Promise<void> {
+  const state = get()
+  // Üretim hangi şablon için başlatıldıysa sonuç YALNIZCA ona yazılır;
+  // kullanıcı bu arada şablon değiştirirse başka şablona sızma olmaz.
+  const targetTemplate = state.template
+  const all = voiceItemsFor(state)
+  const wanted = keys && keys.length > 0 ? new Set(keys) : null
+  const items = wanted ? all.filter((it) => wanted.has(it.key)) : all
+  if (items.length === 0) return
+  const { settings } = state
+  const en = (settings?.language ?? 'tr') === 'en'
+  const busyKey = items.length === 1 ? items[0].key : null
+  set({ synthBusyKey: busyKey })
+  set(
+    setSynth(targetTemplate, {
+      status: 'working',
+      message: busyKey
+        ? en
+          ? `Regenerating clip: ${scriptLineLabel(busyKey, items[0].kind, en)}…`
+          : `Klip yeniden üretiliyor: ${scriptLineLabel(busyKey, items[0].kind, en)}…`
+        : en
+          ? `Synthesizing voice (0/${items.length})…`
+          : `Seslendirme üretiliyor (0/${items.length})…`
+    })
+  )
+  try {
+    const pack = await window.studio.audio.synthPack({
+      engine: settings.voice.engine,
+      language: settings.language,
+      voice: settings.voice.engine === 'gemini' ? settings.voice.geminiVoice : settings.voice.edgeVoice,
+      rate: settings.voice.rate,
+      volume: settings.voice.volume,
+      apiKey: settings.apiKey || undefined,
+      model: settings.geminiModel,
+      items,
+      onlyKeys: items.map((it) => it.key)
+    })
+
+    // VAR OLAN haritayla birleştir: kısmi üretimde diğer klipler silinmez.
+    const slot = slotFor(targetTemplate)
+    const current = get()[slot] as { audio?: Record<string, SyncedAudio> }
+    const nextMap: Record<string, SyncedAudio> = { ...(current?.audio ?? {}) }
+    for (const f of pack.files) {
+      if (f.file) nextMap[f.key] = { kind: f.kind, file: f.file, durationSeconds: f.durationSeconds ?? 0 }
+      else delete nextMap[f.key]
+    }
+    set(
+      bumpPatch(targetTemplate, {
+        [slot]: { ...(current as object), audio: nextMap }
+      } as Partial<ContentSlots>)
+    )
+
+    // Eksikler hedef ŞABLON üzerinden hesaplanır (kullanıcı sekmeyi
+    // değiştirmiş olsa bile rapor doğru kalır).
+    const after = get()
+    const targetState: Parameters<typeof voiceItemsFor>[0] =
+      after.template === targetTemplate ? after : { ...after, template: targetTemplate }
+    const targetItems = voiceItemsFor(targetState)
+    const missing = targetItems.filter((it) => !(nextMap[it.key]?.file ?? '').trim())
+    const total = targetItems.length
+    const made = Math.max(0, total - missing.length)
+    const missingLabels = missing.map((it) => scriptLineLabel(it.key, it.kind, en)).join(', ')
+    const progressLine =
+      missing.length === 0
+        ? en
+          ? `${made}/${total} clips ready.`
+          : `${made}/${total} klip hazır.`
+        : en
+          ? `${made}/${total} clips generated, missing: ${missingLabels} — press "Complete Missing".`
+          : `${made}/${total} klip üretildi, şu klipler eksik: ${missingLabels} — "Eksikleri Tamamla"ya basın.`
+    // Hiç klip üretilemediyse motor zincirinin ayrıntılı özeti de gösterilir
+    const message = made === 0 ? `${pack.summary ?? ''} ${progressLine}`.trim() : progressLine
+    set(
+      setSynth(targetTemplate, {
+        status: missing.length === 0 ? 'done' : 'error',
+        message
+      })
+    )
+  } catch (err) {
+    set(
+      setSynth(targetTemplate, {
+        status: 'error',
+        message: err instanceof Error ? err.message : String(err)
+      })
+    )
+  } finally {
+    set({ synthBusyKey: null })
+  }
 }
 
 /** Aktif şablonun TTS durumu (sağ panel bunu gösterir). */

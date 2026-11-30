@@ -801,3 +801,52 @@ input[type='range'] {
   border-color: #f4d35e;
   box-shadow: 0 0 0 2px rgba(244, 211, 94, 0.25);
 }
+
+/* --- v1.0.3: klip durumu rozetleri + eksik klip uyarısı -------------- */
+.clip-status {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.clip-status.ok {
+  color: #14713c;
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+}
+.clip-status.bad {
+  color: #96271c;
+  background: rgba(230, 57, 46, 0.16);
+  border-color: rgba(230, 57, 46, 0.5);
+}
+.clip-status.idle {
+  opacity: 0.6;
+  background: rgba(127, 127, 127, 0.14);
+  border-color: rgba(127, 127, 127, 0.3);
+}
+.script-line.missing {
+  border-color: rgba(230, 57, 46, 0.45);
+  background: rgba(230, 57, 46, 0.06);
+}
+.clip-refresh {
+  white-space: nowrap;
+}
+.clip-missing {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 57, 46, 0.5);
+  background: rgba(230, 57, 46, 0.08);
+}
+.clip-missing-text {
+  flex: 1;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+}

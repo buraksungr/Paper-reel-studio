@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import type { SettingsStore } from '../store'
 import type { GeneratedAudio, VoiceRequest } from '@shared/types'
 import {
+  MIN_CLIP_SECONDS,
   edgeTts,
   geminiTts,
   isBusyTtsError,
+  isSilentWav,
   isValidAudioClip,
   normalizeToWav,
   probeDurationSeconds,
@@ -27,7 +29,7 @@ export function getAudioDir(): string {
     join(process.cwd(), 'resources', 'remotion-bundle', 'public', 'audio'),
     join(process.cwd(), 'assets', 'audio')
   ]
-  const parent = candidates.find((c) => c && require('node:fs').existsSync(join(c, '..', '..', 'index.html')))
+  const parent = candidates.find((c) => c && existsSync(join(c, '..', '..', 'index.html')))
   cachedAudioDir = parent ?? candidates[candidates.length - 1]
   return cachedAudioDir
 }
@@ -157,8 +159,16 @@ async function finishAudio(rawPath: string, base: string, engine: 'gemini' | 'ed
     throw new Error(`Ses klibi doğrulanamadı (${written ? `${written.length} B` : 'dosya yok'}): geçersiz WAV başlığı veya boş klip.`)
   }
   const durationSeconds = await probeDurationSeconds(primary)
-  if (!(durationSeconds > 0.05)) {
-    throw new Error(`Ses klibi doğrulanamadı: süre ölçülemedi (${durationSeconds}s).`)
+  // v1.0.3 SIKI DOĞRULAMA: 0.25 sn'den kısa klip "üretildi" sayılmaz —
+  // aksi hâlde sorular sunucu sesi olmadan (sessiz) oynuyordu.
+  if (!(durationSeconds > MIN_CLIP_SECONDS)) {
+    throw new Error(
+      `Ses klibi doğrulanamadı: süre ${durationSeconds.toFixed(2)} sn (en az ${MIN_CLIP_SECONDS} sn olmalı) — klip boş ya da kesik.`
+    )
+  }
+  // İç fiilen sessiz mi? (geçerli başlıklı ama konuşmasız WAV)
+  if (isSilentWav(written)) {
+    throw new Error('Ses klibi doğrulanamadı: dosya sessiz (konuşma içermiyor).')
   }
   return { ok: true, file: firstFile ?? undefined, durationSeconds, engine }
 }

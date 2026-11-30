@@ -18,7 +18,14 @@ export const RedBadge: React.FC<{
   style?: CSSProperties
   /** Sayı değişiminde pop efekti (0–1) */
   pop?: number
-}> = ({ value, label, sublabel, size = 210, rotate = -9, style, pop = 0 }) => {
+  /**
+   * v1.0.3: YALNIZCA ortalanmış kalp ikonu çiz (hiç yazı yok).
+   * Beğen & takip et fazında kullanılır — eskiden "BEĞEN & TAKİP ET" yazısı
+   * kırmızı çemberden taşıyordu; ana CTA kartı mesajı zaten gösterdiği için
+   * rozet sadece ikon taşır.
+   */
+  iconOnly?: boolean
+}> = ({ value, label, sublabel, size = 210, rotate = -9, style, pop = 0, iconOnly = false }) => {
   const scale = 1 + Math.sin(Math.min(1, Math.max(0, pop)) * Math.PI) * 0.11
   return (
     <div
@@ -36,10 +43,29 @@ export const RedBadge: React.FC<{
         textAlign: 'center',
         padding: size * 0.1,
         boxSizing: 'border-box',
+        // Çemberden TEK PİKSEL bile taşmasın: içerik kırpılır ve asla
+        // çemberin kutusunu büyütmez.
+        overflow: 'hidden',
+        flex: '0 0 auto',
         ...style
       }}
     >
-      {label ? (
+      {iconOnly ? (
+        <span
+          aria-hidden
+          style={{
+            fontFamily: FONTS.sans,
+            fontSize: size * 0.4,
+            lineHeight: 1,
+            color: COLORS.badgeText,
+            display: 'block',
+            transform: `scale(${1 + Math.sin(Math.min(1, Math.max(0, pop)) * Math.PI) * 0.06})`
+          }}
+        >
+          ♥
+        </span>
+      ) : null}
+      {!iconOnly && label ? (
         <div
           style={{
             fontFamily: FONTS.sans,
@@ -54,7 +80,7 @@ export const RedBadge: React.FC<{
           {label}
         </div>
       ) : null}
-      {value !== undefined ? (
+      {!iconOnly && value !== undefined ? (
         <div
           style={{
             fontFamily: FONTS.display,
@@ -68,7 +94,7 @@ export const RedBadge: React.FC<{
           {value}
         </div>
       ) : null}
-      {sublabel ? (
+      {!iconOnly && sublabel ? (
         <div
           style={{
             fontFamily: FONTS.sans,

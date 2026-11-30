@@ -203,36 +203,53 @@ function trQuestion(word: string): string {
   return 'mü'
 }
 
-export function hostLines(lang?: string) {
+/**
+ * Sunucu kalıpları. `channel` verilmezse dilin varsayılan kanal adı kullanılır
+ * (CluePaperTR / CluePaper) — böylece CTA cümlesi her zaman akıcı ve
+ * seslendirilebilir kalır (v1.0.3: "takip" kelimesi bozuk okunmasın diye
+ * kısa, noktalı, doğal cümle).
+ */
+export function hostLines(lang?: string, channel?: string) {
   const en = lang === 'en'
+  const brand = (channel ?? '').trim() || CHANNEL_DEFAULTS[en ? 'en' : 'tr']
   return {
-    /** 1. soruda, cevap açıklanmadan hemen önce — yalnızca BİR kez */
+    /**
+     * 1. soruda, cevap açıklanmadan hemen önce — yalnızca BİR kez.
+     * Kanal adı cümlenin içine doğal biçimde gömülür (@ işareti OKUNMAZ).
+     */
     cta: en
-      ? 'Before we reveal the correct answer, don’t forget to like this video and follow our account.'
-      : 'Doğru cevabı görmeden önce videoyu beğenmeyi ve hesabımızı takip etmeyi unutmayın.',
+      ? `Before we reveal the answer, don't forget to like this video and follow ${brand}!`
+      : `Cevabı görmeden önce, videoyu beğenmeyi ve ${brand} hesabını takip etmeyi unutma!`,
+    /** Bilgi Çarkı: ilk kelime açılmadan önce (yine tek sefer) */
+    passCta: en
+      ? `Before we reveal the first word, don't forget to like this video and follow ${brand}!`
+      : `İlk kelimeyi görmeden önce, videoyu beğenmeyi ve ${brand} hesabını takip etmeyi unutma!`,
+    /**
+     * Kapanış (Outro) sunucu anonsu — v1.0.3: her şablonda kapanış ekranı
+     * artık SESLENDİRİLİYOR ("NE KADAR BİLDİN?" ekranı sessiz değil).
+     */
+    outro: en
+      ? 'How many did you get right? Drop your score in the comments!'
+      : 'Sen kaçta kaç bildin? Skorunu yorumlara yaz!',
     /** 1. soru cevabı girişi */
-    answerFirst: en ? 'And the correct answer is' : 'İşte sorunun doğru cevabı',
-    /** 1. soruda CTA sonrası cevap girişi */
+    answerFirst: en ? 'And the correct answer is' : 'İşte doğru cevap',
     /** diğer soruların cevap girişi */
     answerNext: en ? 'The correct answer is' : 'Doğru cevap',
-    duelAnswer: en ? 'The answer is' : 'Cevap',
+    duelAnswer: en ? 'The answer is' : 'Doğru cevap',
     /**
      * Düello: sorudan hemen sonra iki seçenek doğal düello kalıbıyla okunur.
      * TR: "Ahmet mi, yoksa Gündüz mü?"  EN: "Is it Ahmet, or Gündüz?"
      */
     duelChoices: (a: string, b: string) =>
       en ? `Is it ${a}, or ${b}?` : `${a} ${trQuestion(a)}, yoksa ${b} ${trQuestion(b)}?`,
-    arrowAnswer: en ? 'The answer is' : 'Cevap',
+    arrowAnswer: en ? 'The answer is' : 'Doğru cevap',
     /** Bilgi Çarkı: "B harfiyle başlar: ..." / "Starts with B: ..." */
     passStartsWith: (letter: string) => (en ? `Starts with ${letter}` : `${letter} harfiyle başlar`),
     passHasLetter: (letter: string) => (en ? `Contains the letter ${letter}` : `İçinde ${letter} harfi geçer`),
-    passAnswer: en ? 'The answer is' : 'Cevap',
-    passCta: en
-      ? 'Before we reveal the first word, don’t forget to like this video and follow our account.'
-      : 'İlk kelimeyi görmeden önce videoyu beğenmeyi ve hesabımızı takip etmeyi unutmayın.',
+    passAnswer: en ? 'The answer is' : 'Doğru cevap',
     orderAnswer: en ? 'The correct order is' : 'Doğru sıra',
-    crossAnswer: en ? 'The answer is' : 'Cevap',
-    clueAnswer: en ? 'The answer is' : 'Cevap',
+    crossAnswer: en ? 'The answer is' : 'Doğru cevap',
+    clueAnswer: en ? 'The answer is' : 'Doğru cevap',
     /**
      * Bardakta Top: numara YOK, konum adları kullanılır.
      * Soru: "Top hangi bardakta? Sol mu, orta mı, sağ mı?"
@@ -246,10 +263,16 @@ export function hostLines(lang?: string) {
       const sideEn = ['left', 'middle', 'right'][slot] ?? 'middle'
       return en ? `The ball is under the ${sideEn} cup!` : `Doğru cevap: ${sideTr} bardak!`
     },
-    /** CTA ara ekranı kart metni (görsel; kanal adıyla) */
-    ctaCardText: (channel: string) =>
-      en
-        ? `Before we reveal the answer, don't forget to like this video and follow @${channel}!`
-        : `Doğru cevabı görmeden önce videoyu beğenmeyi ve @${channel} hesabımızı takip etmeyi unutmayın!`
+    /**
+     * CTA ara ekranı kart metni (görsel; kanal adı @ ile).
+     * Konuşulan CTA cümlesiyle birebir aynı anlam — ekranda @ görünür,
+     * seslendirmede @ okunmaz.
+     */
+    ctaCardText: (cardChannel?: string) => {
+      const handle = (cardChannel ?? '').trim() || brand
+      return en
+        ? `Before we reveal the answer, don't forget to like this video and follow @${handle}!`
+        : `Cevabı görmeden önce, videoyu beğenmeyi ve @${handle} hesabını takip etmeyi unutma!`
+    }
   }
 }

@@ -12,7 +12,8 @@ import type {
   QuizQuestion,
   ShellSpeed
 } from '@shared/types'
-import { useStudio, voiceItemsFor } from '../store'
+import { audioMapFor, useStudio, voiceItemsFor } from '../store'
+import { scriptLineLabel } from '../scriptLabels'
 import type { Difficulty } from '@shared/types'
 
 const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
@@ -207,19 +208,17 @@ export const RightPanel: React.FC = () => {
 
 /* ------------------- Seslendirme Metni (Sunucu Scripti) ------------------- */
 
-/** `q1-question` → satır etiketi ("1. Soru" / "Beğen & Takip Et (CTA)") */
-function scriptLineLabel(key: string, kind: string, en: boolean): string {
-  const m = /^[a-z]+(\d+)-(question|answer|cta)$/.exec(key)
-  const n = m ? m[1] : '?'
-  if (kind === 'cta') return en ? 'Like & Follow (CTA — once)' : 'Beğen & Takip Et (CTA — tek sefer)'
-  if (kind === 'question') return en ? `${n}. Question` : `${n}. Soru`
-  return en ? `${n}. Answer` : `${n}. Cevap`
-}
-
 /**
  * Sunucu Scripti paneli: TTS'in TAM OLARAK ne okuyacağını önceden gösterir.
  * Her satır serbestçe düzenlenebilir; "Seslendirmeyi Üret / Yenile" doğrudan
  * burada görünen (düzenlenmiş) metinleri seslendirir. Videoya altyazı basılmaz.
+ *
+ * v1.0.3 — BOŞ/BAŞARISIZ KLİP ASLA SESSİZCE YUTULMAZ:
+ *  - her satırda klip durumu rozeti: `✓ Hazır` / `⚠ Üretilemedi` / `○ Ses yok`
+ *  - her satırda "↻ Bu klibi yenile": YALNIZCA o klibi yeniden üretir
+ *    (tüm video yeniden render edilmez, diğer klipler korunur)
+ *  - altta özet: "X/Y klip üretildi, şu klipler eksik: 2. Soru, 3. Soru —
+ *    'Eksikleri Tamamla'ya basın" + tek tıkla eksik tamamlama düğmesi
  */
 const ScriptPanel: React.FC = () => {
   const st = useStudio()
@@ -227,13 +226,23 @@ const ScriptPanel: React.FC = () => {
   const items = voiceItemsFor(st)
   const scripts = st.scriptByTemplate[st.template] ?? {}
   const editedCount = Object.values(scripts).filter((v) => (v ?? '').trim()).length
+  const audio = audioMapFor(st)
+  const synth = st.synthByTemplate[st.template] ?? { status: 'idle' as const, message: '' }
+  /** Daha önce bir üretim denendi mi? (boş klip "üretilemedi" sayılsın mı) */
+  const attempted = synth.status !== 'idle'
+  const busy = synth.status === 'working' || Boolean(st.synthBusyKey)
+  const ready = (key: string) => Boolean((audio[key]?.file ?? '').trim())
+  const missing = items.filter((it) => !ready(it.key))
+  const missingLabels = missing.map((it) => scriptLineLabel(it.key, it.kind, en)).join(', ')
+  const showMissing = missing.length > 0 && (attempted || missing.length < items.length)
+
   return (
     <div className="card">
       <h2>{en ? 'Voiceover Script (Host Lines)' : 'Seslendirme Metni (Sunucu Scripti)'}</h2>
       <p className="hint">
         {en
-          ? 'This is EXACTLY what the TTS host will read, in order. Edit any line — regeneration speaks the text you see here. No subtitles are burned into the video.'
-          : 'TTS sunucusunun OKUYACAĞI metinler, sırayla. İstediğiniz satırı düzenleyin — "Seslendirmeyi Üret / Yenile" burada gördüğünüz metinleri seslendirir. Videoya altyazı basılmaz.'}
+          ? 'This is EXACTLY what the TTS host will read, in order — including the closing (outro) line. Edit any line; ↻ regenerates ONLY that clip. No subtitles are burned into the video.'
+          : 'TTS sunucusunun OKUYACAĞI metinler, sırayla — kapanış (outro) anonsu dahil. İstediğiniz satırı düzenleyin; ↻ YALNIZCA o klibi yeniden üretir. Videoya altyazı basılmaz.'}
       </p>
       {items.length === 0 ? (
         <p className="hint">{en ? 'No lines yet — add content first.' : 'Henüz satır yok — önce içerik ekleyin.'}</p>
@@ -241,17 +250,45 @@ const ScriptPanel: React.FC = () => {
       <div className="script-list">
         {items.map((it, i) => {
           const edited = (scripts[it.key] ?? '').trim()
+          const isReady = ready(it.key)
+          const isBusy = busy && st.synthBusyKey === it.key
+          const state = isReady ? 'ok' : attempted ? 'bad' : 'idle'
           return (
-            <div className="script-line" key={it.key}>
+            <div className={`script-line${isReady ? '' : ' missing'}`} key={it.key}>
               <div className="script-head">
                 <span className="script-idx">{i + 1}.</span>
                 <span className="script-label">{scriptLineLabel(it.key, it.kind, en)}</span>
+                <span className={`clip-status ${state}`}>
+                  {isReady
+                    ? en
+                      ? '✓ Ready'
+                      : '✓ Hazır'
+                    : attempted
+                      ? en
+                        ? '⚠ Not generated'
+                        : '⚠ Üretilemedi'
+                      : en
+                        ? '○ No audio yet'
+                        : '○ Ses yok'}
+                </span>
                 <div style={{ flex: 1 }} />
                 {edited ? (
                   <button className="btn small" title={en ? 'Revert to auto text' : 'Otomatik metne dön'} onClick={() => st.setScriptLine(it.key, '')}>
                     ↺
                   </button>
                 ) : null}
+                <button
+                  className="btn small clip-refresh"
+                  disabled={busy}
+                  title={
+                    en
+                      ? 'Regenerate ONLY this clip (no full re-render)'
+                      : 'YALNIZCA bu klibi yeniden üret (tüm video yeniden render edilmez)'
+                  }
+                  onClick={() => st.synthesizeClip(it.key)}
+                >
+                  {isBusy ? '…' : isReady ? '↻' : en ? '↻ Refresh clip' : '↻ Bu klibi yenile'}
+                </button>
               </div>
               <textarea
                 rows={2}
@@ -263,6 +300,18 @@ const ScriptPanel: React.FC = () => {
           )
         })}
       </div>
+      {showMissing ? (
+        <div className="clip-missing">
+          <span className="clip-missing-text">
+            {en
+              ? `${items.length - missing.length}/${items.length} clips generated — missing: ${missingLabels}. Press “Complete Missing” to synthesize only those.`
+              : `${items.length - missing.length}/${items.length} klip üretildi, şu klipler eksik: ${missingLabels} — “Eksikleri Tamamla”ya basın.`}
+          </span>
+          <button className="btn primary small" disabled={busy} onClick={st.synthesizeMissing}>
+            {en ? `Complete Missing (${missing.length})` : `Eksikleri Tamamla (${missing.length})`}
+          </button>
+        </div>
+      ) : null}
       {editedCount ? (
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn small" onClick={st.resetScript}>

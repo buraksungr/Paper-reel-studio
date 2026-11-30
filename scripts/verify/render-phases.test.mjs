@@ -176,10 +176,17 @@ if (await makeWav(ctaFile, 1.6, 260)) {
   audioMap['q1-cta'] = { kind: 'cta', file: 'audio/q1-cta.wav', durationSeconds: 1.6 }
   made++
 }
-for (const sfx of ['tick.wav', 'tick-final.wav', 'gong.wav', 'correct.wav', 'pencil.wav']) {
+// v1.0.3: kapanış (outro) sunucu anonsu da pakete girer
+const OUTRO_SECONDS = 2.4
+const outroFile = path.join(audioDir, 'outro.wav')
+if (await makeWav(outroFile, OUTRO_SECONDS, 520)) {
+  audioMap.outro = { kind: 'outro', file: 'audio/outro.wav', durationSeconds: OUTRO_SECONDS }
+  made++
+}
+for (const sfx of ['tick.wav', 'tick-final.wav', 'gong.wav', 'correct.wav', 'pencil.wav', 'finish.wav']) {
   await makeWav(path.join(sfxDir, sfx), 0.25, 900)
 }
-eq(made, items.length * 2 + 1, 'faz 2: sunucu klipleri hazır (soru + cevap + tek CTA)')
+eq(made, items.length * 2 + 2, 'faz 2: sunucu klipleri hazır (soru + cevap + tek CTA + kapanış)')
 
 const content = { ...SAMPLE_QUIZ, audio: audioMap }
 const timeline = timelineFor('quiz', content, DEFAULT_RENDER)
@@ -207,6 +214,29 @@ ok(
 ok(
   clips.filter((c) => c.priority === 2).length >= items.length * 2,
   'faz 2: sunucu sesleri yüksek öncelikli (efekt kırpımında korunur)'
+)
+
+// v1.0.3: kapanış ekranı SESLİ — outro anonsu + tamamlama efekti mikste
+const outroClips = clips.filter((c) => c.file.endsWith('outro.wav'))
+eq(outroClips.length, 1, 'faz 2: kapanış (outro) anonsu mikste TEK kez')
+ok(
+  Math.abs(outroClips[0].startSeconds - timeline.outroStart / timeline.fps) < 0.02,
+  'faz 2: outro anonsu kapanış ekranıyla aynı anda başlıyor',
+  `${outroClips[0].startSeconds.toFixed(2)}s ≈ ${(timeline.outroStart / timeline.fps).toFixed(2)}s`
+)
+eq(outroClips[0].priority, 2, 'faz 2: outro sunucu sesi yüksek öncelikli (kırpılmaz)')
+ok(
+  clips.some((c) => c.file.endsWith('finish.wav') && Math.abs(c.startSeconds - timeline.outroStart / timeline.fps) < 0.02),
+  'faz 2: kapanış efekti (finish.wav) outro açılışında'
+)
+ok(
+  timeline.outroEnd - timeline.outroStart >= Math.round(OUTRO_SECONDS * timeline.fps),
+  'faz 2: kapanış ekranı outro klibini kesecek kadar kısa değil',
+  `${((timeline.outroEnd - timeline.outroStart) / timeline.fps).toFixed(2)}s ekran ≥ ${OUTRO_SECONDS}s klip`
+)
+ok(
+  outroClips[0].startSeconds + OUTRO_SECONDS <= timeline.totalFrames / timeline.fps + 0.05,
+  'faz 2: outro anonsu video süresi içinde bitiyor'
 )
 
 const tempAudio = path.join(tmpDir, 'temp_audio.wav')

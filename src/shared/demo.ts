@@ -32,19 +32,19 @@ export const SAMPLE_QUIZ: QuizContent = {
         { text: 'Sahan' },
         { text: 'Çaydanlık' }
       ],
-      explanation: 'Cevap: Cezve'
+      explanation: 'Bakır cezve, kahveyi kısık ateşte köpürtmek için kullanılır.'
     },
     {
       id: 'q2',
       question: 'Bir fincan Türk kahvesi için ortalama kaç gram kahve kullanılır?',
       options: [{ text: '3 gram' }, { text: '5 gram' }, { text: '7 gram', correct: true }, { text: '12 gram' }],
-      explanation: 'Cevap: 7 gram'
+      explanation: 'Bu ölçü, tepeleme bir tatlı kaşığı kahveye denk gelir.'
     },
     {
       id: 'q3',
       question: 'Türk kahvesi UNESCO listesine hangi yıl girdi?',
       options: [{ text: '2003' }, { text: '2008' }, { text: '2013', correct: true }, { text: '2019' }],
-      explanation: 'Cevap: 2013'
+      explanation: 'UNESCO bu geleneği Somut Olmayan Kültürel Miras listesine aldı.'
     }
   ]
 }

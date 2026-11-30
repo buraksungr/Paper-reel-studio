@@ -278,9 +278,15 @@ export interface ProjectSettings {
   render: RenderSettings
 }
 
+/** Seslendirme klibi türü — sunucu scriptindeki satır tipi. */
+export type VoiceClipKind = 'question' | 'answer' | 'cta' | 'outro'
+
 export interface SyncedAudio {
-  /** "question" | "answer" | "cta" (tek seferlik beğen/takip et çağrısı) */
-  kind: 'question' | 'answer' | 'cta'
+  /**
+   * "question" | "answer" | "cta" (tek seferlik beğen/takip et çağrısı) |
+   * "outro" (v1.0.3: kapanış ekranı sunucu anonsu)
+   */
+  kind: VoiceClipKind
   /** public/ altındaki yol, örn. "audio/quiz-q1-question.mp3" */
   file: string
   /** saniye */
@@ -473,10 +479,25 @@ export interface GeneratedAudio {
   fallbackUsed?: boolean
 }
 
+export interface SynthPackFile {
+  key: string
+  /** Başarısız kliplerde boş dize — ASLA sessizce yutulmaz, `missing`'e düşer */
+  file: string
+  durationSeconds: number
+  kind: VoiceClipKind
+  engine?: string
+  /** v1.0.3: klip başına durum (arayüzdeki ✓ Hazır / ⚠ Üretilemedi rozeti) */
+  status: 'ok' | 'failed'
+  /** Başarısızsa kullanıcıya gösterilecek kısa neden */
+  error?: string
+}
+
 export interface SynthPack {
   ok: boolean
   /** Kullanıcıya gösterilecek temiz özet (ham hata yığını değil) */
   summary?: string
-  files: Array<{ key: string; file: string; durationSeconds: number; kind: 'question' | 'answer' | 'cta'; engine?: string }>
+  files: SynthPackFile[]
   warnings: string[]
+  /** v1.0.3: üretilemeyen klip anahtarları ("Eksikleri Tamamla" bunları kullanır) */
+  missing: string[]
 }

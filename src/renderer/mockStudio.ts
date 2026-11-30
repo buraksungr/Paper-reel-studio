@@ -86,8 +86,16 @@ export function installMockStudio(): void {
         await new Promise((r) => setTimeout(r, 900))
         return {
           ok: false,
-          files: req.items.map((i) => ({ key: i.key, kind: i.kind, file: '', durationSeconds: 2.5 })),
-          warnings: ['Web önizlemesinde seslendirme üretilmez (Electron uygulamasında çalışır).']
+          files: req.items.map((i) => ({
+            key: i.key,
+            kind: i.kind,
+            file: '',
+            durationSeconds: 0,
+            status: 'failed' as const,
+            error: 'Web önizlemesinde seslendirme üretilmez.'
+          })),
+          warnings: ['Web önizlemesinde seslendirme üretilmez (Electron uygulamasında çalışır).'],
+          missing: req.items.map((i) => i.key)
         }
       },
       importFile: async () => ({ ok: false })

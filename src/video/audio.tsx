@@ -93,6 +93,30 @@ export const VoiceClip: React.FC<{ audio?: SyncedAudio; volume?: number }> = ({ 
   return <SafeAudio src={assetUrl(audio.file)} volume={volume} />
 }
 
+/**
+ * Kapanış (Outro) sesi — v1.0.3.
+ *
+ * Her şablonun kapanış ekranı ("NE KADAR BİLDİN?") artık SESLENDİRİLİYOR:
+ * sunucu kapanış anonsu (`outro` klibi) ekranla birlikte başlar, yanında hafif
+ * bir tamamlama efekti (finish.wav) çalar. Sequence `timeline.outroStart`'a
+ * kilitlidir; ekran süresi de aynı klip süresinden türetildiği için önizleme
+ * ile dışa aktarılan MP4 birebir aynı anda duyar.
+ */
+export const OutroAudio: React.FC<{
+  timeline: { outroStart: number; outroEnd: number }
+  audio?: SyncedAudio
+  voice: VoiceSettings
+}> = ({ timeline, audio, voice }) => {
+  const start = Math.max(0, Math.round(timeline?.outroStart ?? 0))
+  const frames = Math.max(2, Math.round((timeline?.outroEnd ?? 0) - start))
+  return (
+    <Sequence from={start} layout="none" durationInFrames={frames}>
+      <VoiceClip audio={audio} volume={voice.enabled ? voice.volume : 0} />
+      {voice.sfxEnabled ? <Sfx file="finish.wav" volume={(voice.sfxVolume ?? 0.8) * 0.85} /> : null}
+    </Sequence>
+  )
+}
+
 /** Bir öğe için geri sayım tik-tak'ları (her saniye bir "tak", son saniye "tik") */
 export const CountdownTicks: React.FC<{
   start: number

@@ -4,9 +4,22 @@ export {
   isBusyTtsError,
   withTtsRetry,
   isValidAudioClip,
+  isSilentWav,
+  wavLevelStats,
+  MIN_CLIP_SECONDS,
   pcmToWav,
   wavDurationSeconds
 } from '../../../src/main/services/ttsCore'
+export {
+  ensureSfx,
+  runSynthPack,
+  isRateLimitedTtsError,
+  synthPacingMs,
+  SYNTH_PACING_MS,
+  SYNTH_PACING_JITTER_MS,
+  SYNTH_BACKOFF_MS,
+  SYNTH_THROTTLE_STEPS
+} from '../../../src/main/services/audio'
 export {
   EDGE_VOICE_FEMALE,
   EDGE_VOICE_MALE,

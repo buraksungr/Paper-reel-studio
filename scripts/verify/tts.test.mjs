@@ -117,5 +117,165 @@ ok(T.GEMINI_CONTENT_MODELS.every((m) => T.GEMINI_TEXT_MODEL_CHAIN.includes(m.id)
   ok(!/sapiTts\(/.test(src), 'tts.ts: SAPI çağrısı yok')
 }
 
+/* ---- 10) v1.0.3: SIKI klip doğrulaması (boş/kısa/sessiz klip BAŞARISIZ) ---- */
+eq(T.MIN_CLIP_SECONDS, 0.25, 'en az klip süresi 0.25 sn')
+{
+  // 16-bit mono PCM: sessiz (tüm örnekler 0) vs gerçek ton
+  const silence = T.pcmToWav(Buffer.alloc(24000 * 2), 24000, 1)
+  const tone = Buffer.alloc(24000 * 2)
+  for (let i = 0; i < tone.length / 2; i++) tone.writeInt16LE(Math.round(Math.sin(i / 12) * 9000), i * 2)
+  const voiced = T.pcmToWav(tone, 24000, 1)
+  eq(T.isSilentWav(silence), true, 'sessiz WAV reddedilir')
+  eq(T.isSilentWav(voiced), false, 'konuşan WAV kabul edilir')
+  eq(T.isSilentWav(null), true, 'null klip sessiz sayılır')
+  eq(T.isSilentWav(Buffer.alloc(10)), true, 'bozuk/çok kısa klip sessiz sayılır')
+  const stats = T.wavLevelStats(voiced)
+  ok(stats.peak > 0.2 && stats.rms > 0.05, 'seviye ölçümü gerçek sinyal görüyor', `peak=${stats.peak.toFixed(2)} rms=${stats.rms.toFixed(2)}`)
+  const silentStats = T.wavLevelStats(silence)
+  eq(silentStats.peak, 0, 'sessiz klip tepe seviyesi 0')
+  // kaynak kapısı: finishAudio sıkı doğrulama yapıyor
+  const ttsSrc = fs.readFileSync(new URL('../../src/main/services/tts.ts', import.meta.url), 'utf8')
+  ok(/durationSeconds > MIN_CLIP_SECONDS/.test(ttsSrc), 'tts.ts: süre eşiği MIN_CLIP_SECONDS (0.05 değil)')
+  ok(/isSilentWav\(written\)/.test(ttsSrc), 'tts.ts: sessiz klip kontrolü var')
+  const audioSrc = fs.readFileSync(new URL('../../src/main/services/audio.ts', import.meta.url), 'utf8')
+  ok(/\['finish\.wav', finishSfx\(\)\]/.test(audioSrc), 'audio.ts: kapanış efekti (finish.wav) SFX listesinde')
+  ok(/try \{\n\s*ensureSfx\(\)/.test(audioSrc), 'audio.ts: SFX üretimi ses paketini durduramaz')
+}
+
+/* ---- 11) v1.0.3: başarısız klip SESSİZCE YUTULMAZ + akıllı tempo ---- */
+{
+  const items = [
+    { key: 'q1-question', kind: 'question', text: 'Soru 1' },
+    { key: 'q1-answer', kind: 'answer', text: 'Cevap 1' },
+    { key: 'q2-question', kind: 'question', text: 'Soru 2' },
+    { key: 'q2-answer', kind: 'answer', text: 'Cevap 2' },
+    { key: 'outro', kind: 'outro', text: 'Kapanış' }
+  ]
+  const baseReq = { engine: 'gemini', voice: 'Sadaltager', rate: 1, volume: 1, language: 'tr', apiKey: 'k', items }
+
+  // a) 2 klip başarısız → missing listesi + status:'failed' (asla "üretildi" sayılmaz)
+  {
+    const failKeys = new Set(['q2-question', 'q2-answer'])
+    const calls = []
+    const pack = await T.runSynthPack(
+      baseReq,
+      {},
+      async (opts) => {
+        calls.push(opts)
+        if (failKeys.has(opts.fileName.replace('gemini-', ''))) {
+          return { ok: false, error: 'Gemini TTS boş/geçersiz ses verisi döndürdü.' }
+        }
+        return { ok: true, file: `audio/${opts.fileName}.wav`, durationSeconds: 1.4, engine: 'gemini' }
+      },
+      async () => undefined
+    )
+    eq(pack.files.length, items.length, 'paket her satır için bir kayıt döner (başarısız dahil)')
+    eq(pack.missing.length, 2, 'eksik klip sayısı')
+    ok(pack.missing.includes('q2-question') && pack.missing.includes('q2-answer'), 'eksik anahtarlar doğru', pack.missing.join(', '))
+    ok(
+      pack.files.filter((f) => f.status === 'failed').every((f) => f.file === '' && f.durationSeconds === 0),
+      'başarısız klip dosya/süre UYDURMAZ (boş + 0 sn)'
+    )
+    ok(pack.files.filter((f) => f.status === 'ok').length === 3, 'başarılı klipler işaretli')
+    ok(/2 klip üretilemedi/.test(pack.summary ?? ''), 'özet eksikleri söylüyor', pack.summary)
+    ok(pack.warnings.length === 2, 'uyarılar eksik klip başına bir')
+    eq(pack.ok, true, 'kısmi başarı → paket kullanılabilir')
+    ok(calls.every((c) => c.engine === 'gemini'), 'Edge TTS\'e OTOMATİK geçiş YOK (motor isteği korunur)')
+  }
+
+  // b) hiçbiri üretilemezse: ok=false + net mesaj (Edge\'e geçilmedi)
+  {
+    const pack = await T.runSynthPack(
+      baseReq,
+      {},
+      async () => ({ ok: false, error: 'Gemini TTS erişimi reddedildi. API anahtarınızı kontrol edin.' }),
+      async () => undefined
+    )
+    eq(pack.ok, false, 'tümü başarısız → ok=false')
+    eq(pack.missing.length, items.length, 'tüm klipler eksik listesinde')
+    eq(pack.files.filter((f) => f.file).length, 0, 'hiçbir sahte dosya yolu dönmez')
+    ok(/Edge TTS\'e otomatik geçilmedi/.test(pack.summary ?? ''), 'özet otomatik Edge geçişi olmadığını söyler', (pack.summary ?? '').slice(0, 60))
+    ok(/erişimi reddedildi/.test(pack.warnings.join(' ')), 'gerçek hata nedeni kullanıcıya taşınır')
+  }
+
+  // c) 429/RPM limiti → KADEMELİ backoff ile aynı klip yeniden denenir
+  {
+    const waits = []
+    let attempts = 0
+    const pack = await T.runSynthPack(
+      { ...baseReq, items: [items[0]] },
+      {},
+      async () => {
+        attempts++
+        if (attempts < 3) return { ok: false, error: 'Gemini TTS hatası: HTTP 429 Too Many Requests (rate limit)' }
+        return { ok: true, file: 'audio/q1-question.wav', durationSeconds: 1.8, engine: 'gemini' }
+      },
+      async (ms) => { waits.push(ms) }
+    )
+    eq(attempts, 3, 'limit hatasında klip 3 kez denenir')
+    eq(pack.missing.length, 0, 'backoff sonrası klip kurtarıldı (eksik değil)')
+    eq(pack.files[0].status, 'ok', 'kurtarılan klip başarılı işaretlenir')
+    eq(waits.slice(0, 2).join(','), T.SYNTH_BACKOFF_MS.slice(0, 2).join(','), 'beklemeler kademeli (2.5sn → 6sn)', waits.join(','))
+    ok(T.isRateLimitedTtsError('HTTP 429 Too Many Requests'), '429 limit hatası sayılır')
+    ok(T.isRateLimitedTtsError('Resource exhausted'), 'Resource exhausted limit hatası sayılır')
+    ok(!T.isRateLimitedTtsError('API anahtarı geçersiz'), 'anahtar hatası limit sayılmaz (boşuna beklenmez)')
+  }
+
+  // d) limit hatası SONRAKI kliplerin temposunu da yavaşlatır + sıra sıra üretim
+  {
+    const waits = []
+    let n = 0
+    await T.runSynthPack(
+      { ...baseReq, items: items.slice(0, 4) },
+      {},
+      async () => {
+        n++
+        if (n === 1) return { ok: false, error: 'Gemini TTS hatası: HTTP 503 high demand' }
+        return { ok: true, file: `audio/k${n}.wav`, durationSeconds: 1, engine: 'gemini' }
+      },
+      async (ms) => { waits.push(ms) }
+    )
+    const pacing = waits.filter((w) => w >= T.SYNTH_PACING_MS)
+    ok(pacing.length >= 3, 'her klip arasında tempo beklemesi var (sıralı üretim)', pacing.join(','))
+    ok(Math.max(...pacing) > T.SYNTH_PACING_MS, 'yoğunluk sonrası tempo yavaşlatıldı', `max=${Math.max(...pacing)}ms`)
+    ok(T.synthPacingMs(0) >= T.SYNTH_PACING_MS, 'temel tempo ≥ 750 ms')
+    ok(T.synthPacingMs(3) > T.synthPacingMs(0), 'kısılma adımı tempoyu artırır')
+    ok(T.SYNTH_THROTTLE_STEPS.length >= 3, 'en az 3 kısılma kademesi')
+  }
+
+  // e) onlyKeys: tek klip yenileme tüm paketi yeniden üretmez
+  {
+    const seen = []
+    const pack = await T.runSynthPack(
+      { ...baseReq, onlyKeys: ['q2-question', 'outro'] },
+      {},
+      async (opts) => {
+        seen.push(opts.fileName.replace('gemini-', ''))
+        return { ok: true, file: `audio/${opts.fileName}.wav`, durationSeconds: 1.1, engine: 'gemini' }
+      },
+      async () => undefined
+    )
+    eq(seen.length, 2, 'yalnızca istenen klipler üretilir')
+    ok(seen.includes('q2-question') && seen.includes('outro'), 'doğru anahtarlar seçildi', seen.join(', '))
+    eq(pack.files.length, 2, 'paket yalnızca üretilenleri raporlar')
+    eq(pack.missing.length, 0, 'kısmi üretimde eksik yok')
+  }
+
+  // f) limit dışı hata → boşuna beklenmez (tek deneme)
+  {
+    const waits = []
+    let attempts = 0
+    const pack = await T.runSynthPack(
+      { ...baseReq, items: [items[0]] },
+      {},
+      async () => { attempts++; return { ok: false, error: 'Gemini TTS erişimi reddedildi. API anahtarı geçersiz.' } },
+      async (ms) => { waits.push(ms) }
+    )
+    eq(attempts, 1, 'kalıcı hatada tekrar deneme yok')
+    eq(waits.filter((w) => w >= T.SYNTH_BACKOFF_MS[0]).length, 0, 'kalıcı hatada backoff beklemesi yok')
+    eq(pack.missing.length, 1, 'kalıcı hata eksik listesine düşer')
+  }
+}
+
 console.log(fail === 0 ? 'TTS TEST OK' : `TTS TEST FAIL (${fail})`)
 process.exit(fail ? 1 : 0)

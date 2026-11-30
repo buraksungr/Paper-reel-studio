@@ -175,6 +175,14 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
     if (template === 'order') pushSfx('whoosh.wav', item.revealStart, sfxVolume * 0.7)
   })
 
+  // 4) Kapanış (outro) sunucu anonsu + hafif tamamlama efekti — v1.0.3:
+  //    "NE KADAR BİLDİN?" ekranı artık SESSİZ değil; ekran süresi zaten
+  //    klip süresine (+0.4 sn) senkron (shared/timeline outroFramesFor).
+  const outroStartFrame =
+    timeline.outroStart ?? (timeline.items[timeline.items.length - 1]?.end ?? timeline.introFrames)
+  pushVoice('outro', outroStartFrame, voiceVolume)
+  pushSfx('finish.wav', outroStartFrame, sfxVolume * 0.85, 2)
+
   if (clips.length <= MAX_INPUTS) return clips
   // Önce düşük öncelikli efektleri kırp, sunucu sesleri asla düşmez
   const keep = clips.filter((c) => c.priority === 2)

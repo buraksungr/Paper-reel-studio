@@ -327,6 +327,64 @@ export async function edgeTts(params: VoiceParams): Promise<Buffer> {
 
 /* ------------------- Yerel yedek: Windows SAPI --------------------- */
 
+/* ------------------- Sessizlik / klip sağlamlık ölçümü --------------- */
+
+/** Bir klip "başarılı" sayılmadan önce gereken EN AZ süre (saniye). */
+export const MIN_CLIP_SECONDS = 0.25
+
+export interface WavLevelStats {
+  /** Tam ölçeğe göre tepe genlik (0..1) */
+  peak: number
+  /** Karesel ortalama genlik (0..1) */
+  rms: number
+  /** Ölçülen örnek sayısı */
+  samples: number
+}
+
+/**
+ * 16-bit PCM WAV'ın tepe/RMS seviyesini ölçer. Boş/bozuk/PCM-dışı dosyada
+ * tüm değerler 0 döner (yani "sessiz" kabul edilir → klip reddedilir).
+ */
+export function wavLevelStats(buf: Buffer | null | undefined): WavLevelStats {
+  if (!buf || buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF') return { peak: 0, rms: 0, samples: 0 }
+  let offset = 12
+  let bits = 16
+  let dataOffset = -1
+  let dataSize = 0
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString('ascii', offset, offset + 4)
+    const size = buf.readUInt32LE(offset + 4)
+    if (id === 'fmt ') bits = buf.readUInt16LE(offset + 8 + 14)
+    if (id === 'data') {
+      dataOffset = offset + 8
+      dataSize = Math.min(size, buf.length - offset - 8)
+      break
+    }
+    offset += 8 + size + (size % 2)
+  }
+  if (dataOffset < 0 || bits !== 16 || dataSize < 2) return { peak: 0, rms: 0, samples: 0 }
+  const samples = Math.floor(dataSize / 2)
+  let peak = 0
+  let sum = 0
+  for (let i = 0; i < samples; i++) {
+    const v = buf.readInt16LE(dataOffset + i * 2) / 32768
+    const a = v < 0 ? -v : v
+    if (a > peak) peak = a
+    sum += v * v
+  }
+  return { peak, rms: samples > 0 ? Math.sqrt(sum / samples) : 0, samples }
+}
+
+/**
+ * Klip fiilen SESSİZ mi? (Gemini/Edge bazen geçerli başlıklı ama içi sessiz
+ * WAV döndürür — bunlar "üretildi" sayılıp soruyu sessiz bırakıyordu.)
+ */
+export function isSilentWav(buf: Buffer | null | undefined, peakFloor = 0.006, rmsFloor = 0.0012): boolean {
+  const stats = wavLevelStats(buf)
+  if (stats.samples === 0) return true
+  return stats.peak < peakFloor || stats.rms < rmsFloor
+}
+
 /** Üretilen klip geçerli mi? (boyut > 1 KB + doğru başlık) */
 export function isValidAudioClip(buf: Buffer | null | undefined, isWav = true): boolean {
   if (!buf || buf.length < 1024) return false

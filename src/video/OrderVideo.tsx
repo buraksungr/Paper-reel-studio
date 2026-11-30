@@ -9,7 +9,7 @@ import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
-import { CountdownTicks, Sfx, VoiceClip } from './audio'
+import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { wrapBalanced } from './helpers'
 
 export interface OrderVideoProps {
@@ -83,6 +83,8 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
   if (inOutro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
+        {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
+        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <BrandTag name={brand} />
           <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
@@ -138,6 +140,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}

@@ -92,12 +92,15 @@ Kurallar:
 - Zorluk: genel kültür, eğlenceli, merak uyandırıcı. Kesin ve doğrulanabilir bilgiler.
 - "title": BAŞLIK olarak büyük harfle, en fazla 20 karakter (örn. "KAHVE BİLGİSİ").
 - Şıklar birbirinden farklı olmalı, doğru şık rastgele konumda olmalı.
+- "explanation" alanına CEVABI YAZMA: sunucu doğru cevabı zaten okuyor.
+  Açıklama YALNIZCA cevabı tekrar etmeyen tek bir ek bilgi cümlesi olmalı
+  ("Cevap: X", "Doğru cevap X" kalıpları YASAK). Ek bilgi yoksa "" bırak.
 
 SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 {
   "title": "BAŞLIK",
   "questions": [
-    { "question": "Soru metni?", "options": [{"text":"Şık A","correct":true},{"text":"Şık B","correct":false},{"text":"Şık C","correct":false},{"text":"Şık D","correct":false}], "explanation": "Cevap: Şık A" }
+    { "question": "Soru metni?", "options": [{"text":"Şık A","correct":true},{"text":"Şık B","correct":false},{"text":"Şık C","correct":false},{"text":"Şık D","correct":false}], "explanation": "Bu gelenek 16. yüzyıldan beri sürüyor." }
   ]
 }`
 }
@@ -322,6 +325,7 @@ function languageBlock(language: string, template: string): string {
 
 OUTPUT LANGUAGE: ENGLISH (strict).
 - Every user-facing text value (title, question, options, clue, hint, label, prompt, explanation, name, display) MUST be natural, idiomatic English — as a native English quiz host would write it.
+- "explanation" MUST NOT repeat the answer (the host already reads it). It must be ONE extra fact sentence, never an "Answer: X" / "The correct answer is X" pattern; use "" when there is nothing to add.
 - Do NOT output any Turkish words or Turkish characters (ç, ğ, ı, ş, ö, ü) in text values.${extra}
 - Keep every JSON key EXACTLY as specified in the schema above; translate only the values.
 - Prefer culturally international examples that an English-speaking audience knows.`

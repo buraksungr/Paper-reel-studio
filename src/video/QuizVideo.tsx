@@ -17,7 +17,7 @@ import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
-import { CountdownTicks, Sfx, VoiceClip } from './audio'
+import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
 
 export interface QuizVideoProps {
@@ -87,6 +87,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   if (inOutro) {
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
+        {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
+        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
         <OutroCard T={T} brand={brand} title={content.title} total={total} />
       </PaperBackground>
     )
@@ -189,6 +191,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         <div style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}

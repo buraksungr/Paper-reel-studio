@@ -47,6 +47,13 @@ export interface Timeline {
   introFrames: number
   outroFrames: number
   /**
+   * Kapanış (outro) ekranının başlangıç/bitiş kareleri. `outroFrames` artık
+   * kapanış sunucu anonsunun GERÇEK klip süresine (+0.4 sn nefes payı)
+   * senkronlanır; böylece "NE KADAR BİLDİN?" ekranı asla sessiz/erken kesik olmaz.
+   */
+  outroStart: number
+  outroEnd: number
+  /**
    * Eski alan (v1.0.1): Bardakta Top'ta CTA artık 1. turun cevap
    * penceresinde (items[0].ctaStart/ctaEnd) — bu alan her zaman 0.
    */
@@ -79,6 +86,22 @@ function ctaFrames(content: unknown, prefix: string, fps: number): number {
   return frames > 0 ? frames + Math.round(0.25 * fps) : 0
 }
 
+/** Kapanış (outro) sunucu anonsunun `content.audio` anahtarı. */
+export const OUTRO_AUDIO_KEY = 'outro'
+
+/** Kapanış ekranına eklenen nefes payı (saniye) — anons biter bitmez kesilmesin. */
+export const OUTRO_TAIL_SECONDS = 0.4
+
+/**
+ * Kapanış ekranı süresi (kare): outro ses klibi varsa GERÇEK süresi +
+ * OUTRO_TAIL_SECONDS; yoksa şablonun temel kapanış süresi.
+ */
+export function outroFramesFor(content: unknown, fps: number, baseFrames: number): number {
+  const rec = content as { audio?: Record<string, SyncedAudio> } | undefined
+  const clip = audioFrames(rec?.audio?.[OUTRO_AUDIO_KEY], fps)
+  return clip > 0 ? clip + Math.round(OUTRO_TAIL_SECONDS * fps) : baseFrames
+}
+
 /** Bir öğe için geri sayımın bittiği kare (CTA varsa CTA başlangıcı). */
 export function countdownEndOf(item: ItemTimeline | undefined): number {
   if (!item) return 0
@@ -99,7 +122,7 @@ export function buildQuizTimeline(
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.6 * fps)
+  const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
@@ -129,8 +152,13 @@ export function buildQuizTimeline(
     cursor = end
   })
 
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 /** Kare bulmaca zaman çizelgesi — her ipucu bir "öğe"dir */
@@ -141,7 +169,7 @@ export function buildCrosswordTimeline(
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.8 * fps)
+  const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
   const items: ItemTimeline[] = []
@@ -183,8 +211,13 @@ export function buildCrosswordTimeline(
     cursor = end
   })
 
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 function content2audio(content: { audio?: Record<string, SyncedAudio> }, key: string): SyncedAudio | undefined {
@@ -228,7 +261,7 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.6 * fps)
+  const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
@@ -250,8 +283,13 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -262,7 +300,7 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.6 * fps)
+  const outroBase = Math.round(2.6 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
   const items: ItemTimeline[] = []
@@ -288,8 +326,13 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -311,7 +354,7 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.8 * fps)
+  const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
   const items: ItemTimeline[] = []
@@ -340,8 +383,13 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -352,7 +400,7 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.6 * fps)
+  const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
@@ -376,8 +424,13 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -397,7 +450,7 @@ export function buildArrowwordTimeline(
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.8 * fps)
+  const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
   const items: ItemTimeline[] = []
@@ -433,8 +486,13 @@ export function buildArrowwordTimeline(
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
 
 /* ------------------------------------------------------------------ */
@@ -453,7 +511,7 @@ export function buildPassaparolaTimeline(
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = Math.round(rs.introSeconds * fps)
-  const outroFrames = Math.round(2.8 * fps)
+  const outroBase = Math.round(2.8 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
 
@@ -489,6 +547,11 @@ export function buildPassaparolaTimeline(
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
-  const totalFrames = Math.max(cursor + outroFrames, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, introCtaFrames: 0, items }
+  // Kapanış ekranı: sunucu anonsu (outro klibi) varsa ekran süresi GERÇEK KLİP
+  // süresine + nefes payına senkronlanır; yoksa temel süre korunur.
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }

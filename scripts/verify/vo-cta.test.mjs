@@ -10,6 +10,7 @@
  *     açıklaması CTA bittikten sonra başlar (kesme/üst üste binme yok).
  *  4) TR/EN dil modu hem metinleri hem Edge ses eşlemesini değiştirir.
  */
+import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
@@ -59,9 +60,15 @@ for (const lang of ['tr', 'en']) {
     )
     ok(items.every((i) => i.text.trim().length > 0), `${lang}/${tpl}: boş metin yok`)
     ok(
-      items.every((i) => /^(q|c|d|o|k|s|a|p)\d+-(question|answer|cta)$/.test(i.key)),
+      items.every((i) => /^((q|c|d|o|k|s|a|p)\d+-(question|answer|cta)|outro)$/.test(i.key)),
       `${lang}/${tpl}: anahtarlar zaman çizelgesi biçiminde`
     )
+    // v1.0.3: KAPANIŞ (outro) sunucu anonsu her şablonda var ve SON satır
+    const outros = items.filter((i) => i.kind === 'outro')
+    eq(outros.length, 1, `${lang}/${tpl}: tek kapanış (outro) satırı`)
+    eq(outros[0]?.key, 'outro', `${lang}/${tpl}: outro anahtarı`)
+    eq(items[items.length - 1]?.key, 'outro', `${lang}/${tpl}: outro son satır`)
+    eq(outros[0]?.text, H.outro, `${lang}/${tpl}: outro varsayılan metni`)
   }
 
   // çoktan seçmeli: şıkların TAMAMI okunur
@@ -249,6 +256,131 @@ for (const st of [
   ok(!otherTpl.some((i) => i.text === 'Elle yazılmış soru metni.'), 'script override: şablonlar arası sızma yok')
 }
 
+/* ---- 3c) v1.0.3: CEVAP İKİ KEZ OKUNMAZ (8 şablon × TR/EN) ---- */
+{
+  // Kural birimi: answerLine / isRedundantExplanation / pairPhrase
+  const dupes = [
+    ['Cevap: Cezve', 'Cezve'],
+    ['Cevap: 7 gram', '7 gram'],
+    ['7 gram', '7 gram'],
+    ['7 gram.', '7 gram'],
+    ['Doğru cevap 7 gram.', '7 gram'],
+    ['Cevap 2013', '2013'],
+    ['Answer: 7 grams', '7 grams'],
+    ['The correct answer is Cezve.', 'Cezve'],
+    ['answer - 7 gram', '7 gram']
+  ]
+  for (const [extra, answer] of dupes) {
+    eq(M.isRedundantExplanation(answer, extra), true, `tekrar açıklama reddedilir: "${extra}"`)
+  }
+  eq(M.isRedundantExplanation('2013', 'UNESCO bu geleneği Somut Olmayan Kültürel Miras listesine aldı.'), false, 'gerçek ek bilgi korunur')
+  eq(M.isRedundantExplanation('7 gram', ''), true, 'boş açıklama tekrar sayılır (eklenmez)')
+  eq(M.answerLine({ lead: 'Doğru cevap', answer: '7 gram', explanation: 'Cevap: 7 gram' }), 'Doğru cevap: 7 gram.', 'TR: tekrar eden açıklama eklenmez')
+  eq(M.answerLine({ lead: 'İşte doğru cevap', answer: 'Cezve', explanation: 'Cevap: Cezve' }), 'İşte doğru cevap: Cezve.', 'TR: "Cevap: X" kalıbı asla eklenmez')
+  eq(
+    M.answerLine({ lead: 'The correct answer is', answer: '7 grams', explanation: 'Answer: 7 grams', lang: 'en' }),
+    'The correct answer is: 7 grams.',
+    'EN: tekrar eden açıklama eklenmez'
+  )
+  eq(
+    M.answerLine({ lead: 'Doğru cevap', answer: '2013', explanation: 'UNESCO listesine giren geleneksel pişirme yöntemi.' }),
+    'Doğru cevap: 2013. UNESCO listesine giren geleneksel pişirme yöntemi.',
+    'yeni bilgi taşıyan açıklama BİR kez eklenir'
+  )
+  eq(M.pairPhrase('Ahmet', 'Ahmet'), 'Ahmet', 'etiket = gösterim → tekilleşir')
+  eq(M.pairPhrase('Espresso (tek shot)', '63 mg'), 'Espresso (tek shot), 63 mg', 'farklı gösterim korunur')
+  eq(M.pairPhrase('Çay', 'Çay.'), 'Çay', 'noktalama farkı tekrar sayılmaz')
+
+  // Şablon düzeyinde: hiçbir cevap satırında cevap İKİ kez okunmaz
+  const countLeads = (text, lang) =>
+    (String(text).match(lang === 'tr' ? /\bcevap\b/gi : /\banswer\b/gi) ?? []).length
+  for (const lang of ['tr', 'en']) {
+    for (const tpl of ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowword', 'passaparola']) {
+      const st = baseState(lang)
+      st.template = tpl
+      const answers = M.voiceItemsFor(st).filter((i) => i.kind === 'answer')
+      ok(answers.length > 0, `${lang}/${tpl}: cevap satırları var`)
+      ok(
+        answers.every((a) => countLeads(a.text, lang) <= 1),
+        `${lang}/${tpl}: cevap girişi en fazla BİR kez (çift okuma yok)`,
+        answers.map((a) => a.text).join(' | ').slice(0, 90)
+      )
+      ok(
+        answers.every((a) => !/(cevap|answer)[^.:!?]{0,4}[:.][^.!?]*\1/i.test(a.text)),
+        `${lang}/${tpl}: "Cevap: X … Cevap: X" kalıbı yok`
+      )
+    }
+    // Gemini'nin ürettiği tipik tekrar senaryosu: explanation = "Cevap: <şık>"
+    const quizState = baseState(lang)
+    quizState.quiz = {
+      ...M.SAMPLE_QUIZ,
+      questions: M.SAMPLE_QUIZ.questions.map((q, i) => ({
+        ...q,
+        explanation: [
+          `Cevap: ${q.options.find((o) => o.correct).text}`,
+          q.options.find((o) => o.correct).text,
+          `${lang === 'tr' ? 'Doğru cevap' : 'The correct answer is'} ${q.options.find((o) => o.correct).text}.`
+        ][i % 3]
+      }))
+    }
+    const items = M.voiceItemsFor({ ...quizState, template: 'quiz' })
+    for (const q of M.SAMPLE_QUIZ.questions) {
+      const correct = q.options.find((o) => o.correct).text
+      const line = items.find((i) => i.key === `q${M.SAMPLE_QUIZ.questions.indexOf(q) + 1}-answer`)
+      const times = line.text.split(correct).length - 1
+      eq(times, 1, `${lang}: "${correct}" cevabı satırda TEK kez geçiyor`, line.text)
+      ok(countLeads(line.text, lang) <= 1, `${lang}: cevap girişi tek (${correct})`, line.text)
+    }
+  }
+}
+
+/* ---- 3d) v1.0.3: KAPANIŞ (OUTRO) sesi zaman çizelgesine senkron ---- */
+{
+  eq(M.OUTRO_AUDIO_KEY, 'outro', 'outro ses anahtarı')
+  eq(M.OUTRO_TAIL_SECONDS, 0.4, 'outro nefes payı (sn)')
+  const fps30 = M.DEFAULT_RENDER.fps
+  const outroSeconds = 3.6
+  const withOutro = (content) => ({
+    ...content,
+    audio: { ...(content.audio ?? {}), outro: { kind: 'outro', file: 'audio/outro.wav', durationSeconds: outroSeconds } }
+  })
+  const builders = [
+    ['quiz', M.buildQuizTimeline, M.SAMPLE_QUIZ],
+    ['crossword', (c, o) => { const p = M.prepareCrossword(c); return M.buildCrosswordTimeline({ ...c, clues: p.clues }, o) }, M.SAMPLE_CROSSWORD],
+    ['duel', M.buildDuelTimeline, M.SAMPLE_DUEL],
+    ['order', M.buildOrderTimeline, M.SAMPLE_ORDER],
+    ['shell', M.buildShellTimeline, M.SAMPLE_SHELL],
+    ['clue', M.buildClueTimeline, M.SAMPLE_CLUE],
+    ['arrowword', M.buildArrowwordTimeline, M.SAMPLE_ARROWWORD],
+    ['passaparola', M.buildPassaparolaTimeline, M.SAMPLE_PASSAPAROLA]
+  ]
+  for (const [name, build, sample] of builders) {
+    const plain = build(sample, opts)
+    const voiced = build(withOutro(sample), opts)
+    const wantFrames = Math.round(outroSeconds * fps30) + Math.round(M.OUTRO_TAIL_SECONDS * fps30)
+    eq(voiced.outroFrames, wantFrames, `${name}: outro süresi = klip + 0.4 sn`, `${voiced.outroFrames} kare`)
+    ok(voiced.outroFrames >= plain.outroFrames, `${name}: outro kısalmaz (temel süre alt sınır)`)
+    eq(voiced.outroStart, voiced.items[voiced.items.length - 1]?.end, `${name}: outro son öğenin bitişiyle başlar`)
+    eq(voiced.outroEnd - voiced.outroStart, voiced.outroFrames, `${name}: outroEnd - outroStart = outroFrames`)
+    ok(voiced.totalFrames >= voiced.outroEnd, `${name}: toplam süre outro’yu kapsar`, `${voiced.totalFrames} ≥ ${voiced.outroEnd}`)
+    eq(plain.outroEnd - plain.outroStart, plain.outroFrames, `${name}: klip yokken de tutarlı`)
+    ok(Number.isFinite(voiced.outroStart) && voiced.outroStart >= 0, `${name}: outroStart geçerli`)
+  }
+  // Kapanış satırı kullanıcı tarafından düzenlenebilir (script override)
+  const st = { ...baseState('tr'), scriptByTemplate: { quiz: { outro: 'Skorunu yorumlara yazmayı unutma!' } } }
+  eq(M.voiceItemsFor(st).find((i) => i.key === 'outro')?.text, 'Skorunu yorumlara yazmayı unutma!', 'outro satırı düzenlenebilir')
+  eq(M.hostLines('tr').outro, 'Sen kaçta kaç bildin? Skorunu yorumlara yaz!', 'TR varsayılan kapanış anonsu')
+  eq(M.hostLines('en').outro, 'How many did you get right? Drop your score in the comments!', 'EN varsayılan kapanış anonsu')
+  // İçerik yoksa kapanış satırı da üretilmez (boş video seslendirilmez)
+  eq(M.voiceItemsFor({ template: 'quiz', settings: { language: 'tr' }, quiz: { questions: [] } }).length, 0, 'boş içerik → outro satırı yok')
+  // CTA cümleleri: kısa, akıcı, kanallı ve noktalı (TTS "takip"i bozmasın)
+  eq(M.hostLines('tr').cta, 'Cevabı görmeden önce, videoyu beğenmeyi ve CluePaperTR hesabını takip etmeyi unutma!', 'TR varsayılan CTA metni')
+  eq(M.hostLines('en').cta, "Before we reveal the answer, don't forget to like this video and follow CluePaper!", 'EN varsayılan CTA metni')
+  eq(M.hostLines('tr', 'BenimKanal').cta, 'Cevabı görmeden önce, videoyu beğenmeyi ve BenimKanal hesabını takip etmeyi unutma!', 'CTA özel kanal adıyla')
+  ok(M.hostLines('tr').cta.length <= 110 && M.hostLines('en').cta.length <= 110, 'CTA cümlesi kısa (tek nefeste okunur)', `${M.hostLines('tr').cta.length}/${M.hostLines('en').cta.length}`)
+  ok(!M.hostLines('tr').cta.includes('@') && !M.hostLines('en').cta.includes('@'), 'konuşulan CTA’da @ işareti yok (okunmaz)')
+}
+
 /* --------------------- 4) marka + dil senkronu --------------------- */
 for (const lang of ['tr', 'en']) {
   const L = M.labels(lang)
@@ -284,7 +416,7 @@ eq(M.hostLines('tr').shellAsk, 'Top hangi bardakta? Sol mu, orta mı, sağ mı?'
 eq(M.hostLines('en').shellAsk, 'Which cup hides the ball? Left, middle, or right?', 'EN sunucu: shell soru kalıbı')
 eq(M.hostLines('tr').shellAnswerAt(1), 'Doğru cevap: Orta bardak!', 'TR sunucu: orta cevabı')
 eq(M.hostLines('en').shellAnswerAt(2), 'The ball is under the right cup!', 'EN sunucu: sağ cevabı')
-eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Doğru cevabı görmeden önce videoyu beğenmeyi ve @CluePaperTR hesabımızı takip etmeyi unutmayın!', 'TR: CTA ara ekran kartı metni')
+eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!', 'TR: CTA ara ekran kartı metni')
 eq(M.hostLines('en').ctaCardText('CluePaper'), "Before we reveal the answer, don't forget to like this video and follow @CluePaper!", 'EN: CTA ara ekran kartı metni')
 eq(M.hostLines('tr').passStartsWith('B'), 'B harfiyle başlar', 'TR sunucu: harf yönlendirmesi')
 eq(M.hostLines('en').passStartsWith('B'), 'Starts with B', 'EN sunucu: harf yönlendirmesi')
@@ -295,7 +427,63 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION ?? '1.0.1', '1.0.1', 'sürüm etiketi 1.0.1')
+eq(M.APP_VERSION, '1.0.3', 'sürüm etiketi 1.0.3')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.3', 'kurulum dosyası adı 1.0.3')
+
+/* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
+{
+  const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
+  const VIDEOS = ['Quiz', 'Crossword', 'Duel', 'Order', 'Clue', 'Arrowword', 'Passaparola', 'Shell']
+
+  // a) CTA kırmızı dairesel rozeti: YALNIZCA ortalanmış kalp (yazı taşması yok)
+  const badge = read('src/video/components/Badge.tsx')
+  ok(/iconOnly\?: boolean/.test(badge), 'Badge: iconOnly seçeneği var')
+  ok(/\{iconOnly \? \(/.test(badge) && /♥/.test(badge), 'Badge: iconOnly → kalp ikonu çiziliyor')
+  ok(/!iconOnly && label/.test(badge) && /!iconOnly && value/.test(badge) && /!iconOnly && sublabel/.test(badge), 'Badge: iconOnly iken HİÇBİR yazı çizilmez')
+  ok(/overflow: 'hidden'/.test(badge), 'Badge: çemberden taşma kırpılır')
+  ok(!/iconOnly[^]*BEĞEN & TAKİP ET/.test(badge), 'Badge: rozet içinde "BEĞEN & TAKİP ET" yazısı yok')
+  for (const v of VIDEOS) {
+    const src = read(`src/video/${v}Video.tsx`)
+    ok(/iconOnly=\{phase === 'cta'\}/.test(src), `${v}: CTA fazında rozet yalnızca kalp`)
+  }
+
+  // b) CTA kart metni tek kaynaktan (i18n) gelir — konuşulan cümleyle ayrışmaz
+  const ctaCard = read('src/video/components/CtaCard.tsx')
+  ok(/hostLines\(/.test(ctaCard) && /ctaCardText\(/.test(ctaCard), 'CtaCard: metni i18n hostLines’tan alıyor')
+  ok(!/hesabımızı takip etmeyi unutmayın/.test(ctaCard), 'CtaCard: eski uzun CTA cümlesi kalıntısı yok')
+
+  // c) Kapanış (outro) sesi 8 şablonda da monte + mikste
+  for (const v of VIDEOS) {
+    const src = read(`src/video/${v}Video.tsx`)
+    ok(/<OutroAudio/.test(src) && /audio=\{content\?\.audio\?\.\['outro'\]\}/.test(src), `${v}: kapanış sunucu anonsu monte`)
+  }
+  const videoAudio = read('src/video/audio.tsx')
+  ok(/export const OutroAudio/.test(videoAudio) && /finish\.wav/.test(videoAudio), 'video/audio: OutroAudio bileşeni + finish.wav')
+  const exportAudio = read('src/main/services/exportAudio.ts')
+  ok(/pushVoice\('outro', outroStartFrame/.test(exportAudio), 'exportAudio: outro anonsu mikse ekleniyor')
+  ok(/pushSfx\('finish\.wav', outroStartFrame/.test(exportAudio), 'exportAudio: kapanış efekti outro açılışında')
+
+  // d) Eksik klip arayüzü: satır durumu + tek klip yenileme + Eksikleri Tamamla
+  const panel = read('src/renderer/components/RightPanel.tsx')
+  ok(/clip-status/.test(panel) && /Üretilemedi/.test(panel) && /✓ Hazır/.test(panel), 'ScriptPanel: satır bazında klip durumu rozeti')
+  ok(/synthesizeClip\(it\.key\)/.test(panel) && /Bu klibi yenile/.test(panel), 'ScriptPanel: satıra özel "↻ Bu klibi yenile"')
+  ok(/synthesizeMissing/.test(panel) && /Eksikleri Tamamla/.test(panel), 'ScriptPanel: "Eksikleri Tamamla" düğmesi')
+  ok(/clip eksik:|klip üretildi, şu klipler eksik/.test(panel), 'ScriptPanel: eksik klip özeti gösteriliyor')
+
+  // e) Kısmi üretim diğer klipleri SİLMEZ (audio haritası birleştirilir)
+  const store = read('src/renderer/store.ts')
+  ok(/const nextMap: Record<string, SyncedAudio> = \{ \.\.\.\(current\?\.audio \?\? \{\}\) \}/.test(store), 'store: kısmi üretimde audio haritası birleştirilir')
+  ok(/missingVoiceKeysFor/.test(store) && /synthBusyKey/.test(store), 'store: eksik klip listesi + satır meşguliyeti')
+  ok(/onlyKeys: items\.map/.test(store), 'store: yalnızca gereken klipler istenir')
+  ok(/from '@shared\/script'/.test(store) && /answerLine\(\{/.test(store), 'store: cevap cümlesi tekilleştirme kuralından geçer')
+  ok(/push\('outro', 'outro', H\.outro\)/.test(store), 'store: kapanış satırı her şablonda üretilir')
+
+  // f) Gemini istemi cevabı tekrar eden explanation üretmemeyi tembihler
+  const gemini = read('src/main/services/gemini.ts')
+  ok(/"explanation" alanına CEVABI YAZMA/.test(gemini), 'gemini.ts: TR isteminde cevap tekrarı yasağı')
+  ok(/MUST NOT repeat the answer/.test(gemini), 'gemini.ts: EN isteminde cevap tekrarı yasağı')
+  ok(!/"explanation": "Cevap: /.test(gemini), 'gemini.ts: örnek şemada "Cevap: X" kalıbı yok')
+}
 
 console.log(fail === 0 ? 'VO/CTA TEST OK' : `VO/CTA TEST FAIL (${fail})`)
 process.exit(fail ? 1 : 0)

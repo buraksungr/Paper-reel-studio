@@ -12,7 +12,8 @@ import type {
   SettingsPatch,
   ThemeSettings,
   VoiceSettings,
-  VoiceRequest
+  VoiceRequest,
+  VoiceClipKind
 } from '@shared/types'
 
 export interface RenderJobPayload {
@@ -35,7 +36,12 @@ export interface SynthPackRequest {
   volume: number
   apiKey?: string
   model?: string
-  items: Array<{ key: string; kind: 'question' | 'answer' | 'cta'; text: string }>
+  items: Array<{ key: string; kind: VoiceClipKind; text: string }>
+  /**
+   * v1.0.3: yalnızca bu anahtarları üret (kısmi yenileme — "↻ Bu klibi
+   * yenile" ve "Eksikleri Tamamla"). Boş/undefined → tüm liste.
+   */
+  onlyKeys?: string[]
 }
 
 export interface AppInfo {

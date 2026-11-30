@@ -1,6 +1,7 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { COLORS } from '@shared/theme'
+import { hostLines } from '@shared/i18n'
 import { display, sans } from '../styles'
 import { wrapBalanced } from '../helpers'
 
@@ -111,9 +112,9 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
     config: { damping: 12, mass: 0.6 }
   })
 
-  const text = en
-    ? `Before we reveal the answer, don't forget to like this video and follow @${channel}!`
-    : `Doğru cevabı görmeden önce videoyu beğenmeyi ve @${channel} hesabımızı takip etmeyi unutmayın!`
+  // v1.0.3: kart metni ile KONUŞULAN CTA cümlesi aynı kaynaktan gelir
+  // (shared/i18n hostLines.ctaCardText) — ikisi asla ayrışmaz.
+  const text = hostLines(lang ?? 'tr', channel).ctaCardText(channel)
   const lines = wrapBalanced(text, 30)
 
   return (

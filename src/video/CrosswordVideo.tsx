@@ -11,7 +11,7 @@ import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { EmptyState } from './components/EmptyState'
-import { CountdownTicks, Sfx, VoiceClip } from './audio'
+import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { staggerStep, wrapBalanced } from './helpers'
 
 export interface CrosswordVideoProps {
@@ -144,7 +144,11 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
       {inIntro ? (
         <CrosswordIntro T={T} brand={brand} title={content.title} />
       ) : inOutro ? (
-        <CrosswordOutro T={T} brand={brand} title={content.title} words={validation.entries.length} />
+        <>
+          <CrosswordOutro T={T} brand={brand} title={content.title} words={validation.entries.length} />
+          {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
+          <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
+        </>
       ) : (
         <AbsoluteFill>
           {/* Başlık */}
@@ -271,6 +275,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
           <div style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top - 96 }}>
             <RedBadge
               value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+              iconOnly={phase === 'cta'}
               label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
               size={158}
               rotate={-8}

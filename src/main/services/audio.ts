@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SettingsStore } from '../store'
-import type { SynthPack } from '@shared/types'
+import type { SynthPack, SynthPackFile, VoiceClipKind } from '@shared/types'
 import { getAudioDir, synthesizeVoice } from './tts'
 
 /* ------------------------------------------------------------------ */
@@ -197,6 +197,47 @@ function shutterSfx(sampleRate = 44100): Float32Array {
   return out
 }
 
+/**
+ * Kapanış (outro) jingle'ı — hafif bir "tamamlandı" efekti.
+ * v1.0.3: kapanış ekranı açılırken çalar; sunucu kapanış anonsuyla çakışmayacak
+ * kadar kısa ve alçak seviyededir.
+ */
+function finishSfx(sampleRate = 44100): Float32Array {
+  const len = 1.15
+  const n = Math.round(len * sampleRate)
+  const out = new Float32Array(n)
+  const notes = [
+    { start: 0, freq: 523.25, dur: 0.62 },
+    { start: 0.13, freq: 783.99, dur: 0.72 },
+    { start: 0.27, freq: 1046.5, dur: 0.86 }
+  ]
+  for (const note of notes) {
+    const s0 = Math.round(note.start * sampleRate)
+    const dn = Math.round(note.dur * sampleRate)
+    for (let i = 0; i < dn; i++) {
+      const idx = s0 + i
+      if (idx >= n) break
+      const time = i / sampleRate
+      const e = Math.exp(-time * 3.6) * Math.min(1, time / 0.006)
+      const f = note.freq
+      const val =
+        Math.sin(2 * Math.PI * f * time) * 0.5 +
+        Math.sin(2 * Math.PI * f * 2 * time) * 0.18 * Math.exp(-time * 6) +
+        Math.sin(2 * Math.PI * f * 3.02 * time) * 0.08 * Math.exp(-time * 9)
+      out[idx] += val * e * 0.2
+    }
+  }
+  // üst parıltı (shimmer) — kağıt/jingle hissi
+  for (let i = 0; i < n; i++) {
+    const time = i / sampleRate
+    const prog = i / n
+    const nz = Math.random() * 2 - 1
+    const bell = Math.sin(2 * Math.PI * (2093 + 500 * prog) * time) * 0.05
+    out[i] += (nz * 0.05 + bell) * Math.exp(-time * 5.5) * Math.sin(Math.PI * Math.min(1, prog * 1.1))
+  }
+  return out
+}
+
 /** Bundle public/sfx altına eksik efekt dosyalarını yazar. */
 export function ensureSfx(): { dir: string; files: string[] } {
   const dir = join(getAudioDir(), '..', 'sfx')
@@ -211,7 +252,8 @@ export function ensureSfx(): { dir: string; files: string[] } {
     ['gong.wav', gongSfx()],
     ['slide.wav', slideSfx()],
     ['paper.wav', paperSfx()],
-    ['shutter.wav', shutterSfx()]
+    ['shutter.wav', shutterSfx()],
+    ['finish.wav', finishSfx()]
   ]
   const written: string[] = []
   for (const [name, samples] of files) {
@@ -236,7 +278,150 @@ export interface SynthRequest {
   volume: number
   apiKey?: string
   model?: string
-  items: Array<{ key: string; kind: 'question' | 'answer' | 'cta'; text: string }>
+  items: Array<{ key: string; kind: VoiceClipKind; text: string }>
+  /**
+   * v1.0.3: yalnızca bu anahtarları üret — "↻ Bu klibi yenile" ve
+   * "Eksikleri Tamamla" kısmi üretim yapar, tüm videoyu yeniden
+   * seslendirmez. Boş/undefined → tüm liste.
+   */
+  onlyKeys?: string[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Ücretsiz katman temposu (RPM/dakika limitleri)                      */
+/* ------------------------------------------------------------------ */
+
+/** Klipler arası temel bekleme — eşzamanlı istek yok, sıra sıra gider. */
+export const SYNTH_PACING_MS = 750
+/** Beklemeye eklenen rastgele pay (limit penceresiyle rezonansı kırar). */
+export const SYNTH_PACING_JITTER_MS = 350
+/**
+ * 429/503/RPM limiti sonrası KADEMELİ bekleme (aynı klip için ek denemeler).
+ * Ücretsiz Gemini katmanında dakikalık yoğunluk limiti birkaç saniyede açılır.
+ */
+export const SYNTH_BACKOFF_MS = [2500, 6000, 12000]
+/** Yoğunluk hatası görülünce sonraki kliplerin temposunu bu kadar yavaşlat. */
+export const SYNTH_THROTTLE_STEPS = [1, 1.8, 2.6, 3.4]
+
+/** Klip başına tempo: temel + jitter + (varsa) yoğunluk çarpanı. */
+export function synthPacingMs(throttleIndex: number): number {
+  const step = SYNTH_THROTTLE_STEPS[Math.max(0, Math.min(SYNTH_THROTTLE_STEPS.length - 1, throttleIndex))] ?? 1
+  return Math.round((SYNTH_PACING_MS + Math.random() * SYNTH_PACING_JITTER_MS) * step)
+}
+
+/** Yoğunluk/limit hatası mı? (kademeli backoff + model zinciri bunu gerektirir) */
+export function isRateLimitedTtsError(message: string | undefined): boolean {
+  const msg = message ?? ''
+  return /429|too many requests|resource exhausted|quota|rate.?limit|rpm|requests per minute|503|high demand|overloaded|unavailable|zaman aşımı|timeout|fetch failed|econn/i.test(msg)
+}
+
+/** Üretim sırasında klip başına çağrılan seslendirme fonksiyonu (test için değiştirilebilir). */
+export type SynthFn = (
+  opts: {
+    engine: 'gemini' | 'edge'
+    voice: string
+    rate: number
+    volume: number
+    text: string
+    language?: 'tr' | 'en'
+    fileName: string
+    apiKey?: string
+    model?: string
+  },
+  settings: unknown
+) => Promise<{ ok: boolean; file?: string; durationSeconds?: number; engine?: 'gemini' | 'edge' | 'sapi'; error?: string }>
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/**
+ * Ses paketini üretir (IPC handler'ın saf çekirdeği).
+ *
+ * ÜCRETSİZ KATMAN STRATEJİSİ (v1.0.3):
+ *  1) Klipler SIRAYLA, aralarında tempo bekleyerek üretilir (eşzamanlı istek yok).
+ *  2) 429/503/RPM limiti → KADEMELİ backoff (2.5 sn → 6 sn → 12 sn) ile aynı
+ *     klip yeniden denenir; ttsCore içindeki ücretsiz model zinciri de bir alt
+ *     modele iner. Edge TTS'e OTOMATİK GEÇİLMEZ.
+ *  3) Yoğunluk hatası görülürse SONRAKI kliplerin temposu da yavaşlatılır.
+ *  4) Boş/kısa/sessiz klip BAŞARISIZ sayılır (tts.ts sıkı doğrulaması) ve
+ *     `missing` listesine yazılır.
+ */
+export async function runSynthPack(
+  req: SynthRequest,
+  settings: unknown,
+  synth: SynthFn = synthesizeVoice as unknown as SynthFn,
+  sleep: (ms: number) => Promise<void> = defaultSleep
+): Promise<SynthPack> {
+  const files: SynthPackFile[] = []
+  const warnings: string[] = []
+  const missing: string[] = []
+  // Efekt dosyaları eksikse üretilir; bu adım seslendirmeyi ASLA durdurmaz.
+  try {
+    ensureSfx()
+  } catch {
+    /* efektler opsiyonel — sunucu klipleri öncelikli */
+  }
+
+  const only = Array.isArray(req?.onlyKeys) && req.onlyKeys.length > 0 ? new Set(req.onlyKeys) : null
+  const items = (req?.items ?? []).filter((it) => it && it.key && (only ? only.has(it.key) : true))
+  let throttle = 0
+  let index = 0
+
+  for (const item of items) {
+    if (index++ > 0) await sleep(synthPacingMs(throttle))
+    let result: Awaited<ReturnType<SynthFn>> | null = null
+    let lastError = 'ses üretilemedi'
+    for (let attempt = 0; attempt <= SYNTH_BACKOFF_MS.length; attempt++) {
+      result = await synth(
+        {
+          engine: req.engine,
+          voice: req.voice,
+          rate: req.rate,
+          volume: req.volume,
+          text: item.text,
+          language: req.language,
+          fileName: `${req.engine}-${item.key}`,
+          apiKey: req.apiKey,
+          model: req.model
+        },
+        settings
+      )
+      if (result?.ok && result.file) break
+      lastError = String(result?.error ?? 'ses üretilemedi').split('\n')[0]
+      const limited = isRateLimitedTtsError(lastError)
+      if (limited) throttle = Math.min(throttle + 1, SYNTH_THROTTLE_STEPS.length - 1)
+      // Yalnızca yoğunluk/limit hatalarında kademeli bekleme + ek deneme
+      if (!limited || attempt >= SYNTH_BACKOFF_MS.length) break
+      await sleep(SYNTH_BACKOFF_MS[attempt])
+    }
+
+    if (result?.ok && result.file) {
+      if (throttle > 0) throttle = Math.max(0, throttle - 1)
+      files.push({
+        key: item.key,
+        kind: item.kind,
+        file: result.file,
+        durationSeconds: result.durationSeconds ?? 0,
+        engine: result.engine,
+        status: 'ok'
+      })
+    } else {
+      missing.push(item.key)
+      warnings.push(`${item.key}: ${lastError}`)
+      files.push({ key: item.key, kind: item.kind, file: '', durationSeconds: 0, status: 'failed', error: lastError })
+    }
+  }
+
+  const made = files.filter((f) => Boolean(f.file) && f.status === 'ok').length
+  const engineLabel = req.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS (elle seçildi)'
+  const summary =
+    items.length === 0
+      ? 'Seslendirilecek satır yok.'
+      : made === 0
+        ? `${engineLabel} ile hiç ses üretilemedi (${missing.length} klip başarısız). Tüm ücretsiz Gemini modelleri kademeli beklemeyle denendi; Edge TTS'e otomatik geçilmedi. Birkaç dakika sonra tekrar deneyin.`
+        : `${made}/${items.length} klip üretildi (${engineLabel})${
+            missing.length > 0 ? ` · ${missing.length} klip üretilemedi: ${missing.join(', ')} — "Eksikleri Tamamla" yalnızca bunları yeniden dener.` : ''
+          }.`
+  return { ok: made > 0 || items.length === 0, summary, files, warnings, missing }
 }
 
 export function registerAudioHandlers(store: SettingsStore) {
@@ -279,63 +464,14 @@ export function registerAudioHandlers(store: SettingsStore) {
   })
 
   /**
-   * Soru + doğru cevap metinlerini sırayla seslendirir ve
+   * Soru + doğru cevap + kapanış metinlerini SIRAYLA seslendirir ve
    * content.audio sözlüğüne gömülebilecek paketi döndürür.
+   *
+   * v1.0.3: başarısız klip ASLA sessizce yutulmaz — `status: 'failed'` +
+   * `missing[]` ile arayüze taşınır; kullanıcı tek klibi "↻" ile ya da
+   * "Eksikleri Tamamla" ile yeniden üretebilir.
    */
-  ipcMain.handle('audio:synthPack', async (_e, req: SynthRequest): Promise<SynthPack> => {
-    const settings = store.get()
-    const files: SynthPack['files'] = []
-    const warnings: string[] = []
-    ensureSfx()
-    let geminiCount = 0
-    let edgeFallbackCount = 0
-    let failedCount = 0
-    let index = 0
-    // SIRALI üretim: ücretsiz Gemini katmanında eşzamanlı istekler 503 tetikler
-    for (const item of req.items) {
-      if (index++ > 0) await new Promise((r) => setTimeout(r, 400 + Math.round(Math.random() * 200)))
-      const result = await synthesizeVoice(
-        {
-          engine: req.engine,
-          voice: req.voice,
-          rate: req.rate,
-          volume: req.volume,
-          text: item.text,
-          language: req.language,
-          fileName: `${req.engine}-${item.key}`,
-          apiKey: req.apiKey,
-          model: req.model
-        },
-        settings
-      )
-      if (result.ok && result.file) {
-        if (result.engine === 'gemini') geminiCount++
-        if (result.fallbackUsed) edgeFallbackCount++
-        files.push({
-          key: item.key,
-          kind: item.kind,
-          file: result.file,
-          durationSeconds: result.durationSeconds ?? 2.5,
-          engine: result.engine
-        })
-      } else {
-        failedCount++
-        warnings.push(`${item.key}: ${result.error ?? 'ses üretilemedi'}`)
-        files.push({ key: item.key, kind: item.kind, file: '', durationSeconds: 2.5 })
-      }
-    }
-    const made = files.filter((f) => Boolean(f.file)).length
-    // v1.0.1: motorlar arası OTOMATİK yedek yok — mesaj hangi motorun
-    // kullanıldığını söyler, hepsi başarısızsa tekrar deneme önerir.
-    const engineLabel = req.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS (elle seçildi)'
-    const summary =
-      made === 0
-        ? `${engineLabel} ile hiç ses üretilemedi (${failedCount} klip başarısız). Tüm ücretsiz Gemini modelleri denendi; Edge TTS'e otomatik geçilmedi. Birkaç dakika sonra "Seslendirmeyi Üret / Yenile" ile tekrar deneyin.`
-        : `${made}/${req.items.length} ses üretildi (${engineLabel})${
-            failedCount > 0 ? ` · ${failedCount} klip sessiz kaldı — tekrar deneyebilirsiniz` : ''
-          }.`
-    void edgeFallbackCount
-    void geminiCount
-    return { ok: made > 0, summary, files, warnings }
-  })
+  ipcMain.handle('audio:synthPack', async (_e, req: SynthRequest): Promise<SynthPack> =>
+    runSynthPack(req, store.get())
+  )
 }
