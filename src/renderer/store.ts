@@ -49,7 +49,7 @@ import { answerLine, pairPhrase } from '@shared/script'
 import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
-import { normalizeContent, sanitizeSettings } from '@shared/normalize'
+import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -578,7 +578,14 @@ export const useStudio = create<StudioState>((set, get) => ({
         bumpPatch(template, {
           [slotFor(template)]: {
             ...(c as object),
-            introTopic: topic.trim() || (c as { topic?: string }).topic || '',
+            // v1.0.6: intro kartı AI'nin DÜZELTTİĞİ temiz konuyu gösterir (displayTopic),
+            // ham kullanıcı girdisini değil. Giriş Konusu alanından elle ezilebilir.
+            introTopic:
+              ((c as { displayTopic?: string }).displayTopic || '').trim() ||
+              ((c as { introTopic?: string }).introTopic || '').trim() ||
+              titleCaseTopic(topic) ||
+              (c as { topic?: string }).topic ||
+              '',
             introDifficulty: difficulty,
             audio: {}
           }

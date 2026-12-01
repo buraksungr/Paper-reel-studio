@@ -94,6 +94,8 @@ const api = {
   },
   audio: {
     ensureSfx: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('audio:ensureSfx'),
+    /** v1.0.6: SFX paketi ▶ Dinle önizlemesi — wav baytları */
+    previewSfx: (file: string): Promise<Uint8Array> => ipcRenderer.invoke('sfx:preview', file),
     synthPack: (req: SynthPackRequest): Promise<SynthPack> => ipcRenderer.invoke('audio:synthPack', req),
     importFile: (): Promise<{ ok: boolean; file?: string; durationSeconds?: number }> =>
       ipcRenderer.invoke('audio:import')

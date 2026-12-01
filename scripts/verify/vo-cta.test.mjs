@@ -152,7 +152,7 @@ const withCta = (content, key) => ({
   // v1.0.5: CTA ara ekranı seslendirmesiz modda DA görünür — klip yoksa
   // sabit ~2.9 sn'lik pencere açılır (yumuşak animasyon + geçiş efekti).
   ok(
-    p0.ctaStart !== undefined && p0.ctaEnd - p0.ctaStart === Math.round(2.9 * fps),
+    p0.ctaStart !== undefined && p0.ctaEnd - p0.ctaStart === Math.round(2.45 * fps),
     'v1.0.5: CTA kliği yoksa sabit ~2.9 sn CTA penceresi açılır'
   )
   eq(plain.totalFrames, M.buildQuizTimeline(M.SAMPLE_QUIZ, opts).totalFrames, 'CTA yokken süre değişmez')
@@ -188,7 +188,7 @@ for (const [name, builder, sample, key] of [
   eq(plain.introCtaFrames, 0, 'shell: intro CTA kaldırıldı (ara ekran 1. turda)')
   eq(withAudio.introCtaFrames, 0, 'shell: intro CTA her zaman 0')
   ok(
-    plain.items[0].ctaStart !== undefined && plain.items[0].ctaEnd - plain.items[0].ctaStart === Math.round(2.9 * fps),
+    plain.items[0].ctaStart !== undefined && plain.items[0].ctaEnd - plain.items[0].ctaStart === Math.round(2.45 * fps),
     'shell v1.0.5: CTA kliği yoksa 1. turda sabit ~2.9 sn ara ekran'
   )
   ok(withAudio.items[0].ctaStart !== undefined && withAudio.items[0].ctaEnd > withAudio.items[0].ctaStart, 'shell: 1. turda CTA fazı var')
@@ -435,8 +435,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.0.5', 'sürüm etiketi 1.0.5')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.5', 'kurulum dosyası adı 1.0.5')
+eq(M.APP_VERSION, '1.0.6', 'sürüm etiketi 1.0.6')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.6', 'kurulum dosyası adı 1.0.6')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {
@@ -469,7 +469,7 @@ eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.5', 'kurulum dosyası ad�
   ok(/export const OutroAudio/.test(videoAudio) && /finish\.wav/.test(videoAudio), 'video/audio: OutroAudio bileşeni + finish.wav')
   const exportAudio = read('src/main/services/exportAudio.ts')
   ok(/pushVoice\('outro', outroStartFrame/.test(exportAudio), 'exportAudio: outro anonsu mikse ekleniyor')
-  ok(/pushSfx\('finish\.wav', outroStartFrame/.test(exportAudio), 'exportAudio: kapanış efekti outro açılışında')
+  ok(/pushSfx\(outSel \?\? 'finish\.wav', outroStartFrame/.test(exportAudio), 'exportAudio: kapanış efekti (outro paketi) outro açılışında')
 
   // d) Eksik klip arayüzü: satır durumu + tek klip yenileme + Eksikleri Tamamla
   const panel = read('src/renderer/components/RightPanel.tsx')

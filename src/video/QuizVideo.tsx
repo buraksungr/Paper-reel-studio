@@ -11,6 +11,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, FONTS, SAFE_ZONE, VIDEO } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { QuizOption, QuizProjectContent, QuizQuestion, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildQuizTimeline, countdownEndOf } from '@shared/timeline'
 import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
@@ -531,8 +532,9 @@ const RevealSfx: React.FC<{ revealStart: number; voice: VoiceSettings }> = ({ re
   if (frame >= revealStart && frame < revealStart + 2) {
     return (
       <>
-        <Sfx file="gong.wav" volume={voice.sfxVolume * 0.85} />
-        <Sfx file="correct.wav" volume={voice.sfxVolume} />
+        {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+          <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+        ))}
       </>
     )
   }

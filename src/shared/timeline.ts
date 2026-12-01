@@ -8,6 +8,7 @@
 
 import { VIDEO } from './theme'
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
+import { duelWinner } from './duelBalance'
 import type {
   CrosswordClue,
   CrosswordContent,
@@ -89,13 +90,41 @@ export function autoReadSeconds(text: unknown, minSeconds: number, maxSeconds: n
   if (!t) return minSeconds
   const chars = Array.from(t).length
   const words = t.split(/\s+/).length
-  const est = 0.75 + chars * 0.05 + words * 0.12
+  // v1.0.6: Shorts/Reels temposu — kısa sorular ~1.2–1.6 sn, uzun metinler
+  // güvenli üst sınıra (varsayılan 2.2 sn) yaslanır; 5–6 sn'lik bekleme YOK.
+  const est = 0.4 + chars * 0.02 + words * 0.06
   return Math.min(maxSeconds, Math.max(minSeconds, est))
 }
 
+/* ------------------------------------------------------------------ */
+/* v1.0.6: TEMPO SEÇİCİ + SIKI OTOMATİK SÜRE PENCERELERİ                */
+/* ------------------------------------------------------------------ */
+
+export type TempoMode = 'fast' | 'balanced' | 'slow'
+
+/** Hızlı ~%20 kısaltır, Yavaş ~%25 uzatır (otomatik ekran sürelerinde). */
+export const TEMPO_FACTOR: Record<TempoMode, number> = {
+  fast: 0.8,
+  balanced: 1,
+  slow: 1.25
+}
+
+export function tempoFactor(render: { tempo?: string } | undefined): number {
+  const t = render?.tempo
+  return t === 'fast' || t === 'slow' ? TEMPO_FACTOR[t] : TEMPO_FACTOR.balanced
+}
+
+/** Geri sayım öncesi soru okuma beklemesi (ses klibi yokken): 1.1–2.2 sn. */
+export const AUTO_PROMPT_SECONDS = { min: 1.1, max: 2.2 }
+
+/** Doğru cevap / sonuç ekranı kalışı (ses klibi yokken): 1.7–2.2 sn. */
+export const AUTO_REVEAL_SECONDS = { min: 1.7, max: 2.2 }
+
 /** v1.0.5: otomatik okuma süresinin kare karşılığı (tam sayı). */
-export function autoReadFrames(text: unknown, fps: number, minSeconds: number, maxSeconds: number): number {
-  return Math.round(autoReadSeconds(text, minSeconds, maxSeconds) * fps)
+export function autoReadFrames(text: unknown, fps: number, minSeconds: number, maxSeconds: number, tf = 1): number {
+  // v1.0.6: tempo çarpanı TAHMİNİ DE ölçekler (Hızlı ~-%20, Yavaş ~+%25) —
+  // yalnızca min/max pencereleri değil, ortadaki metinler de hızlanır/yavaşlar.
+  return Math.round(autoReadSeconds(text, minSeconds, maxSeconds) * tf * fps)
 }
 
 /**
@@ -106,12 +135,12 @@ export function autoReadFrames(text: unknown, fps: number, minSeconds: number, m
  * — kart yumuşak giriş/çıkış animasyonuyla açılır, geçiş efekti çalar ve
  * cevap açıklaması asla CTA'sız başlamaz.
  */
-export const CTA_FALLBACK_SECONDS = 2.9
+export const CTA_FALLBACK_SECONDS = 2.45
 
-function ctaFrames(content: unknown, prefix: string, fps: number): number {
+function ctaFrames(content: unknown, prefix: string, fps: number, tf = 1): number {
   const rec = content as { audio?: Record<string, SyncedAudio> }
   const frames = audioFrames(rec?.audio?.[`${prefix}1-cta`], fps)
-  return frames > 0 ? frames + Math.round(0.25 * fps) : Math.round(CTA_FALLBACK_SECONDS * fps)
+  return frames > 0 ? frames + Math.round(0.25 * fps) : Math.round(CTA_FALLBACK_SECONDS * tf * fps)
 }
 
 /** Kapanış (outro) sunucu anonsunun `content.audio` anahtarı. */
@@ -157,6 +186,7 @@ export function buildQuizTimeline(
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -171,21 +201,34 @@ export function buildQuizTimeline(
     // v1.0.5: ses klibi yoksa ekran süreleri metin uzunluğundan OTOMATİK hesaplanır
     const qRec = asRecord(_q)
     const opts = asArray<Record<string, unknown>>(qRec.options)
-    const qText = `${asString(qRec.question)} ${opts.map((o) => asString(asRecord(o).text)).join(' ')}`
+    // v1.0.6: otomatik bekleme tahmini YALNIZCA soru metninden — şıklar ekranda
+    // görünür ve 5 sn'lik geri sayım boyunca da okunabilir (1.2–1.6 sn hedefi)
+    const qText = asString(qRec.question)
     const aText =
       asString(qRec.explanation) || opts.map((o) => (asRecord(o).correct ? asString(asRecord(o).text) : '')).join('')
-    const prompt = clampFrames(Math.max(qAudio + Math.round(0.45 * fps), autoReadFrames(qText, fps, 1.9, 9)), Math.round(1.2 * fps), Math.round(22 * fps))
-    const reveal = clampFrames(
-      Math.max(revealBase, aAudio + Math.round(0.8 * fps), autoReadFrames(aText, fps, rs.revealSeconds, 10)),
-      Math.round(1.6 * fps),
-      Math.round(22 * fps)
-    )
+    // v1.0.6: klip VARSA ses sürer; YOKSA sıkı otomatik pencere (1.1–2.2 sn)
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.45 * fps), Math.round(1.2 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(qText, fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(revealBase, aAudio + Math.round(0.8 * fps)), Math.round(1.6 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(aText, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf),
+            Math.round(1.7 * fps),
+            Math.round(2.8 * fps)
+          )
 
     const start = cursor
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
     // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -213,6 +256,7 @@ export function buildCrosswordTimeline(
   const introFrames = Math.round(rs.introSeconds * fps)
   const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -230,27 +274,32 @@ export function buildCrosswordTimeline(
     const clue = asRecord(clueRaw)
     const letters = Math.max(3, asString(clue.answer, 'CEVAP').length)
     // v1.0.5: klipsiz modda ipucu/cevap süreleri metin uzunluğundan gelir
-    const prompt = clampFrames(
-      Math.max(cueAudio + Math.round(0.5 * fps), autoReadFrames(asString(clue.clue), fps, 1.9, 8)),
-      Math.round(1.2 * fps),
-      Math.round(20 * fps)
-    )
-    // Harflerin akıcı yerleşimi: her harf ~1.5 kare, min 1.6sn
-    const fill = clampFrames(
-      Math.max(
-        Math.round((letters * 1.6 + 10) * 1),
-        ansAudio + Math.round(0.7 * fps),
-        Math.round((rs.revealSeconds + 0.4) * fps),
-        autoReadFrames(asString(clue.answer), fps, rs.revealSeconds, 10)
-      ),
-      Math.round(1.6 * fps),
-      Math.round(24 * fps)
-    )
+    const prompt =
+      cueAudio > 0
+        ? clampFrames(cueAudio + Math.round(0.5 * fps), Math.round(1.2 * fps), Math.round(20 * fps))
+        : clampFrames(
+            autoReadFrames(asString(clue.clue), fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    // Harflerin akıcı yerleşimi; klip yoksa sıkı pencere (1.7–2.2 sn)
+    const fill =
+      ansAudio > 0
+        ? clampFrames(
+            Math.max(Math.round((letters * 1.6 + 10) * 1), ansAudio + Math.round(0.7 * fps), Math.round((rs.revealSeconds + 0.4) * fps)),
+            Math.round(1.6 * fps),
+            Math.round(24 * fps)
+          )
+        : clampFrames(
+            Math.max(Math.round(letters * 1.2), autoReadFrames(asString(clue.answer), fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf)),
+            Math.round(1.6 * fps),
+            Math.round(2.8 * fps)
+          )
     const start = cursor
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: yalnızca 1. ipucunda, geri sayım
     // bittikten hemen sonra, cevap harfleri açılmadan önce.
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -312,6 +361,7 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -323,17 +373,41 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
     const dRec = asRecord(_item)
     const dA = asRecord(dRec.a)
     const dB = asRecord(dRec.b)
-    const dText = `${asString(dRec.question)} ${asString(dA.label)} ${asString(dB.label)}`
-    const dAnswer = `${asString(dA.label)} ${asString(dA.display)} ${asString(dB.label)} ${asString(dB.display)}`
-    const prompt = clampFrames(Math.max(qAudio + Math.round(0.5 * fps), autoReadFrames(dText, fps, 2, 9)), Math.round(1.4 * fps), Math.round(22 * fps))
-    const reveal = clampFrames(
-      Math.max(revealBase, aAudio + Math.round(0.9 * fps), autoReadFrames(dAnswer, fps, rs.revealSeconds, 10)),
-      Math.round(1.8 * fps),
-      Math.round(22 * fps)
-    )
+    // v1.0.6: bekleme tahmini yalnızca sorudan; cevap ekranı KAZANAN tarafın
+    // kısa gösteriminden (etiketler ekranda kalır, geri sayımda da okunur)
+    const dText = asString(dRec.question)
+    const dSideA = { label: asString(dA.label), value: asNumber(dA.value, 0), display: asString(dA.display) }
+    const dSideB = { label: asString(dB.label), value: asNumber(dB.value, 0), display: asString(dB.display) }
+    const dWinnerSide =
+      duelWinner({
+        id: '',
+        question: dText,
+        compare: dRec.compare === 'lower' ? ('lower' as const) : ('higher' as const),
+        a: dSideA,
+        b: dSideB
+      }) === 'A'
+        ? dSideA
+        : dSideB
+    const dAnswer = `${dWinnerSide.label} ${dWinnerSide.display}`
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.5 * fps), Math.round(1.4 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(dText, fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(revealBase, aAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(dAnswer, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf),
+            Math.round(1.7 * fps),
+            Math.round(2.8 * fps)
+          )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -360,6 +434,7 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
   const introFrames = Math.round(rs.introSeconds * fps)
   const outroBase = Math.round(2.6 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -370,22 +445,29 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
     // v1.0.5: klipsiz modda otomatik okuma süresi
     const oRec = asRecord(_item)
     const oEntries = asArray<Record<string, unknown>>(oRec.entries)
-    const oText = `${asString(oRec.prompt)} ${oEntries.map((e) => asString(asRecord(e).label)).join(' ')}`
+    // v1.0.6: bekleme tahmini yalnızca komut metninden (etiketler ekranda kalır)
+    const oText = asString(oRec.prompt)
     const oAnswer = oEntries.map((e) => `${asString(asRecord(e).label)} ${asString(asRecord(e).display)}`).join(' ')
-    const prompt = clampFrames(Math.max(qAudio + Math.round(0.5 * fps), autoReadFrames(oText, fps, 2, 9)), Math.round(1.4 * fps), Math.round(22 * fps))
-    // sıralama animasyonu (~1.6 sn) + değerlerin açılması + ses
-    const reveal = clampFrames(
-      Math.max(
-        Math.round(rs.revealSeconds * fps),
-        Math.round(1.6 * fps) + aAudio + Math.round(0.6 * fps),
-        autoReadFrames(oAnswer, fps, rs.revealSeconds, 11)
-      ),
-      Math.round(2.2 * fps),
-      Math.round(24 * fps)
-    )
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.5 * fps), Math.round(1.4 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(oText, fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    // sıralama animasyonu (~2.2 sn zemin) + klip yoksa sıkı pencere
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(Math.round(rs.revealSeconds * fps), Math.round(1.6 * fps) + aAudio + Math.round(0.6 * fps)), Math.round(2.2 * fps), Math.round(24 * fps))
+        : clampFrames(
+            Math.max(Math.round(2.2 * fps), autoReadFrames(oAnswer, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf)),
+            Math.round(2.2 * fps),
+            Math.round(2.8 * fps)
+          )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -436,6 +518,7 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
   const introFrames = Math.round(rs.introSeconds * fps)
   const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -450,12 +533,16 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
       Math.round(1.6 * fps),
       Math.round(30 * fps)
     )
-    const reveal = clampFrames(Math.max(Math.round(2.6 * fps), aAudio + Math.round(0.8 * fps)), Math.round(2 * fps), Math.round(20 * fps))
+    // v1.0.6: klip yoksa bardak açılışı ~2.2 sn (tempo ile ölçekli), 2.6 sn beklemesi yok
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(Math.round(2.6 * fps), aAudio + Math.round(0.8 * fps)), Math.round(2 * fps), Math.round(20 * fps))
+        : clampFrames(Math.round(2.2 * tf * fps), Math.round(1.9 * fps), Math.round(2.8 * fps))
     const start = cursor
     const countdownStart = start + prompt
     // Beğen/takip et ara ekranı YALNIZCA 1. turda: karıştırma + geri sayım
     // biter, cevap açılmadan hemen önce. Süre gerçek CTA klibinden gelir.
-    const cta = index === 0 ? ctaFrames(content, 's', fps) : 0
+    const cta = index === 0 ? ctaFrames(content, 's', fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -483,6 +570,7 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -492,17 +580,27 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
     const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `k${index + 1}-answer`), fps)
     // v1.0.5: klipsiz modda otomatik okuma süresi
     const kRec = asRecord(_item)
-    const prompt = clampFrames(Math.max(qAudio + Math.round(0.6 * fps), autoReadFrames(asString(kRec.hint), fps, 2.2, 9)), Math.round(1.6 * fps), Math.round(22 * fps))
-    const reveal = clampFrames(
-      Math.max(revealBase, aAudio + Math.round(1 * fps), autoReadFrames(asString(kRec.name), fps, rs.revealSeconds, 10)),
-      Math.round(2 * fps),
-      Math.round(22 * fps)
-    )
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.6 * fps), Math.round(1.6 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(asString(kRec.hint), fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(revealBase, aAudio + Math.round(1 * fps)), Math.round(2 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(asString(kRec.name), fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf),
+            Math.round(1.7 * fps),
+            Math.round(2.8 * fps)
+          )
     const start = cursor
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
     // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -538,6 +636,7 @@ export function buildArrowwordTimeline(
   const introFrames = Math.round(rs.introSeconds * fps)
   const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -553,24 +652,29 @@ export function buildArrowwordTimeline(
     )
     const letters = Math.max(3, asString(entry?.answer, 'CEVAP').length)
     // v1.0.5: klipsiz modda otomatik okuma süresi
-    const prompt = clampFrames(
-      Math.max(cueAudio + Math.round(0.5 * fps), autoReadFrames(asString(entry?.clue), fps, 1.9, 8)),
-      Math.round(1.2 * fps),
-      Math.round(20 * fps)
-    )
-    const fill = clampFrames(
-      Math.max(
-        Math.round(letters * 1.6 + 10),
-        ansAudio + Math.round(0.7 * fps),
-        Math.round((rs.revealSeconds + 0.4) * fps),
-        autoReadFrames(asString(entry?.answer), fps, rs.revealSeconds, 10)
-      ),
-      Math.round(1.6 * fps),
-      Math.round(24 * fps)
-    )
+    const prompt =
+      cueAudio > 0
+        ? clampFrames(cueAudio + Math.round(0.5 * fps), Math.round(1.2 * fps), Math.round(20 * fps))
+        : clampFrames(
+            autoReadFrames(asString(entry?.clue), fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    const fill =
+      ansAudio > 0
+        ? clampFrames(
+            Math.max(Math.round(letters * 1.6 + 10), ansAudio + Math.round(0.7 * fps), Math.round((rs.revealSeconds + 0.4) * fps)),
+            Math.round(1.6 * fps),
+            Math.round(24 * fps)
+          )
+        : clampFrames(
+            Math.max(Math.round(letters * 1.2), autoReadFrames(asString(entry?.answer), fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf)),
+            Math.round(1.6 * fps),
+            Math.round(2.8 * fps)
+          )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -606,6 +710,7 @@ export function buildPassaparolaTimeline(
   const outroBase = Math.round(2.8 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -621,19 +726,25 @@ export function buildPassaparolaTimeline(
     )
     // v1.0.5: klipsiz modda otomatik okuma süresi
     const pRec = asRecord(_round)
-    const prompt = clampFrames(
-      Math.max(cueAudio + Math.round(0.5 * fps), autoReadFrames(asString(pRec.clue), fps, 2, 9)),
-      Math.round(1.4 * fps),
-      Math.round(22 * fps)
-    )
-    const reveal = clampFrames(
-      Math.max(revealBase, ansAudio + Math.round(0.9 * fps), autoReadFrames(asString(pRec.answer), fps, rs.revealSeconds, 10)),
-      Math.round(1.8 * fps),
-      Math.round(22 * fps)
-    )
+    const prompt =
+      cueAudio > 0
+        ? clampFrames(cueAudio + Math.round(0.5 * fps), Math.round(1.4 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(asString(pRec.clue), fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    const reveal =
+      ansAudio > 0
+        ? clampFrames(Math.max(revealBase, ansAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(asString(pRec.answer), fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf),
+            Math.round(1.7 * fps),
+            Math.round(2.8 * fps)
+          )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown

@@ -4,6 +4,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray, asNumber, asString } from '@shared/safe'
 import type { DuelItem, DuelProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildDuelTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
@@ -219,8 +220,9 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
       <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
       {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? (
         <>
-          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.85} />
-          <Sfx file="correct.wav" volume={voice.sfxVolume} />
+          {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
         </>
       ) : null}
     </PaperBackground>

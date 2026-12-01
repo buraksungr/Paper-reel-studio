@@ -4,6 +4,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { CrosswordProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildCrosswordTimeline, countdownEndOf } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import type { PlacedEntry } from '@shared/types'
@@ -715,8 +716,9 @@ const RevealAudio: React.FC<{
     <>
       {frame >= revealStart && frame < revealStart + 1 ? (
         <>
-          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.8} />
-          <Sfx file="correct.wav" volume={voice.sfxVolume * 0.9} />
+          {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
         </>
       ) : null}
       {inRange ? (

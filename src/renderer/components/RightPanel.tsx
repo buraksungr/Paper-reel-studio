@@ -14,7 +14,8 @@ import type {
 } from '@shared/types'
 import { audioMapFor, useStudio, voiceItemsFor } from '../store'
 import { scriptLineLabel } from '../scriptLabels'
-import type { Difficulty } from '@shared/types'
+import type { Difficulty, TempoMode } from '@shared/types'
+import { SFX_CATALOG, SFX_DEFAULTS, type SfxCategory } from '@shared/sfx'
 
 const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
   { id: 'easy', label: 'Kolay', title: 'Herkesin bildiği temel, eğlenceli genel kültür' },
@@ -24,6 +25,46 @@ const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
 ]
 
 const uid = () => Math.random().toString(36).slice(2, 9)
+
+/** v1.0.6: Tempo seçenekleri (Dengeli varsayılan; Hızlı ~-%20, Yavaş ~+%25) */
+const TEMPOS: Array<{ id: TempoMode; tr: string; en: string }> = [
+  { id: 'fast', tr: 'Hızlı', en: 'Fast' },
+  { id: 'balanced', tr: 'Dengeli', en: 'Balanced' },
+  { id: 'slow', tr: 'Yavaş', en: 'Slow' }
+]
+
+const SFX_CAT_EN: Record<SfxCategory, string> = {
+  intro: 'Intro (Topic Card)',
+  transition: 'Transition',
+  countdown: 'Countdown',
+  cta: 'CTA (Follow/Like)',
+  reveal: 'Reveal (Answer)',
+  outro: 'Outro (Closing)'
+}
+
+/** v1.0.6: ▶ Dinle — tek seferde tek önizleme çalar */
+let sfxPreviewAudio: HTMLAudioElement | null = null
+let sfxPreviewUrl = ''
+async function playSfxPreview(file: string, volume: number): Promise<void> {
+  try {
+    const bytes = await window.studio.audio.previewSfx(file)
+    if (!bytes || bytes.length === 0) return
+    if (sfxPreviewAudio) sfxPreviewAudio.pause()
+    if (sfxPreviewUrl) URL.revokeObjectURL(sfxPreviewUrl)
+    const blob = new Blob([bytes as unknown as BlobPart], { type: 'audio/wav' })
+    sfxPreviewUrl = URL.createObjectURL(blob)
+    sfxPreviewAudio = new Audio(sfxPreviewUrl)
+    sfxPreviewAudio.volume = Math.max(0.05, Math.min(1, volume))
+    sfxPreviewAudio.onended = () => {
+      if (sfxPreviewUrl) URL.revokeObjectURL(sfxPreviewUrl)
+      sfxPreviewUrl = ''
+      sfxPreviewAudio = null
+    }
+    await sfxPreviewAudio.play()
+  } catch {
+    /* önizleme sessizce başarısız olabilir (web mock vb.) */
+  }
+}
 
 export const RightPanel: React.FC = () => {
   const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
@@ -166,6 +207,81 @@ export const RightPanel: React.FC = () => {
           </button>
         </div>
         {synth.message ? <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div> : null}
+
+        {/* v1.0.6: TEMPO seçici — ekran beklemeleri önizleme VE MP4'te birebir aynı */}
+        <label className="label" style={{ marginTop: 12 }}>
+          {en ? 'Tempo' : 'Tempo'}
+        </label>
+        <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Tempo' : 'Tempo'}>
+          {TEMPOS.map((t) => (
+            <button
+              key={t.id}
+              className={(settings.render.tempo ?? 'balanced') === t.id ? 'on' : ''}
+              style={{ flex: 1, justifyContent: 'center' }}
+              title={
+                t.id === 'fast'
+                  ? en ? '~20% shorter waits (SFX-only screens)' : 'Beklemeler ~%20 kısa (Sadece SFX ekranları)'
+                  : t.id === 'slow'
+                    ? en ? '~25% longer waits' : 'Beklemeler ~%25 uzun'
+                    : en ? 'Default: 5-question duel ≈ 38-48 s' : 'Varsayılan: 5 soruluk düello ≈ 38-48 sn'
+              }
+              onClick={() => patchSettings({ render: { tempo: t.id } })}
+            >
+              {en ? t.en : t.tr}
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          {en
+            ? 'Controls auto screen waits when there is no voice clip: prompt 1.1-2.2 s, reveal 1.7-2.2 s, intro 1.6-1.9 s, CTA 2.3-2.6 s (Balanced).'
+            : 'Ses klibi olmayan ekranların otomatik beklemelerini yönetir: soru 1,1-2,2 sn, cevap 1,7-2,2 sn, giriş 1,6-1,9 sn, CTA 2,3-2,6 sn (Dengeli).'}
+        </p>
+
+        {/* v1.0.6: SFX SES PAKETİ — kategori başına 4 doğal seçenek + ▶ Dinle */}
+        <details style={{ marginTop: 10 }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{en ? 'SFX Sound Pack' : 'SFX Ses Paketi'}</summary>
+          <p className="hint">
+            {en
+              ? 'Pick one sound per category. The EXACT selected files play in live preview AND in the exported MP4. Default keeps the classic v1.0.5 set.'
+              : 'Kategori başına bir ses seçin. Seçilen dosyalar canlı önizlemede VE dışa aktarılan MP4\'te birebir aynı çalar. "Varsayılan" klasik ses setini korur.'}
+          </p>
+          {SFX_CATALOG.map((cat) => {
+            const selected = settings.voice.sfxChoices?.[cat.key] ?? ''
+            const previewFile = selected || SFX_DEFAULTS[cat.key][0]
+            return (
+              <div key={cat.key} style={{ marginTop: 8 }}>
+                <label className="label">{en ? SFX_CAT_EN[cat.key] : cat.label}</label>
+                <div className="row" style={{ gap: 6 }}>
+                  <select
+                    style={{ flex: 1 }}
+                    value={selected}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      const next: Partial<Record<SfxCategory, string>> = { ...(settings.voice.sfxChoices ?? {}) }
+                      if (v) next[cat.key] = v
+                      else delete next[cat.key]
+                      patchSettings({ voice: { sfxChoices: next } })
+                    }}
+                  >
+                    <option value="">{en ? 'Default' : 'Varsayılan'}</option>
+                    {cat.options.map((o) => (
+                      <option key={o.file} value={o.file}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn small"
+                    title={en ? 'Preview this sound' : 'Bu sesi dinle'}
+                    onClick={() => void playSfxPreview(previewFile, settings.voice.sfxVolume ?? 0.8)}
+                  >
+                    ▶ {en ? 'Play' : 'Dinle'}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </details>
       </div>
 
       <ScriptPanel />

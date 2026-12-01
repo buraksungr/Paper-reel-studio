@@ -4,6 +4,8 @@
  * varsayılan şemayla birleştirilmiş, dizileri garantili bir içerik döner.
  */
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
+import { sfxChoiceFor, type SfxCategory } from './sfx'
+import { balanceDuelSides } from './duelBalance'
 import type {
   AppSettings,
   Difficulty,
@@ -16,6 +18,7 @@ import type {
   ClueProjectContent,
   CrosswordProjectContent,
   DuelProjectContent,
+  IntroMeta,
   OrderProjectContent,
   QuizProjectContent,
   RenderSettings,
@@ -44,13 +47,52 @@ const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
  * v1.0.5: Giriş kartı (Konu & Zorluk) alanları — normalizasyonda KORUNUR.
  * Boş konu yazılmaz (video başlığa düşer); geçersiz zorluk yok sayılır.
  */
-const introMeta = (raw: unknown): { introTopic?: string; introDifficulty?: Difficulty } => {
+const introMeta = (raw: unknown): IntroMeta => {
   const c = asRecord(raw)
-  const out: { introTopic?: string; introDifficulty?: Difficulty } = {}
+  const out: IntroMeta = {}
   const topic = asString(c.introTopic, '').trim()
   if (topic) out.introTopic = topic.slice(0, 80)
   const d = asString(c.introDifficulty, '')
   if (d === 'easy' || d === 'medium' || d === 'hard' || d === 'ultra') out.introDifficulty = d
+  // v1.0.6: AI'nin temizlenmiş konu/başlık alanları — displayTopic introTopic'i besler
+  const dt = asString(c.displayTopic, '').trim()
+  if (dt) {
+    out.displayTopic = dt.slice(0, 80)
+    if (!out.introTopic) out.introTopic = out.displayTopic
+  }
+  const dTitle = asString(c.displayTitle, '').trim()
+  if (dTitle) out.displayTitle = dTitle.slice(0, 60)
+  return out
+}
+
+/**
+ * v1.0.6: yerel/çevrimdışı şablonlar için TEMEL başlık düzeni + boşluk
+ * normalizasyonu (AI yokken intro kartı ham girdi yerine temiz halini gösterir).
+ */
+export function titleCaseTopic(raw: string): string {
+  const s = String(raw ?? '').replace(/\s+/g, ' ').trim()
+  if (!s) return ''
+  const small = new Set(['ve', 'ile', 'için', 'de', 'da', 'ki', 'mi', 'mı', 'mu', 'mü', 'the', 'of', 'and', 'for', 'in', 'a', 'an', 'to'])
+  const words = s.split(' ')
+  return words
+    .map((w, idx) => {
+      const low = w.toLocaleLowerCase('tr')
+      if (idx > 0 && small.has(low)) return low
+      return w.charAt(0).toLocaleUpperCase('tr') + w.slice(1).toLocaleLowerCase('tr')
+    })
+    .join(' ')
+}
+
+const SFX_CATS: SfxCategory[] = ['intro', 'transition', 'countdown', 'cta', 'reveal', 'outro']
+
+/** v1.0.6: kayıtlı SFX paketi seçimlerini doğrular (katalog dışı değerler düşer). */
+function sanitizeSfxChoices(raw: unknown): Partial<Record<SfxCategory, string>> {
+  const r = asRecord(raw)
+  const out: Partial<Record<SfxCategory, string>> = {}
+  for (const cat of SFX_CATS) {
+    const f = sfxChoiceFor(cat, { [cat]: asString(r[cat], '') })
+    if (f) out[cat] = f
+  }
   return out
 }
 
@@ -73,7 +115,9 @@ export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettin
       ...defaults.voice,
       ...voice,
       // v1.0.5: "Sadece SFX" modu — bozuk kayıtlarda asla true'ya yapışmaz
-      sfxOnly: voice.sfxOnly === true
+      sfxOnly: voice.sfxOnly === true,
+      // v1.0.6: SFX ses paketi seçimleri — yalnızca katalogdaki geçerli dosyalar kalır
+      sfxChoices: sanitizeSfxChoices(voice.sfxChoices)
     } as AppSettings['voice']
   }
   return next
@@ -133,7 +177,7 @@ export function normalizeDuelContent(raw: unknown): DuelProjectContent {
       display: asString(s.display, String(asNumber(s.value, 0)))
     }
   }
-  return {
+  const base: DuelProjectContent = {
     title: asString(c.title, 'DÜELLO'),
     items: asArray<Record<string, unknown>>(c.items)
       .map((d) => ({
@@ -147,6 +191,8 @@ export function normalizeDuelContent(raw: unknown): DuelProjectContent {
     ...introMeta(c),
     audio: audioMap(c.audio)
   }
+  // v1.0.6: A/B kazanan dengesi — KOD garantisi (deterministik, idempotent)
+  return { ...base, items: balanceDuelSides(base.items) }
 }
 
 export function normalizeOrderContent(raw: unknown): OrderProjectContent {

@@ -116,6 +116,16 @@ export function installMockStudio(): void {
     },
     audio: {
       ensureSfx: async () => ({ dir: 'mock', files: [] }),
+      previewSfx: async (file: string) => {
+        // Web önizlemede bundle public/sfx altından fetch dene; olmazsa sessiz kal
+        try {
+          const r = await fetch(`sfx/${encodeURIComponent(file)}`)
+          if (!r.ok) return new Uint8Array()
+          return new Uint8Array(await r.arrayBuffer())
+        } catch {
+          return new Uint8Array()
+        }
+      },
       synthPack: async (req) => {
         await new Promise((r) => setTimeout(r, 900))
         return {

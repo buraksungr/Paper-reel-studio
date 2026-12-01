@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "categories": {
+    "intro": [
+      "intro-a.wav",
+      "intro-b.wav",
+      "intro-c.wav",
+      "intro-d.wav"
+    ],
+    "transition": [
+      "transition-a.wav",
+      "transition-b.wav",
+      "transition-c.wav",
+      "transition-d.wav"
+    ],
+    "countdown": [
+      "countdown-a.wav",
+      "countdown-b.wav",
+      "countdown-c.wav",
+      "countdown-d.wav"
+    ],
+    "cta": [
+      "cta-a.wav",
+      "cta-b.wav",
+      "cta-c.wav",
+      "cta-d.wav"
+    ],
+    "reveal": [
+      "reveal-a.wav",
+      "reveal-b.wav",
+      "reveal-c.wav",
+      "reveal-d.wav"
+    ],
+    "outro": [
+      "outro-a.wav",
+      "outro-b.wav",
+      "outro-c.wav",
+      "outro-d.wav"
+    ]
+  }
+}

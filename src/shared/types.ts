@@ -268,12 +268,21 @@ export interface VoiceSettings {
   sfxEnabled: boolean
   sfxVolume: number
   /**
+   * v1.0.6: SFX ses paketi seçimleri (kategori → seçenek id).
+   * Boş bırakılan kategori varsayılan sesini kullanır; seçim hem canlı
+   * önizlemede hem FFmpeg render'ında BİREBİR aynı dosyayı çaldırır.
+   */
+  sfxChoices?: Partial<Record<'intro' | 'transition' | 'countdown' | 'cta' | 'reveal' | 'outro', string>>
+  /**
    * v1.0.5: "Sadece SFX (Seslendirmesiz)" modu. true iken HİÇBİR TTS isteği
    * yapılmaz; video ekran süreleri metin uzunluğundan otomatik hesaplanır ve
    * tüm ses efektleri (whoosh, tik, gong, kapanış) çalmaya devam eder.
    */
   sfxOnly?: boolean
 }
+
+/** v1.0.6: video temposu çarpanı seçici (Hızlı ~%20 kısaltır, Yavaş ~%25 uzatır). */
+export type TempoMode = 'fast' | 'balanced' | 'slow'
 
 export interface RenderSettings {
   fps: number
@@ -283,6 +292,8 @@ export interface RenderSettings {
   countdownSeconds: number
   /** Cevap/çözüm gösterim süresi (sn) */
   revealSeconds: number
+  /** v1.0.6: otomatik ekran süreleri temposu (varsayılan: balanced) */
+  tempo?: TempoMode
 }
 
 export interface ProjectSettings {
@@ -316,6 +327,14 @@ export interface IntroMeta {
   introTopic?: string
   /** Giriş kartı zorluk satırı (Kolay/Orta/Zor/Ultra Zor) */
   introDifficulty?: Difficulty
+  /**
+   * v1.0.6: Gemini'nin YAZIM DÜZELTMELİ temiz konu adı (örn.
+   * "tukiye universite boylari" → "Türkiye Üniversite Kampüs Alanları").
+   * normalizeContent bunu otomatik olarak introTopic'e taşır.
+   */
+  displayTopic?: string
+  /** v1.0.6: Gemini'nin cilalanmış temiz başlığı */
+  displayTitle?: string
 }
 
 export interface QuizProjectContent extends QuizContent, IntroMeta {

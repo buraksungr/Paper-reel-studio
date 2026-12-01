@@ -3,6 +3,7 @@ import { AbsoluteFill, Img, interpolate, Sequence, spring, useCurrentFrame, useV
 import { channelFor, labels } from '@shared/i18n'
 import { COLORS, FONTS } from '@shared/theme'
 import type { ArrowwordProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildArrowwordTimeline, countdownEndOf } from '@shared/timeline'
 import { buildArrowword } from '@shared/arrowword'
 import { assetUrl, PaperBackground, display, sans } from './styles'
@@ -933,8 +934,9 @@ const RevealAudio: React.FC<{ revealStart: number; end: number; voice: VoiceSett
     <>
       {frame >= revealStart && frame < revealStart + 1 ? (
         <>
-          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.8} />
-          <Sfx file="correct.wav" volume={voice.sfxVolume * 0.9} />
+          {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
         </>
       ) : null}
       {inRange ? <Sfx key={idx} file="letter.wav" volume={voice.sfxVolume * 0.4 * (1 - idx / Math.max(1, letters))} /> : null}

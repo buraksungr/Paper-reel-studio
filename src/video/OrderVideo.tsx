@@ -4,6 +4,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { OrderItem, OrderProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildOrderTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
@@ -160,11 +161,18 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           </Sequence>
         ) : null}
       </Sequence>
-      {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? <Sfx file="whoosh.wav" volume={voice.sfxVolume * 0.7} /> : null}
+      {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? (
+        <>
+          {resolveSfxFiles('transition', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
+        </>
+      ) : null}
       {voice.sfxEnabled && frame >= item.revealStart + Math.round(1.5 * fps) && frame < item.revealStart + Math.round(1.5 * fps) + 2 ? (
         <>
-          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.8} />
-          <Sfx file="correct.wav" volume={voice.sfxVolume} />
+          {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
         </>
       ) : null}
       {item.ctaStart !== undefined && item.ctaEnd !== undefined ? (

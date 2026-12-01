@@ -4,6 +4,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildClueTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
 import { BrandTag, RedBadge  } from './components/Badge'
@@ -159,8 +160,9 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
       {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? (
         <>
           <Sfx file="shutter.wav" volume={voice.sfxVolume} />
-          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.7} />
-          <Sfx file="correct.wav" volume={voice.sfxVolume * 0.9} />
+          {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
         </>
       ) : null}
       <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />

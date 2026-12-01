@@ -4,6 +4,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { RenderSettings, ShellProjectContent, ShellRound, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildShellTimeline, countdownEndOf, shellShuffleSeconds } from '@shared/timeline'
 import { shellBallCup, shellMoves, shellRoundChain, shellSlotsFrom, type ShellSlots } from '@shared/shell'
 import { PaperBackground, display, sans } from './styles'
@@ -367,13 +368,18 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
       {voice.sfxEnabled
         ? moves.map((m, i) => {
             const at = shuffleStartFrame + Math.round(m.at * fps)
-            return frame >= at && frame < at + 2 ? <Sfx key={i} file="slide.wav" volume={voice.sfxVolume * 0.75} /> : null
+            return frame >= at && frame < at + 2 ? <Sfx
+                key={i}
+                file={sfxChoiceFor('transition', voice.sfxChoices) ?? 'slide.wav'}
+                volume={voice.sfxVolume * sfxVolumeFor(sfxChoiceFor('transition', voice.sfxChoices) ?? 'slide.wav')}
+              /> : null
           })
         : null}
       {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? (
         <>
-          <Sfx file="gong.wav" volume={voice.sfxVolume * 0.85} />
-          <Sfx file="correct.wav" volume={voice.sfxVolume} />
+          {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))}
         </>
       ) : null}
       <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />

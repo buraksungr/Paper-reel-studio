@@ -1,11 +1,12 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SettingsStore } from '../store'
 import type { SynthPack, SynthPackFile, VoiceClipKind } from '@shared/types'
 import type { GeminiErrorReason } from '@shared/apiKeys'
 import { peekPoolKey } from './keyPool'
 import { getAudioDir, synthesizeVoice } from './tts'
+import { SFX_CATALOG, SFX_COUNTDOWN_FINAL_DEFAULT, SFX_DEFAULTS } from '@shared/sfx'
 
 /* ------------------------------------------------------------------ */
 /* SFX üretimi — telifsiz, uygulama içinde sentezlenen efektler        */
@@ -240,9 +241,38 @@ function finishSfx(sampleRate = 44100): Float32Array {
   return out
 }
 
+/** SFX klasörü (bundle public/sfx). */
+export function sfxDir(): string {
+  return join(getAudioDir(), '..', 'sfx')
+}
+
+/**
+ * v1.0.6: 'sfx:preview' için izinli dosya adları — katalog seçenekleri +
+ * legacy varsayılanlar. Yol ayrıştırma saldırısına karşı salt-beyaz liste.
+ */
+const SFX_PREVIEW_ALLOWED = new Set<string>([
+  ...SFX_CATALOG.flatMap((c) => c.options.map((o) => o.file)),
+  ...Object.values(SFX_DEFAULTS).flat(),
+  SFX_COUNTDOWN_FINAL_DEFAULT,
+  'pencil.wav',
+  'shutter.wav',
+  'slide.wav',
+  'letter.wav'
+])
+
+/** v1.0.6: sağ paneldeki ▶ Dinle düğmesi için wav baytlarını döndürür. */
+export function sfxPreviewBytes(file: unknown): Uint8Array {
+  const name = String(file ?? '').replace(/[^a-zA-Z0-9.\-]/g, '')
+  if (!SFX_PREVIEW_ALLOWED.has(name)) return new Uint8Array()
+  const p = join(sfxDir(), name)
+  if (!existsSync(p)) return new Uint8Array()
+  const buf = readFileSync(p)
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+}
+
 /** Bundle public/sfx altına eksik efekt dosyalarını yazar. */
 export function ensureSfx(): { dir: string; files: string[] } {
-  const dir = join(getAudioDir(), '..', 'sfx')
+  const dir = sfxDir()
   mkdirSync(dir, { recursive: true })
   const files: Array<[string, Float32Array]> = [
     ['tick.wav', tickSfx()],
@@ -510,6 +540,8 @@ export async function runSynthPack(
 
 export function registerAudioHandlers(store: SettingsStore) {
   ipcMain.handle('audio:ensureSfx', () => ensureSfx())
+  // v1.0.6: SFX ses paketi önizlemesi (▶ Dinle)
+  ipcMain.handle('sfx:preview', (_e, file: string) => sfxPreviewBytes(file))
 
   /** Kullanıcının kendi ses dosyasını projeye eklemesi */
   ipcMain.handle('audio:import', async (e) => {

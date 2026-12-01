@@ -32,9 +32,11 @@ import type { RenderSettings } from './types'
 
 export const DEFAULT_RENDER: RenderSettings = {
   fps: 30,
-  introSeconds: 2.2,
+  // v1.0.6: açılış kartı Shorts/Reels temposunda (~1.6–1.9 sn bandı)
+  introSeconds: 1.8,
   countdownSeconds: 5,
-  revealSeconds: 3.6
+  revealSeconds: 3.6,
+  tempo: 'balanced'
 }
 
 /** Eksi/bozuk render ayarlarını güvenli aralıklara çeker. */
@@ -44,6 +46,8 @@ export function sanitizeRender(raw: unknown): RenderSettings {
     fps: Math.max(15, Math.min(60, asNumber(r.fps, DEFAULT_RENDER.fps))),
     introSeconds: Math.max(0.4, Math.min(10, asNumber(r.introSeconds, DEFAULT_RENDER.introSeconds))),
     countdownSeconds: Math.max(1, Math.min(30, asNumber(r.countdownSeconds, DEFAULT_RENDER.countdownSeconds))),
-    revealSeconds: Math.max(0.8, Math.min(30, asNumber(r.revealSeconds, DEFAULT_RENDER.revealSeconds)))
+    revealSeconds: Math.max(0.8, Math.min(30, asNumber(r.revealSeconds, DEFAULT_RENDER.revealSeconds))),
+    // v1.0.6: tempo seçici — bozuk kayıtlarda geçerli üç değerden birine düşer
+    tempo: r.tempo === 'fast' || r.tempo === 'slow' ? r.tempo : 'balanced'
   }
 }

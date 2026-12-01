@@ -69,7 +69,8 @@ console.log('— 1) Sadece SFX modu —')
   const tl = B.buildQuizTimeline({ ...B.SAMPLE_QUIZ, audio: {} }, { render })
   const it = tl.items[0]
   const promptSec = (it.countdownStart - it.start) / FPS
-  ok(promptSec >= 1.9 && promptSec <= 12, `otomatik okuma süresi makul: ${promptSec.toFixed(2)} sn`)
+  // v1.0.6: sıkı pencere — soru okuma beklemesi 1.1–2.2 sn bandında (eski 1.9–12 yok)
+  ok(promptSec >= 1.1 - 0.06 && promptSec <= 2.2 + 0.06, `otomatik okuma süresi makul (v1.0.6 penceresi): ${promptSec.toFixed(2)} sn`)
   // uzun metin kısa metinden uzun sürmeli (metin-duyarlı)
   const longQ = {
     ...B.SAMPLE_QUIZ,
@@ -79,11 +80,13 @@ console.log('— 1) Sadece SFX modu —')
     )
   }
   const tlLong = B.buildQuizTimeline(longQ, { render })
-  ok(tlLong.items[0].countdownStart - tlLong.items[0].start > it.countdownStart - it.start, 'uzun soru → daha uzun ekran süresi')
+  // v1.0.6: uzun soru artık 2.2 sn'lik sıkı tavana kadar uzar (eski 5-6 sn yok)
+  ok(tlLong.items[0].countdownStart - tlLong.items[0].start >= it.countdownStart - it.start, 'uzun soru → daha uzun/eşit ekran süresi')
+  ok((tlLong.items[0].countdownStart - tlLong.items[0].start) / FPS <= 2.2 + 0.06, 'uzun soru bile ≤ 2.2 sn (v1.0.6 tavan)')
 
   // CTA ses klibi YOKKEN de çizelgede (maddeler 3 ile ortak kapı)
   ok(it.ctaStart !== undefined && it.ctaEnd !== undefined, 'CTA penceresi klipler olmadan tanımlı')
-  eq(it.ctaEnd - it.ctaStart, Math.round(2.9 * FPS), 'CTA sabit süresi ~2.9 sn')
+  eq(it.ctaEnd - it.ctaStart, Math.round(2.45 * FPS), 'CTA sabit süresi ~2.45 sn (v1.0.6)')
   ok(it.ctaStart === it.countdownStart + Math.round(render.countdownSeconds * FPS), 'CTA geri sayımdan hemen sonra')
   ok(it.revealStart === it.ctaEnd, 'cevap CTA bitince açıklanır')
 

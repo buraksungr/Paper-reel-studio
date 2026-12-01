@@ -148,6 +148,7 @@ Kurallar:
 - "value" alanı kesin sayı (yıl için negatif kullanılabilir, örn. MÖ 2700 => -2700).
 - "display" alanında videoda görünecek kısa gösterim: "95 mg", "12 kg", "MS 850", "MÖ 2700" gibi (en fazla 12 karakter).
 - Etiketler en fazla 26 karakter, soru en fazla 70 karakter, Türkçe.
+- KAZANANLAR KARMA OLSUN: ne tüm düelloları A tarafı ne de tümünü B tarafı kazansın; A/B kazanımları harmanlansın (örn. 5 düelloda 2A-3B veya 3A-2B), üst üste 3 kez aynı taraf kazanmasın.
 - "title": BÜYÜK HARF, en fazla 20 karakter.
 - Bilgiler doğrulanabilir ve genel kültür düzeyinde olmalı.
 
@@ -338,6 +339,29 @@ OUTPUT LANGUAGE: ENGLISH (strict).
 - Kullanıcıya görünen tüm metin değerleri (başlık, soru, şık, ipucu, etiket, açıklama, ad) doğal, akıcı ve doğru Türkçe olmalı; Türkçe karakterler (ç, ğ, ı, İ, ö, ş, ü) doğru kullanılmalı.
 - JSON anahtarlarını AYNEN koru; yalnızca değerler Türkçe olsun.
 - İngilizce kelime/örnek karıştırma (özel adlar hariç).`
+}
+
+/**
+ * v1.0.6: KONU & BAŞLIK TEMİZLİĞİ — modelden JSON köküne EK olarak
+ * "displayTopic" ve "displayTitle" istenir. Kullanıcının ham/bozuk konu
+ * girişi ("tukiye universite boylari") intro kartına YAZILMAZ; modelin
+ * düzelttiği temiz ad ("Türkiye Üniversite Kampüs Alanları") yazılır.
+ */
+function displayTopicBlock(language: string, topic: string): string {
+  if (language === 'en') {
+    return `
+
+TOPIC & TITLE CLEANUP (mandatory):
+- Add "displayTopic" to the JSON ROOT: the cleaned, correctly spelled, title-cased, screen-ready version of the user's topic "${topic}". Fix typos, missing characters and broken phrases (e.g. "europ capitals" -> "European Capitals", "tukiye universite boylari" -> "Turkish University Campus Areas"). Max 60 characters.
+- Add "displayTitle" to the JSON ROOT: the cleaned, correctly spelled version of the "title" you generated. Keep it uppercase-friendly and max 40 characters.
+- These two fields are ADDED to the root next to the schema keys; keep every other key EXACTLY as specified.`
+  }
+  return `
+
+KONU & BAŞLIK TEMİZLİĞİ (zorunlu):
+- JSON KÖKÜNE "displayTopic" ekle: kullanıcının yazdığı "${topic}" konusunun yazım hataları düzeltilmiş, eksik Türkçe karakterleri (ç, ğ, ı, İ, ö, ş, ü) tamamlanmış, bozuk ifadeleri anlamlı hale getirilmiş, ekranda gösterilebilir TEMİZ adı (örn. "tukiye universite boylari" -> "Türkiye Üniversite Kampüs Alanları"). Başlık düzeninde (her kelimenin ilk harfi büyük), en fazla 60 karakter.
+- JSON KÖKÜNE "displayTitle" ekle: ürettiğin "title" alanının yazımı düzeltilmiş temiz hali (en fazla 40 karakter).
+- Bu iki alan şema anahtarlarının YANINA köke eklenir; diğer tüm anahtarlar AYNEN kalır.`
 }
 
 export function isModelUnavailable(err: unknown): boolean {
@@ -826,9 +850,11 @@ export function registerContentHandlers(store: SettingsStore) {
       passaparola: passaparolaPrompt
     }
     const difficulty = req.difficulty ?? 'medium'
+    const lang = req.language ?? settings.language ?? 'tr'
     const prompt =
       (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0) +
-      languageBlock(req.language ?? settings.language ?? 'tr', req.template)
+      languageBlock(lang, req.template) +
+      displayTopicBlock(lang, topic)
     try {
       const resilient = await generateTextResilient({
         apiKey: poolKeys[0],
@@ -853,7 +879,20 @@ export function registerContentHandlers(store: SettingsStore) {
         arrowword: normalizeArrowword,
         passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr')
       }
-      const content = normalizeContent(req.template, (normalizers[req.template] ?? normalizeQuiz)(parsed)) as AnyProjectContent
+      const base = (normalizers[req.template] ?? normalizeQuiz)(parsed)
+      // v1.0.6: AI'nin temiz display alanlarını içeriğe damgala — intro kartı
+      // ham kullanıcı girdisini DEĞİL displayTopic'i gösterir.
+      const pRec = (parsed ?? {}) as Record<string, unknown>
+      const bRec = base as unknown as Record<string, unknown>
+      const dtRaw = typeof pRec.displayTopic === 'string' ? pRec.displayTopic.trim() : ''
+      if (dtRaw) {
+        bRec.displayTopic = dtRaw.slice(0, 80)
+        const existing = typeof bRec.introTopic === 'string' ? bRec.introTopic.trim() : ''
+        if (!existing) bRec.introTopic = bRec.displayTopic
+      }
+      const dTitleRaw = typeof pRec.displayTitle === 'string' ? pRec.displayTitle.trim() : ''
+      if (dTitleRaw) bRec.displayTitle = dTitleRaw.slice(0, 60)
+      const content = normalizeContent(req.template, base) as AnyProjectContent
       const asRec = content as unknown as Record<string, unknown>
       const len = (key: string) => (Array.isArray(asRec[key]) ? (asRec[key] as unknown[]).length : 0)
       const minLen: Record<string, [string, number]> = {

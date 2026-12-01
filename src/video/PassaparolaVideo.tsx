@@ -3,6 +3,7 @@ import { AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoC
 import { channelFor, labels } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import type { PassaparolaProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildPassaparolaTimeline, countdownEndOf } from '@shared/timeline'
 import { sanitizeRounds, wheelLetters, wheelPositions } from '@shared/passaparola'
 import { PaperBackground, display, sans } from './styles'
@@ -340,8 +341,9 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
           <CountdownTicks start={activeItem.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
           {voice.sfxEnabled && frame >= activeItem.revealStart && frame < activeItem.revealStart + 1 ? (
             <>
-              <Sfx file="gong.wav" volume={voice.sfxVolume * 0.85} />
-              <Sfx file="correct.wav" volume={voice.sfxVolume * 0.95} />
+              {resolveSfxFiles('reveal', voice.sfxChoices).map((sf) => (
+                <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+              ))}
             </>
           ) : null}
           {voice.sfxEnabled && shownLetters > 0 && shownLetters <= answer.length ? (

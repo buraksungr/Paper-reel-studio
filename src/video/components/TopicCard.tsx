@@ -6,6 +6,7 @@ import type { ThemeSettings, VoiceSettings } from '@shared/types'
 import { display, sans } from '../styles'
 import { wrapBalanced } from '../helpers'
 import { Sfx } from '../audio'
+import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
 
 export interface TopicCardProps {
   lang?: 'tr' | 'en'
@@ -103,7 +104,8 @@ export const TopicCard: React.FC<TopicCardProps> = ({ lang, channel, title, form
             <div
               style={{
                 border: `6px solid ${COLORS.ink}`,
-                backgroundColor: COLORS.highlight,
+                // v1.0.6: Zorluk kutusunda renkli dolgu YOK — Konu kutusuyla aynı kağıt zemini
+                backgroundColor: COLORS.white,
                 color: COLORS.ink,
                 padding: '18px 26px',
                 display: 'flex',
@@ -120,8 +122,10 @@ export const TopicCard: React.FC<TopicCardProps> = ({ lang, channel, title, form
           </div>
         </div>
       </AbsoluteFill>
-      {/* v1.0.5: açılış kağıt efekti — SFX modunda da çalar */}
-      {voice.sfxEnabled ? <Sfx file="paper.wav" volume={voice.sfxVolume * 0.7} /> : null}
+      {/* v1.0.6: INTRO ses paketi — seçim yoksa whoosh + kağıt (v1.0.5 davranışı) */}
+      {voice.sfxEnabled
+        ? resolveSfxFiles('intro', voice.sfxChoices).map((f) => <Sfx key={f} file={f} volume={voice.sfxVolume * sfxVolumeFor(f)} />)
+        : null}
     </AbsoluteFill>
   )
 }

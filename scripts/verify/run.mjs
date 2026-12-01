@@ -8,7 +8,9 @@
  *   4) vo-cta.test.mjs        — sunucu ağzı metinler, TEK seferlik CTA, dinamik fazlar
  *   5) v105.test.mjs        — SFX-only, giriş kartı, TTS saflığı, tur zinciri,
  *                              fotoğraf çapası, şeffaf PNG/ICO (v1.0.5 kapıları)
- *   6) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
+ *   6) v106.test.mjs        — v1.0.6: sıkı tempo pencereleri, tempo sıralaması,
+ *                              SFX paketleri, displayTopic, Zorluk kutusu, düello dengesi
+ *   7) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
  *
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).
@@ -26,7 +28,7 @@ const outDir = process.env.VERIFY_DIR ?? path.join(root, '.verify')
 await import('./build.mjs')
 fs.mkdirSync(outDir, { recursive: true })
 
-const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'render-phases.test.mjs']
+const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'render-phases.test.mjs']
 let failed = 0
 for (const t of tests) {
   const code = await new Promise((resolve) => {

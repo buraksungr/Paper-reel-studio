@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Audio, Sequence, continueRender, delayRender, getRemotionEnvironment } from 'remotion'
 import { assetUrl } from './styles'
 import type { SyncedAudio, VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 
 /**
  * Ses miksajı yardımcıları.
@@ -112,7 +113,11 @@ export const OutroAudio: React.FC<{
   return (
     <Sequence from={start} layout="none" durationInFrames={frames}>
       <VoiceClip audio={audio} volume={voice.enabled ? voice.volume : 0} />
-      {voice.sfxEnabled ? <Sfx file="finish.wav" volume={(voice.sfxVolume ?? 0.8) * 0.85} /> : null}
+      {voice.sfxEnabled
+        ? resolveSfxFiles('outro', voice.sfxChoices).map((f) => (
+            <Sfx key={f} file={f} volume={(voice.sfxVolume ?? 0.8) * sfxVolumeFor(f)} />
+          ))
+        : null}
     </Sequence>
   )
 }
@@ -134,7 +139,10 @@ export const CountdownTicks: React.FC<{
     const isLast = i === seconds - 1
     ticks.push(
       <Sequence key={i} from={start + Math.round(i * fps)} layout="none" durationInFrames={tickWindow}>
-        <Sfx file={isLast ? 'tick-final.wav' : 'tick.wav'} volume={voice.sfxVolume * (isLast ? 0.9 : 0.62)} />
+        <Sfx
+          file={sfxChoiceFor('countdown', voice.sfxChoices) ?? (isLast ? 'tick-final.wav' : 'tick.wav')}
+          volume={voice.sfxVolume * (sfxChoiceFor('countdown', voice.sfxChoices) ? 0.78 : isLast ? 0.9 : 0.62)}
+        />
       </Sequence>
     )
   }

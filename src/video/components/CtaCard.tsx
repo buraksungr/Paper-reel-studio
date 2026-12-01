@@ -3,6 +3,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 import { COLORS } from '@shared/theme'
 import { hostLines } from '@shared/i18n'
 import type { VoiceSettings } from '@shared/types'
+import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
 import { display, sans } from '../styles'
 import { wrapBalanced } from '../helpers'
 import { Sequence } from 'remotion'
@@ -114,7 +115,9 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
   const sfx =
     voice?.sfxEnabled && voice.sfxVolume > 0 ? (
       <Sequence from={startFrame} layout="none" durationInFrames={Math.max(4, Math.round(fps * 0.6))}>
-        <Sfx file="whoosh.wav" volume={voice.sfxVolume * 0.6} />
+        {resolveSfxFiles('cta', voice.sfxChoices).map((f) => (
+          <Sfx key={f} file={f} volume={voice.sfxVolume * sfxVolumeFor(f)} />
+        ))}
       </Sequence>
     ) : null
   if (!visible) return null
