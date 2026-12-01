@@ -217,12 +217,13 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
         </div>
 
         {/* tur etiketi */}
-        <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 46 }}>
+        {/* v1.0.8: başlık çizgisi ile ilk kutu arası açıldı (+46 → +90) */}
+        <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 90 }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 30, letterSpacing: '0.2em', backgroundColor: COLORS.ink, color: COLORS.white, padding: '10px 20px' }}>
             {round.label}
           </div>
         </div>
-        <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 118, right: 260 }}>
+        <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 162, right: 260 }}>
           <div style={{ ...sans, fontSize: 34, fontWeight: 500, lineHeight: 1.3 }}>
             {phase === 'reveal' ? T.ballWas : T.followBall}
           </div>

@@ -35,8 +35,10 @@ type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
  * (360°/N, saat 12 yönünden başlayıp saat yönünde).
  */
 const CX = 540
-const CY = 760
-const R = 402
+// v1.0.8: çark biraz küçültülüp aşağı alındı — iki satırlık başlıklarda bile
+// harf halkası üst künye çizgisine DEĞMEZ; tanım kutusu güvenli alanda kalır.
+const CY = 780
+const R = 360
 const LETTER_BOX = 72
 
 /**
@@ -274,7 +276,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
               position: 'absolute',
               left: PAD_X,
               right: PAD_X,
-              top: CY + R + LETTER_BOX / 2 + 276,
+              top: CY + R + LETTER_BOX / 2 + 250,
               height: 26,
               border: `4px solid ${COLORS.ink}`,
               backgroundColor: COLORS.white,

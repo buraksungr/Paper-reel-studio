@@ -109,17 +109,18 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
         </div>
 
         {/* kupür çerçevesi */}
-        <div style={{ position: 'absolute', left: (1080 - PHOTO_W - 48) / 2, top: SAFE_ZONE.top + 40 }}>
+        {/* v1.0.8: başlık ile kupür/foto bloğu arası açıldı (+40 → +84) */}
+        <div style={{ position: 'absolute', left: (1080 - PHOTO_W - 48) / 2, top: SAFE_ZONE.top + 84 }}>
           <NewspaperFrame T={T} effect={entry.effect} photo={entry.photo} revealed={phase === 'reveal'} frame={frame - item.revealStart} fps={fps} />
         </div>
 
         {/* ipucu satırı */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 + PHOTO_H + 118 }}>
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 + PHOTO_H + 118 }}>
           <HintLine text={entry.hint} />
         </div>
 
         {/* isim plakası */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 + PHOTO_H + 268 }}>
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 + PHOTO_H + 268 }}>
           <NamePlate name={entry.name} revealed={phase === 'reveal'} revealFrame={frame - item.revealStart} fps={fps} />
         </div>
 

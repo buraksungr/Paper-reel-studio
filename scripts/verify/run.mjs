@@ -12,7 +12,9 @@
  *                              SFX paketleri, displayTopic, Zorluk kutusu, düello dengesi
  *   7) v107.test.mjs        — v1.0.7: düello yön doğrulama, Passaparola Part 1/2,
  *                              güvenli alan/sahne, tam ad ızgarası, kapak PNG, Durdur/İptal
- *   8) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
+ *   8) v108.test.mjs        — v1.0.8: SÜRE rozeti, çark geometrisi, başlık boşlukları,
+ *                              Bilgi Çarkı fact-check geçişi
+ *   9) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
  *
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).
@@ -30,7 +32,7 @@ const outDir = process.env.VERIFY_DIR ?? path.join(root, '.verify')
 await import('./build.mjs')
 fs.mkdirSync(outDir, { recursive: true })
 
-const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'render-phases.test.mjs']
+const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'render-phases.test.mjs']
 let failed = 0
 for (const t of tests) {
   const code = await new Promise((resolve) => {

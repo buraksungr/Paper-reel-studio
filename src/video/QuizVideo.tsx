@@ -120,7 +120,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
    * flex sütunu var: soru yüksekliği satır sayısından hesaplanır, kalan alan
    * şıklara eşit dağıtılır ve aralarındaki boşluk ASLA sıfırlanmaz.
    */
-  const COLUMN_TOP = 356
+  // v1.0.8: başlık şeridi ile soru kutusu arasına nefes payı (356→398)
+  const COLUMN_TOP = 398
   const COLUMN_BOTTOM = VIDEO.height - SAFE_ZONE.bottom - 26
   const columnHeight = Math.max(560, COLUMN_BOTTOM - COLUMN_TOP)
   const options = asArray<QuizOption>(question.options)
@@ -222,7 +223,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
           position: 'absolute',
           left: PAD_X,
           right: PAD_X,
-          bottom: SAFE_ZONE.bottom - 30,
+          // v1.0.8: durum şeridi alt kontrollerden uzak (düello ile aynı hizada)
+          bottom: SAFE_ZONE.bottom + 36,
           display: 'flex',
           alignItems: 'center',
           gap: 18

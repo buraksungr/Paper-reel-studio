@@ -108,7 +108,8 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           </div>
         </div>
 
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 }}>
+        {/* v1.0.8: başlık çizgisi ile komut plakası arası açıldı (+40 → +84) */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 }}>
           <PromptPlate text={order.prompt} />
         </div>
 
@@ -128,7 +129,8 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           ))}
         </div>
 
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom - 30, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between' }}>
+        {/* v1.0.8: alt şerit yükseltildi ve sola hizalandı (sağ alt tehlike bölgesi boş) */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom + 36, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 26 }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'reveal' ? T.correctOrder : phase === 'cta' ? T.ctaChip : T.mixedOrder}
           </div>

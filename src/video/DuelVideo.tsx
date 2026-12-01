@@ -139,7 +139,8 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
         </div>
 
         {/* soru */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 40 }}>
+        {/* v1.0.8: başlık çizgisi ile soru plakası arası açıldı (+40 → +84) */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 }}>
           <QuestionPlate text={asString(duel?.question, '')} />
         </div>
 

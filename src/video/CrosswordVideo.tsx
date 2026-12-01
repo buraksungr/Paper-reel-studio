@@ -73,9 +73,10 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
     : 0
 
   /* ---------------- ızgara yerleşimi ---------------- */
-  const BOARD_TOP = SAFE_ZONE.top + 62
-  // Alt bölümde ipucu listesi OKUNAKLI olsun diye ızgara yüksekliği düşürüldü
-  const maxBoardH = 620
+  // v1.0.8: başlık çizgisi ile ızgara arası açıldı (+62 → +92); ızgara
+  // yüksekliği buna göre yeniden dengelendi (alt liste güvenli alanda kalır)
+  const BOARD_TOP = SAFE_ZONE.top + 92
+  const maxBoardH = 588
   // v1.0.7: ızgara asla sağ üstteki SÜRE rozetinin ALTINA girmez — sağdaki
   // rozet kolonu (rozet genişliği + pay) ızgara genişliğinden düşülür.
   const BADGE_CLEARANCE = 170
@@ -291,7 +292,10 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
           />
 
           {/* Geri sayım rozeti */}
-          <div style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top - 96 }}>
+          {/* v1.0.8: SÜRE rozeti başlık şeridinin ÜSTÜNÜ kapatmasın diye
+              çizginin ALTINA indirildi; ızgara yatayda zaten rozet kolonundan
+              uzak tutulduğu için (BADGE_CLEARANCE) çakışma oluşmaz */}
+          <div style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top + 56 }}>
             <RedBadge
               value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
               iconOnly={phase === 'cta'}

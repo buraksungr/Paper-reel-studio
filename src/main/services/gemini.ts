@@ -164,6 +164,35 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
+/**
+ * v1.0.8: BİLGİ ÇARKI DOĞRULUK DENETİMİ — üretimden sonra ikinci (ücretsiz)
+ * istekle turlar TEK TEK denetlenir: ipucu↔cevap gerçekliği, tek-anlamlılık,
+ * biçim (tek kelime/harf kuralı) ve kişi turlarında soyadı kullanımı.
+ * Model yalnızca DÜZELTİLMİŞ turları döndürür; harf/rule/sıra değişmez.
+ */
+function passFactCheckPrompt(language: string, roundsJson: string): string {
+  if (language === 'en') {
+    return `You are the fact-checking editor of an English quiz wheel show. The rounds below will become a video. Audit EVERY round and repair it:
+1) FACTS: is the clue→answer pair exactly and verifiably true (common knowledge)? If wrong, write the CORRECT one-word answer, or rewrite the clue so it matches the answer exactly.
+2) UNIQUENESS: the clue must point to ONE single answer; remove ambiguity.
+3) FORMAT: "answer" is ONE uppercase word without spaces and satisfies its rule ("starts" = begins with the letter, "contains" = includes it). NEVER change "letter" or "rule" or the round order.
+4) PEOPLE: answers about people MUST be the SURNAME (e.g. "BECKHAM"); the clue must give the person's full name as context. Never use a lone ambiguous first name.
+Rounds: ${roundsJson}
+
+Reply with ONLY this JSON schema, nothing else:
+{"rounds":[{"id":"p1","letter":"C","rule":"starts","clue":"clue text","answer":"ANSWER"}]}`
+  }
+  return `Sen bir Türkçe yarışma programının DOĞRULUK editörüsün. Aşağıdaki Bilgi Çarkı turları videoya dönüşecek. Her turu TEK TEK denetle ve onar:
+1) GERÇEKLİK: ipucu↔cevap çifti kesin ve doğrulanabilir biçimde doğru mu (genel kültür)? Yanlışsa DOĞRU tek kelimelik cevabı yaz veya ipucunu cevaba birebir uyacak biçimde yeniden yaz.
+2) TEK ANLAM: ipucu yalnızca TEK cevaba mı götürüyor? Muğlaksa netleştir.
+3) BİÇİM: "answer" boşluksuz TEK KELİME, büyük harf ve kuralıyla uyumlu ("starts" = harfle başlar, "contains" = harfi içerir). "letter", "rule" ve tur sırası ASLA değişmez.
+4) KİŞİLER: kişi cevapları SOYADI olmalı (REÇBER, MUSLERA, ICARDI…); ipuçları kişinin TAM ADINI bağlam olarak vermeli. Tek başına muğlak ad kullanma.
+Turlar: ${roundsJson}
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{"rounds":[{"id":"p1","letter":"C","rule":"starts","clue":"İpucu metni","answer":"CEVAP"}]}`
+}
+
 function orderPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe içerik editörüsün. Instagram Reels için KRONOLOJİK / BÜYÜKLÜK SIRALAMA yarışı hazırlıyorsun.
 
@@ -274,6 +303,9 @@ Kurallar:
 - Her tur FARKLI bir Türkçe harf kullanmalı (çark alfabesi, Ğ HARİÇ 28 harf: A B C Ç D E F G H I İ J K L M N O Ö P R S Ş T U Ü V Y Z). Aynı harf iki kez kullanılamaz; Ğ harfini ASLA kullanma.
 - "letter": tek BÜYÜK harf.
 - "rule": turların çoğunda "starts" (kelime bu harfle başlar); en fazla 2 turda "contains" (harf kelimenin içinde geçer) kullan.
+- DOĞRULUK (v1.0.8): YALNIZCA kesin, doğrulanabilir ve yaygın bilinen gerçekler kullan; şüpheli veya YANLIŞ bilgi YASAK. İpucu ↔ cevap BİREBİR uyuşmalı; ipucu cevap kelimesini İÇERMEMELİ ve TEK anlama gelmeli.
+- KİŞİ turları: cevap TEK KELİME olmak zorunda olduğu için cevabı SOYADI yap (REÇBER, MUSLERA, ICARDI, TERIM…) ve ipucunda kişinin TAM ADINI bağlam olarak ver (örn. ipucu: "Fenerbahçe'nin efsane kalecisi Rüştü Reçber'in soyadı", cevap: "REÇBER"). Tek başına adla ("FATIH", "RECEP") muğlak soru KURMA.
+- Lakap/unvan kullanacaksan yaygın ve doğru olanı kullan ("İmparator" = Fatih Terim, "Kral" = Hakan Şükür).
 - "answer": TEK KELİME, BÜYÜK HARF, Türkçe; rule "starts" ise cevap MUTLAKA o harfle başlamalı, "contains" ise cevap o harfi İÇERMELİ (başta olmak zorunda değil).
 - "clue": sunucunun okuyacağı tanım — en fazla 80 karakter, cevabı harf harf söylemeden tanıtmalı.
 - Kelimeler konu ile ilgili olsun; 4-9 harf arası tercih edilir.
@@ -870,6 +902,32 @@ export function registerContentHandlers(store: SettingsStore) {
       const model = resilient.model
       if (resilient.switched) store.patch({ geminiModel: model })
       const parsed = extractJson(raw)
+      // v1.0.8: Bilgi Çarkı DOĞRULUK DENETİMİ — ikinci ücretsiz istek turları
+      // tek tek doğrular/onarır (yanlış bilgiler videoya ulaşmaz). İstek
+      // başarısız olursa ÜRETİM ASLA bloklanmaz: ilk içerikle devam edilir.
+      let effectiveParsed: unknown = parsed
+      if (req.template === 'passaparola') {
+        try {
+          const roundsRaw = (parsed as { rounds?: unknown } | null)?.rounds
+          if (Array.isArray(roundsRaw) && roundsRaw.length > 0) {
+            const check = await generateTextResilient({
+              apiKey: poolKeys[0],
+              apiKeys: poolKeys,
+              primaryModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+              prompt: passFactCheckPrompt(lang, JSON.stringify(roundsRaw)),
+              onNotice: (msg) => {
+                if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
+              }
+            })
+            const fixed = extractJson(check.text) as { rounds?: unknown } | null
+            if (fixed && Array.isArray(fixed.rounds) && fixed.rounds.length > 0) {
+              effectiveParsed = { ...(parsed as Record<string, unknown>), rounds: fixed.rounds }
+            }
+          }
+        } catch {
+          /* denetim opsiyoneldir */
+        }
+      }
       const normalizers: Record<string, (o: unknown) => AnyProjectContent> = {
         quiz: normalizeQuiz,
         crossword: normalizeCrossword,
@@ -880,7 +938,7 @@ export function registerContentHandlers(store: SettingsStore) {
         arrowword: normalizeArrowword,
         passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr')
       }
-      const base = (normalizers[req.template] ?? normalizeQuiz)(parsed)
+      const base = (normalizers[req.template] ?? normalizeQuiz)(effectiveParsed)
       // v1.0.6: AI'nin temiz display alanlarını içeriğe damgala — intro kartı
       // ham kullanıcı girdisini DEĞİL displayTopic'i gösterir.
       const pRec = (parsed ?? {}) as Record<string, unknown>
