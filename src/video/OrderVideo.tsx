@@ -25,8 +25,10 @@ export interface OrderVideoProps {
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
-const ROW_H = 168
-const ROW_GAP = 26
+// v1.0.9: satırlar, alttaki DOĞRU SIRALAMA şeridinin ÜSTÜNDE kalacak biçimde
+// yeniden boyutlandı (168/26 → 150/24): liste tabanı 1332, şerit tavanı ~1368.
+const ROW_H = 150
+const ROW_GAP = 24
 const LIST_TOP = 660
 
 export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice, lang, channel }) => {

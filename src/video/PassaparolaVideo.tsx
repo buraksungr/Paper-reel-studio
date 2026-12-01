@@ -276,7 +276,9 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
               position: 'absolute',
               left: PAD_X,
               right: PAD_X,
-              top: CY + R + LETTER_BOX / 2 + 250,
+              // v1.0.9: çubuk, Reels alt arayüzünün başladığı güvenli tabanın
+              // (1450) üstünde kalır: tavan 1400 + 34 = 1434
+              top: CY + R + LETTER_BOX / 2 + 224,
               height: 26,
               border: `4px solid ${COLORS.ink}`,
               backgroundColor: COLORS.white,

@@ -103,8 +103,39 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.0.8' && /APP_VERSION = '1\.0\.8'/.test(ver), 'sürüm 1.0.8')
-  ok(/Paper-Reel-Studio-Setup-v1\.0\.8/.test(ver), 'kurulum adı v1.0.8')
+  ok(pkg.version === '1.0.9' && /APP_VERSION = '1\.0\.9'/.test(ver), 'sürüm 1.0.9')
+  ok(/Paper-Reel-Studio-Setup-v1\.0\.9/.test(ver), 'kurulum adı v1.0.9')
+}
+
+/* ---------- 6) v1.0.9: alt şerit / güvenli taban açıklıkları ---------- */
+{
+  // Şerit tavanı: 1920 - (SAFE_ZONE.bottom + 36) - ~46 ≈ 1368
+  const STRIP_TOP = 1920 - (470 + 36) - 46
+  const SAFE_FLOOR = 1920 - 470 // 1450: Reels alt arayüzü sınırı
+
+  const order = read('src/video/OrderVideo.tsx')
+  const rowH = num(order, /const ROW_H = (\d+)/)
+  const rowGap = num(order, /const ROW_GAP = (\d+)/)
+  const listTop = num(order, /const LIST_TOP = (\d+)/)
+  const listBottom = listTop + rowH * 4 + rowGap * 3
+  ok(listBottom <= STRIP_TOP - 24, `sıralama: liste şeridin üstünde biter (${listBottom} ≤ ${STRIP_TOP - 24})`)
+
+  const quiz = read('src/video/QuizVideo.tsx')
+  ok(/const COLUMN_BOTTOM = VIDEO\.height - SAFE_ZONE\.bottom - 110/.test(quiz), 'quiz: sütun tabanı şeridin üstünde (1340)')
+
+  const pass = read('src/video/PassaparolaVideo.tsx')
+  const cy = num(pass, /const CY = (\d+)/)
+  const r = num(pass, /const R = (\d+)/)
+  const box = num(pass, /const LETTER_BOX = (\d+)/)
+  const barOff = num(pass, /top: CY \+ R \+ LETTER_BOX \/ 2 \+ (\d+),/)
+  ok(cy + r + box / 2 + barOff + 34 <= SAFE_FLOOR, `çark: geri sayım çubuğu güvenli tabanda (${cy + r + box / 2 + barOff + 34} ≤ ${SAFE_FLOOR})`)
+
+  const clue = read('src/video/ClueVideo.tsx')
+  const ph = num(clue, /const PHOTO_H = (\d+)/)
+  ok(284 + 84 + ph + 268 + 120 <= SAFE_FLOOR, `kupür: isim plakası güvenli tabanda (${284 + 84 + ph + 268 + 120} ≤ ${SAFE_FLOOR})`)
+
+  const duel = read('src/video/DuelVideo.tsx')
+  ok(/top: 640, height: 700/.test(duel), 'düello: kart bölgesi şeritle çakışmaz (1340 < 1368)')
 }
 
 console.log(fail === 0 ? 'V108 OK — tüm kapılar yeşil' : `V108 FAIL (${fail})`)

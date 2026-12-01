@@ -27,7 +27,9 @@ export interface ClueVideoProps {
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 const PHOTO_W = 800
-const PHOTO_H = 800
+// v1.0.9: kupür yüksekliği kısaltıldı (800 → 680); ipucu satırı ve isim
+// plakası böylece güvenli alan tabanının (1450) üstünde kalır
+const PHOTO_H = 680
 
 export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
   const T = labels(lang)

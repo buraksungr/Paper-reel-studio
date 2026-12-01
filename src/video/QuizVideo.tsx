@@ -122,7 +122,9 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
    */
   // v1.0.8: başlık şeridi ile soru kutusu arasına nefes payı (356→398)
   const COLUMN_TOP = 398
-  const COLUMN_BOTTOM = VIDEO.height - SAFE_ZONE.bottom - 26
+  // v1.0.9: sütun tabanı, yükseltilmiş durum şeridinin (~1368) üstünde kalır;
+  // son şık ile şerit asla çakışmaz (1424 → 1340)
+  const COLUMN_BOTTOM = VIDEO.height - SAFE_ZONE.bottom - 110
   const columnHeight = Math.max(560, COLUMN_BOTTOM - COLUMN_TOP)
   const options = asArray<QuizOption>(question.options)
   const optionCount = Math.max(1, options.length)
