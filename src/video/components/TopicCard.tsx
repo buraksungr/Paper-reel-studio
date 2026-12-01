@@ -3,7 +3,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 import { COLORS } from '@shared/theme'
 import { difficultyLabel, labels } from '@shared/i18n'
 import type { ThemeSettings, VoiceSettings } from '@shared/types'
-import { display, sans } from '../styles'
+import { display, sans, FULL_CANVAS_TRANSFORM } from '../styles'
 import { wrapBalanced } from '../helpers'
 import { Sfx } from '../audio'
 import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
@@ -54,10 +54,14 @@ export const TopicCard: React.FC<TopicCardProps> = ({ lang, channel, title, form
   return (
     <AbsoluteFill style={{ backgroundColor: theme.background, color: theme.fontColor }}>
       {/* Hafif kağıt dokusu: dikey lif çizgileri */}
+      {/* v1.1.1: kağıt lif dokusu TAM TUVAL — iç sahne sınırında doku
+          kopması / ton farkı (çerçeve gibi görünen bant) oluşmaz */}
       <AbsoluteFill
         style={{
           backgroundImage: 'repeating-linear-gradient(90deg, rgba(30,30,30,0.045) 0 2px, transparent 2px 7px)',
-          opacity: 0.5
+          opacity: 0.5,
+          transform: FULL_CANVAS_TRANSFORM,
+          pointerEvents: 'none'
         }}
       />
       <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: 110, boxSizing: 'border-box' }}>

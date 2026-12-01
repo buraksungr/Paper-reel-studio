@@ -62,16 +62,14 @@ export function sanitizeRounds(content: unknown, lang: Language | string | undef
     const answer = asString(r?.answer).trim().toLocaleUpperCase(lang === 'en' ? 'en-US' : 'tr-TR')
     const clue = asString(r?.clue).trim()
     if (!answer || !clue) return
-    let letter = normalizeLetter(r?.letter, lang)
-    if (!letter) letter = normalizeLetter(answer[0], lang)
-    // Aynı harf iki kez kullanılmaz: çarkta tek bir hücre yeşile döner
-    if (used.has(letter)) {
-      const alt = normalizeLetter(answer[0], lang)
-      letter = used.has(alt) ? letter : alt
-      if (used.has(letter)) return
-    }
+    // v1.1.1: KESİN "harfle başlar" — çark harfi DAİMA cevabın ilk harfinden
+    // türetilir (Türkçe-aware: Ç Ş İ Ö Ü doğru büyütülür, Ğ→G). Gemini'nin veya
+    // editörün atadığı harf cevapla uyuşmuyorsa OTOMATİK düzeltilir; harf
+    // zaten başka turda kullanılmışsa tur düşer (çakışma asla gösterilmez).
+    const letter = normalizeLetter(answer[0], lang)
+    if (!letter || used.has(letter)) return
     used.add(letter)
-    const rule: LetterRule = r?.rule === 'contains' ? 'contains' : 'starts'
+    const rule: LetterRule = 'starts'
     out.push({
       id: asString(r?.id, `p${i + 1}`) || `p${i + 1}`,
       letter,
@@ -130,10 +128,8 @@ export function ruleLabel(
   lang: Language | string | undefined = 'tr'
 ): string {
   const letter = asString(round?.letter, '?')
-  if (lang === 'en') {
-    return round?.rule === 'contains' ? `Contains the letter ${letter}` : `Starts with ${letter}`
-  }
-  return round?.rule === 'contains' ? `İçinde ${letter} harfi geçer` : `${letter} harfiyle başlar`
+  // v1.1.1: tek kural — harfle başlar
+  return lang === 'en' ? `Starts with ${letter}` : `${letter} harfiyle başlar`
 }
 
 /** Yerel (API'siz) örnek tur üretici — editör boşken çark boş kalmasın. */
@@ -147,7 +143,7 @@ export function makeLocalRounds(topic: string, count: number, lang: Language | s
     out.push({
       id: `p${i + 1}`,
       letter,
-      rule: i % 3 === 2 ? 'contains' : 'starts',
+      rule: 'starts',
       clue: lang === 'en' ? `A word about ${asString(topic) || 'the topic'}` : `${asString(topic) || 'konu'} ile ilgili bir kelime`,
       answer: letter
     })

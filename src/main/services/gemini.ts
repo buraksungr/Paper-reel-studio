@@ -175,7 +175,7 @@ function passFactCheckPrompt(language: string, roundsJson: string): string {
     return `You are the fact-checking editor of an English quiz wheel show. The rounds below will become a video. Audit EVERY round and repair it:
 1) FACTS: is the clue→answer pair exactly and verifiably true (common knowledge)? If wrong, write the CORRECT one-word answer, or rewrite the clue so it matches the answer exactly.
 2) UNIQUENESS: the clue must point to ONE single answer; remove ambiguity.
-3) FORMAT: "answer" is ONE uppercase word without spaces and satisfies its rule ("starts" = begins with the letter, "contains" = includes it). NEVER change "letter" or "rule" or the round order.
+3) FORMAT: \"answer\" is ONE uppercase word without spaces and MUST BEGIN with its \"letter\" (the ONLY rule is \"starts\"). If it does not, replace the answer with a correct word that begins with that letter, or repair the clue to match. Keep the round order.
 4) PEOPLE: answers about people MUST be the SURNAME (e.g. "BECKHAM"); the clue must give the person's full name as context. Never use a lone ambiguous first name.
 Rounds: ${roundsJson}
 
@@ -185,7 +185,7 @@ Reply with ONLY this JSON schema, nothing else:
   return `Sen bir Türkçe yarışma programının DOĞRULUK editörüsün. Aşağıdaki Bilgi Çarkı turları videoya dönüşecek. Her turu TEK TEK denetle ve onar:
 1) GERÇEKLİK: ipucu↔cevap çifti kesin ve doğrulanabilir biçimde doğru mu (genel kültür)? Yanlışsa DOĞRU tek kelimelik cevabı yaz veya ipucunu cevaba birebir uyacak biçimde yeniden yaz.
 2) TEK ANLAM: ipucu yalnızca TEK cevaba mı götürüyor? Muğlaksa netleştir.
-3) BİÇİM: "answer" boşluksuz TEK KELİME, büyük harf ve kuralıyla uyumlu ("starts" = harfle başlar, "contains" = harfi içerir). "letter", "rule" ve tur sırası ASLA değişmez.
+3) BİÇİM: \"answer\" boşluksuz TEK KELİME, büyük harf ve MUTLAKA \"letter\" harfiyle BAŞLAMALI (tek kural \"starts\"). Başlamıyorsa o harfle başlayan DOĞRU bir cevap yaz veya ipucunu buna göre onar. Tur sırası değişmez.
 4) KİŞİLER: kişi cevapları SOYADI olmalı (REÇBER, MUSLERA, ICARDI…); ipuçları kişinin TAM ADINI bağlam olarak vermeli. Tek başına muğlak ad kullanma.
 Turlar: ${roundsJson}
 
@@ -302,11 +302,11 @@ ${nonce ? `VARYASYON NO: ${nonce} — önceki turlardan FARKLI harf/kelime seç.
 Kurallar:
 - Her tur FARKLI bir Türkçe harf kullanmalı (çark alfabesi, Ğ HARİÇ 28 harf: A B C Ç D E F G H I İ J K L M N O Ö P R S Ş T U Ü V Y Z). Aynı harf iki kez kullanılamaz; Ğ harfini ASLA kullanma.
 - "letter": tek BÜYÜK harf.
-- "rule": turların çoğunda "starts" (kelime bu harfle başlar); en fazla 2 turda "contains" (harf kelimenin içinde geçer) kullan.
+- \"rule\": DAİMA \"starts\" — kelime o harfle BAŞLAR; \"contains\" kuralı YOKTUR (v1.1.1).
 - DOĞRULUK (v1.0.8): YALNIZCA kesin, doğrulanabilir ve yaygın bilinen gerçekler kullan; şüpheli veya YANLIŞ bilgi YASAK. İpucu ↔ cevap BİREBİR uyuşmalı; ipucu cevap kelimesini İÇERMEMELİ ve TEK anlama gelmeli.
 - KİŞİ turları: cevap TEK KELİME olmak zorunda olduğu için cevabı SOYADI yap (REÇBER, MUSLERA, ICARDI, TERIM…) ve ipucunda kişinin TAM ADINI bağlam olarak ver (örn. ipucu: "Fenerbahçe'nin efsane kalecisi Rüştü Reçber'in soyadı", cevap: "REÇBER"). Tek başına adla ("FATIH", "RECEP") muğlak soru KURMA.
 - Lakap/unvan kullanacaksan yaygın ve doğru olanı kullan ("İmparator" = Fatih Terim, "Kral" = Hakan Şükür).
-- "answer": TEK KELİME, BÜYÜK HARF, Türkçe; rule "starts" ise cevap MUTLAKA o harfle başlamalı, "contains" ise cevap o harfi İÇERMELİ (başta olmak zorunda değil).
+- \"answer\": TEK KELİME, BÜYÜK HARF, Türkçe; cevap MUTLAKA \"letter\" harfiyle başlamalı (Ç Ş İ Ö Ü dahil). Başlamayan cevap YASAK (v1.1.1).
 - "clue": sunucunun okuyacağı tanım — en fazla 80 karakter, cevabı harf harf söylemeden tanıtmalı.
 - Kelimeler konu ile ilgili olsun; 4-9 harf arası tercih edilir.
 - "title": BÜYÜK HARF, en fazla 18 karakter (örn. "BİLGİ ÇARKI"). "Pasaparola" adını HİÇBİR yerde kullanma.
@@ -355,7 +355,7 @@ function languageBlock(language: string, template: string): string {
       template === 'crossword' || template === 'arrowword'
         ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be VERY short: 2-4 words, max 24 characters (e.g. "copper coffee pot"), because they are printed inside tiny grid boxes and must fit without clipping.\n- CROSSWORD ONLY (v1.0.7): when an answer is a well-known or iconic PERSON (coach, footballer, historical figure, celebrity), prefer the recognizable FULL NAME written as ONE concatenated uppercase word, up to 12 letters (given name + surname merged, no spaces). A lone ambiguous given name is NOT acceptable for people.'
         : template === 'passaparola'
-          ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that satisfies its rule ("starts" = answer begins with that letter, "contains" = answer includes that letter). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü). Title must be "QUIZ WHEEL" style — never use the word "Pasaparola".'
+          ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that BEGINS with its "letter" (the ONLY rule is "starts"). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü). Title must be "QUIZ WHEEL" style — never use the word "Pasaparola".'
           : ''
     return `
 
@@ -846,12 +846,13 @@ function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent 
       return {
         id: asString(o.id, `p${i + 1}`) || `p${i + 1}`,
         letter,
-        rule: o.rule === 'contains' ? ('contains' as const) : ('starts' as const),
+        // v1.1.1: tek kural — harfle başlar
+        rule: 'starts' as const,
         clue: asString(o.clue).trim().slice(0, 110),
         answer
       }
     })
-    .filter((r): r is { id: string; letter: string; rule: 'starts' | 'contains'; clue: string; answer: string } =>
+    .filter((r): r is { id: string; letter: string; rule: 'starts'; clue: string; answer: string } =>
       Boolean(r) && (r as { clue: string }).clue.length > 0 && (r as { answer: string }).answer.length > 0
     )
   return {

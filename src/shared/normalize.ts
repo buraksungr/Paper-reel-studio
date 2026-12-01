@@ -318,7 +318,8 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
     .map((r, i) => ({
       id: asString(r.id, `p${i + 1}`) || `p${i + 1}`,
       letter: asString(r.letter, 'A').toUpperCase().slice(0, 2),
-      rule: (r.rule === 'contains' ? 'contains' : 'starts') as LetterRule,
+      // v1.1.1: kural tek seçenek — harfle başlar
+      rule: 'starts' as LetterRule,
       clue: asString(r.clue, 'Tanım'),
       answer: asString(r.answer, 'CEVAP').toUpperCase()
     }))

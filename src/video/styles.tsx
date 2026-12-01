@@ -56,6 +56,16 @@ export const STAGE = {
   offsetY: 18
 } as const
 
+/**
+ * v1.1.1: TAM TUVAL katman dönüşümü — STAGE iç kısmının ölçek/kaydırmasını
+ * birebir tersine çevirir. Bu dönüşümü taşıyan katmanlar (CTA karartması,
+ * giriş kartı dokusu) 1080×1920 tuvali KENARDAN KENARA kaplar; iç sahne
+ * sınırında açık/koyu bant veya doku kopması oluşmaz.
+ * Matematik: ebeveyn S_c(s)·T(dy) uyguladığı için çocuk T(−dy)·S_c(1/s)
+ * uygularsa bileşke birim dönüşümdür (aynı merkezden ölçekleme).
+ */
+export const FULL_CANVAS_TRANSFORM = `translateY(${-STAGE.offsetY}px) scale(${1 / STAGE.scale})`
+
 /** Video tuvalinin temel katmanı: düz krem zemin + kağıt dokusu (çok hafif). */
 export const PaperBackground: React.FC<{
   background: string

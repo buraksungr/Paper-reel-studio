@@ -4,7 +4,7 @@ import { COLORS } from '@shared/theme'
 import { hostLines } from '@shared/i18n'
 import type { VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
-import { display, sans } from '../styles'
+import { display, sans, FULL_CANVAS_TRANSFORM } from '../styles'
 import { wrapBalanced } from '../helpers'
 import { Sequence } from 'remotion'
 import { Sfx } from '../audio'
@@ -140,13 +140,22 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
       {sfx}
       <AbsoluteFill
       style={{
-        backgroundColor: 'rgba(30,30,30,0.34)',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 60,
-        opacity: Math.min(1, enter * 1.4) * exit
+        zIndex: 60
       }}
     >
+      {/* v1.1.1: karartma katmanı TAM TUVAL — iç sahne ölçeğinin (STAGE)
+          dışında kalan kenar/alt bantlar da aynı tonla kararır; kartın
+          çevresinde açık krem şerit kalmaz */}
+      <AbsoluteFill
+        style={{
+          backgroundColor: 'rgba(30,30,30,0.34)',
+          transform: FULL_CANVAS_TRANSFORM,
+          opacity: Math.min(1, enter * 1.4) * exit,
+          pointerEvents: 'none'
+        }}
+      />
       <div
         style={{
           width: 860,

@@ -113,14 +113,11 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
   const step = activeItem ? staggerStep(fps, Math.max(1, answer.length), Math.max(1, activeItem.end - activeItem.revealStart)) : 4
   const shownLetters = phase === 'reveal' && activeItem ? Math.min(answer.length, Math.floor((frame - activeItem.revealStart) / step) + 1) : 0
 
+  // v1.1.1: tek kural — "harfle başlar" (contains dalları kaldırıldı)
   const ruleText = activeRound
     ? lang === 'en'
-      ? activeRound.rule === 'contains'
-        ? `${T.passContainsEn} the letter ${activeRound.letter}`
-        : `${T.passStartsEn} ${activeRound.letter}`
-      : activeRound.rule === 'contains'
-        ? `İçinde ${activeRound.letter} harfi geçer`
-        : `${activeRound.letter} ${T.passStarts}`
+      ? `${T.passStartsEn} ${activeRound.letter}`
+      : `${activeRound.letter} ${T.passStarts}`
     : T.passWheel
 
   if (rounds.length === 0) {

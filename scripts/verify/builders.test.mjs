@@ -103,15 +103,14 @@ for (const g of [{}, null, undefined, ...garbage]) {
   if (M.wheelLetters(M.SAMPLE_PASSAPAROLA, 'tr').join() !== tr.join()) { console.log('FAIL bilgi çarkı determinizm'); fail++ }
   const rounds = M.sanitizeRounds(M.SAMPLE_PASSAPAROLA, 'tr')
   if (rounds.length !== M.SAMPLE_PASSAPAROLA.rounds.length) { console.log('FAIL bilgi çarkı tur kaybı'); fail++ }
-  if (!rounds.every((r) => r.rule === 'starts' || r.rule === 'contains')) { console.log('FAIL bilgi çarkı kural'); fail++ }
-  const starts = rounds.filter((r) => r.rule === 'starts')
-  if (!starts.every((r) => r.answer.startsWith(r.letter))) { console.log('FAIL starts kuralı cevapla uyuşmuyor', JSON.stringify(starts)); fail++ }
-  const contains = rounds.filter((r) => r.rule === 'contains')
-  if (!contains.every((r) => r.answer.includes(r.letter))) { console.log('FAIL contains kuralı cevapla uyuşmuyor', JSON.stringify(contains)); fail++ }
+  // v1.1.1: TEK kural — harfle başlar; her cevap ATANDIĞI harfle başlar
+  if (!rounds.every((r) => r.rule === 'starts')) { console.log('FAIL bilgi çarkı kuralı (tek kural: starts)'); fail++ }
+  if (!rounds.every((r) => r.answer.startsWith(r.letter))) { console.log('FAIL her cevap harfiyle başlamıyor', JSON.stringify(rounds)); fail++ }
   if (M.normalizeLetter('i', 'tr') !== 'İ' || M.normalizeLetter('ı', 'tr') !== 'I') { console.log('FAIL Türkçe i/İ eşlemesi'); fail++ }
   if (M.normalizeLetter('ğ', 'tr') !== 'G' && M.normalizeLetter('Ğ', 'tr') !== 'G') { console.log('FAIL Ğ → G eşlemesi'); fail++ }
   if (M.ruleLabel({ letter: 'B', rule: 'starts' }, 'tr') !== 'B harfiyle başlar') { console.log('FAIL ruleLabel TR'); fail++ }
-  if (M.ruleLabel({ letter: 'B', rule: 'contains' }, 'en') !== 'Contains the letter B') { console.log('FAIL ruleLabel EN'); fail++ }
+  // v1.1.1: contains etiketi kalktı — eski kural değeri bile 'starts' etiketi üretir
+  if (M.ruleLabel({ letter: 'B', rule: 'contains' }, 'en') !== 'Starts with B') { console.log('FAIL ruleLabel EN'); fail++ }
   // wheelPositions: 360°/N eşit açı, 12 yönünden saat yönüne
   const pos = M.wheelPositions(tr, rounds)
   let posFail = 0

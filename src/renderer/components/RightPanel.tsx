@@ -7,7 +7,6 @@ import type {
   ArrowEntry,
   ClueEffect,
   CrosswordClue,
-  LetterRule,
   PassaparolaRound,
   QuizQuestion,
   ShellSpeed
@@ -1149,14 +1148,11 @@ const PassaparolaEditor: React.FC = () => {
               ))}
               {alphabet.includes(r.letter) ? null : <option value={r.letter}>{r.letter}</option>}
             </select>
-            <select
-              style={{ width: 140 }}
-              value={r.rule}
-              onChange={(e) => patchRound(r.id, { rule: e.target.value as LetterRule })}
-            >
-              <option value="starts">{lang === 'en' ? 'Starts with' : 'Harfle başlar'}</option>
-              <option value="contains">{lang === 'en' ? 'Contains letter' : 'İçinde geçer'}</option>
-            </select>
+            {/* v1.1.1: kural seçici KALDIRILDI — çarkta tek kural var:
+                harfle başlar (harf, cevabın ilk harfinden otomatik türetilir) */}
+            <span style={{ width: 140, fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', opacity: 0.65, textTransform: 'uppercase' }}>
+              {lang === 'en' ? 'Starts with' : 'Harfle başlar'}
+            </span>
             <div style={{ flex: 1 }} />
             <button
               className="btn small"

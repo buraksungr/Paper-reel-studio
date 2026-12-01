@@ -179,7 +179,7 @@ export const SAMPLE_PASSAPAROLA: PassaparolaContent = {
     { id: 'p4', letter: 'T', rule: 'starts', clue: 'Fincanın altındaki küçük tabak', answer: 'TABAK' },
     { id: 'p5', letter: 'F', rule: 'starts', clue: 'Kahve telvesinden bakılan gelecek yorumu', answer: 'FAL' },
     { id: 'p6', letter: 'Ş', rule: 'starts', clue: 'Kahveye katılan tatlandırıcı', answer: 'ŞEKER' },
-    { id: 'p7', letter: 'N', rule: 'contains', clue: 'Kahve içilen küçük kap', answer: 'FİNCAN' }
+    { id: 'p7', letter: 'D', rule: 'starts', clue: 'Kahve çekirdeğini öğüten araç', answer: 'DEĞİRMEN' }
   ]
 }
 

@@ -207,7 +207,9 @@ export interface ArrowwordContent {
 /* Bilgi Çarkı (Quiz Wheel)                                            */
 /* ------------------------------------------------------------------ */
 
-export type LetterRule = 'starts' | 'contains'
+// v1.1.1: YALNIZCA 'starts' — "içinde geçer" kuralı kaldırıldı; çarkta her
+// cevap ATANDIĞI harfle başlamak zorundadır (Türkçe harfler dahil)
+export type LetterRule = 'starts'
 
 export interface PassaparolaRound {
   id: string
