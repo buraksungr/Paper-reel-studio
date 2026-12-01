@@ -26,7 +26,7 @@ export interface CrosswordVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 56
+const PAD_X = 76 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 
 type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 
@@ -76,7 +76,10 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
   const BOARD_TOP = SAFE_ZONE.top + 62
   // Alt bölümde ipucu listesi OKUNAKLI olsun diye ızgara yüksekliği düşürüldü
   const maxBoardH = 620
-  const maxBoardW = 1080 - PAD_X * 2
+  // v1.0.7: ızgara asla sağ üstteki SÜRE rozetinin ALTINA girmez — sağdaki
+  // rozet kolonu (rozet genişliği + pay) ızgara genişliğinden düşülür.
+  const BADGE_CLEARANCE = 170
+  const maxBoardW = 1080 - PAD_X * 2 - BADGE_CLEARANCE
   const cellSize = Math.max(
     34,
     Math.floor(Math.min(maxBoardW / Math.max(1, grid.cols), maxBoardH / Math.max(1, grid.rows)))
@@ -172,21 +175,26 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
               display: 'flex',
               alignItems: 'flex-end',
               justifyContent: 'space-between',
-              paddingRight: 190,
+              gap: 22,
               borderBottom: `6px solid ${COLORS.ink}`,
               paddingBottom: 14
             }}
           >
+            {/* v1.0.7: uzun başlık asla sağdaki KARE BULMACA etiketine taşmaz —
+                punto uzunluğa göre küçülür, sığmazsa temiz kırılır (minWidth:0) */}
             <div
               style={{
                 ...display,
-                fontSize: Math.max(46, Math.min(72, 900 / Math.max(8, (content.title || '').length))),
-                lineHeight: 0.9
+                flex: 1,
+                minWidth: 0,
+                overflowWrap: 'anywhere',
+                fontSize: Math.max(38, Math.min(64, 1050 / Math.max(8, (content.title || T.crossFormat).length))),
+                lineHeight: 0.95
               }}
             >
               {content.title || T.crossFormat}
             </div>
-            <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 8 }}>
+            <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 8, flexShrink: 0, whiteSpace: 'nowrap' }}>
               {T.crossFormat}
             </div>
           </div>

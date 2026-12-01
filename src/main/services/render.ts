@@ -42,7 +42,7 @@ const FRAME_FORMAT = 'jpeg' as const
 const FRAME_QUALITY = 96
 import { binariesInfo, resolveFfmpeg, resolveFfprobe } from './binaries'
 import { channelFor } from '@shared/i18n'
-import { ffmpegStderrTail, meaningfulErrorTail, muxFaststart, probeMediaRetry, runFfmpeg } from './mediaTools'
+import { ffmpegStderrTail, killActiveFfmpeg, meaningfulErrorTail, muxFaststart, probeMediaRetry, runFfmpeg } from './mediaTools'
 
 export interface RenderJob {
   template: TemplateId
@@ -224,6 +224,19 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
     }
     const warnings: string[] = []
     const job_: ActiveJob = { cancel: () => undefined, aborted: false }
+    // v1.0.7: DURDUR zinciri — iptal işareti + uçuş halindeki ffmpeg'i öldür
+    // + Remotion renderFrames iptali. Her fazdan sonra aborted denetlenir.
+    const cancelFns: Array<() => void> = [killActiveFfmpeg]
+    job_.cancel = () => {
+      job_.aborted = true
+      for (const fn of cancelFns) {
+        try {
+          fn()
+        } catch {
+          /* adım zaten bitmiş */
+        }
+      }
+    }
     activeJob = job_
 
     let outputDir = job.outputDir?.trim()
@@ -336,15 +349,17 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
           }
         },
         cancelSignal: (cb: () => void) => {
-          job_.cancel = () => {
-            job_.aborted = true
-            cb()
-          }
+          // v1.0.7: iptal, job_.cancel ZİNCİRİNE eklenir (ffmpeg kill ile birlikte)
+          cancelFns.push(cb)
         },
         logLevel: 'error'
       })
 
-      server.close()
+      try {
+        server.close()
+      } catch {
+        /* sunucu zaten kapanmış */
+      }
 
       const sequence = framesOut?.assetsInfo?.imageSequenceName ?? join(framesDir, 'frame-%05d.jpeg')
       const startNumber = framesOut?.assetsInfo?.firstFrameIndex ?? 0
@@ -373,6 +388,7 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         tmpVideo
       ]
       const encode = await runFfmpeg(encodeArgs)
+      if (job_.aborted) throw new Error('Render iptal edildi.')
       if (encode.code !== 0 || !existsSync(tmpVideo) || statSync(tmpVideo).size < 1024) {
         throw new Error(ffmpegFailure('Kare dizisi videoya kodlanamadı', encodeArgs, encode.stderr))
       }
@@ -402,6 +418,7 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         durationSeconds: videoSeconds
       })
       let mix = await buildExportAudio(clips, tmpAudio, videoSeconds)
+      if (job_.aborted) throw new Error('Render iptal edildi.')
       if (!mix.ok) {
         warnings.push(
           `Ses miksi oluşturulamadı (${clips.length} klip), sessiz stereo ray kullanıldı: ${stderrTail(mix.stderr)}`
@@ -420,6 +437,7 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
       /* ---------------------------------------------------------------- */
       send({ phase: 'muxing', percent: 96, message: 'MP4 paketleniyor (H.264 + AAC 192k, faststart)…' })
       const mux = await muxFaststart(tmpVideo, outputPath, tmpAudio)
+      if (job_.aborted) throw new Error('Render iptal edildi.')
       if (!mux.ok) {
         throw new Error(
           ffmpegFailure('Video ve ses paketlenemedi (mux)', ['-i', tmpVideo, '-i', tmpAudio, outputPath], mux.stderr)
@@ -450,6 +468,14 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
       return { ok: true, outputPath, warnings }
     } catch (err) {
       const aborted = job_.aborted
+      // v1.0.7: iptal edilmiş render YARIM MP4 bırakmaz
+      if (aborted) {
+        try {
+          rmSync(outputPath, { force: true })
+        } catch {
+          /* dosya zaten yok */
+        }
+      }
       const rawMessage = err instanceof Error ? err.message : String(err)
       const ffTail = ffmpegStderrTail(15)
       const message = aborted
@@ -493,6 +519,83 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
   })
 
   ipcMain.handle('render:exporting', () => Boolean(activeJob))
+
+  /**
+   * v1.0.7: KAPAK FOTOĞRAFI (PNG) — videonun TEMİZ açılış karesi (giriş
+   * kartı: @kanal künyesi, format şeridi, ayraç, kalın başlık, Konu/Zorluk
+   * damgaları) 1080×1920 çözünürlükte diske yazılır. Ekran görüntüsü DEĞİL,
+   * gerçek Remotion karesi (renderStill) → yazı tipleri/renkler birebir.
+   */
+  ipcMain.handle('cover:export', async (_e, job: RenderJob): Promise<{ ok: boolean; outputPath?: string; error?: string }> => {
+    try {
+      const renderer = await import('@remotion/renderer')
+      const { selectComposition, renderStill } = renderer
+      const timeline = timelineFor(job.template, job.content, job.render)
+      const inputProps = {
+        content: job.content,
+        lang: job.lang ?? 'tr',
+        channel: (job.channel ?? '').trim() || channelFor(job.lang ?? 'tr'),
+        theme: job.theme,
+        render: job.render,
+        voice: job.voice
+      }
+      const browserExecutable = resolveBrowserExecutable()
+      const chromiumOptions = {
+        enableMultiProcessOnLinux: process.platform !== 'linux' ? true : undefined,
+        gl: 'swangle' as const
+      }
+      const { server, url } = await startBundleServer()
+      try {
+        const composition = await selectComposition({
+          serveUrl: url,
+          id: COMPOSITION_IDS[job.template],
+          inputProps,
+          browserExecutable,
+          chromiumOptions,
+          logLevel: 'error'
+        })
+        // Giriş kartı animasyonu ~0,6 sn'de oturur; kartın TAM göründüğü kare
+        const frame = Math.max(1, Math.min(Math.max(1, timeline.introFrames - 1), Math.round(timeline.fps * 1.0)))
+
+        const win = getWindow()
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+        const defaultName = `${FILE_PREFIX[job.template]}-Kapak-${stamp}.png`
+        const baseDir = job.outputDir?.trim() || store.get().lastExportDir || app.getPath('pictures')
+        const save = await dialog.showSaveDialog(win ?? undefined!, {
+          title: 'Kapak fotoğrafını kaydet (PNG)',
+          defaultPath: join(baseDir, defaultName),
+          filters: [{ name: 'PNG görsel', extensions: ['png'] }]
+        })
+        if (save.canceled || !save.filePath) return { ok: false, error: 'Kayıt iptal edildi.' }
+
+        await renderStill({
+          serveUrl: url,
+          composition,
+          inputProps,
+          frame,
+          output: save.filePath,
+          imageFormat: 'png',
+          scale: 1,
+          browserExecutable,
+          chromiumOptions,
+          timeoutInMilliseconds: 120000,
+          logLevel: 'error'
+        })
+        if (!existsSync(save.filePath) || statSync(save.filePath).size < 1024) {
+          return { ok: false, error: 'Kapak PNG üretilemedi (dosya boş).' }
+        }
+        return { ok: true, outputPath: save.filePath }
+      } finally {
+        try {
+          server.close()
+        } catch {
+          /* sunucu zaten kapalı */
+        }
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
 }
 
 

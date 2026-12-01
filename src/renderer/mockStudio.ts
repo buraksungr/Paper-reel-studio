@@ -114,8 +114,12 @@ export function installMockStudio(): void {
       keyPool: async (): Promise<KeyPoolSnapshot> => mockKeyPoolSnapshot(settings.apiKey),
       openFile: async () => false
     },
+    cover: {
+      export: async () => ({ ok: false, error: 'Web önizlemede kapak fotoğrafı dışa aktarılamaz (Electron gerekir).' })
+    },
     audio: {
       ensureSfx: async () => ({ dir: 'mock', files: [] }),
+      cancelSynth: async () => false,
       previewSfx: async (file: string) => {
         // Web önizlemede bundle public/sfx altından fetch dene; olmazsa sessiz kal
         try {

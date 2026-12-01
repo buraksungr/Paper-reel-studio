@@ -25,7 +25,7 @@ export interface ClueVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 64
+const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 const PHOTO_W = 800
 const PHOTO_H = 800
 

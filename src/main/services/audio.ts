@@ -367,6 +367,8 @@ export type SynthFn = (
     apiKey?: string
     apiKeys?: string[]
     model?: string
+    /** v1.0.7: iptal sinyali (Durdur düğmesi) */
+    signal?: AbortSignal
   },
   settings: unknown
 ) => Promise<{
@@ -384,6 +386,23 @@ export type SynthFn = (
 }>
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/**
+ * v1.0.7: aktif seslendirme iptal tokeni. "Durdur" düğmesi `synth:cancel`
+ * üzerinden bunu tetikler; runSynthPack hem klipler ARASINDA hem beklemelerde
+ * hem de (Gemini'de) uçuş halindeki fetch isteğinde iptali görür. Kısmi
+ * sonuçlar (üretebilmiş klipler) korunur.
+ */
+let activeSynthAbort: AbortController | null = null
+
+/** Seslendirmeyi durdur — aktif paket varsa true döner. */
+export function cancelSynthPack(): boolean {
+  if (activeSynthAbort) {
+    activeSynthAbort.abort()
+    return true
+  }
+  return false
+}
 
 /**
  * Ses paketini üretir (IPC handler'ın saf çekirdeği).
@@ -422,19 +441,53 @@ export async function runSynthPack(
   let index = 0
   let lastKeyIndex = -1
 
+  // v1.0.7: DURDUR tokeni — bu paket için benzersiz; finally'de temizlenir
+  const abort = new AbortController()
+  activeSynthAbort = abort
+  /**
+   * Beklemeyi TEK `sleep(ms)` çağrısıyla uyur ama abort olayında ANINDA
+   * çözülür (tempo/backoff değerleri testlerde birebir görünür kalır).
+   * Dönen değer: bekleme iptal nedeniyle mi kesildi?
+   */
+  const sleepOrCancel = (ms: number): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      if (abort.signal.aborted) {
+        resolve(true)
+        return
+      }
+      let done = false
+      const onAbort = () => {
+        if (!done) {
+          done = true
+          resolve(true)
+        }
+      }
+      abort.signal.addEventListener('abort', onAbort, { once: true })
+      void sleep(ms).then(() => {
+        if (!done) {
+          done = true
+          abort.signal.removeEventListener('abort', onAbort)
+          resolve(abort.signal.aborted)
+        }
+      })
+    })
+
+  try {
   for (const item of items) {
+    if (abort.signal.aborted) break
     if (index++ > 0) {
       // v1.0.4 AKILLI PACING: farklı bir API anahtarına rotasyon yapılıyorsa
       // RPM koruma beklemesi GEREKSİZ (kota anahtar başına) → kısa geçiş;
       // aynı anahtar ardışık kullanılacaksa tam tempo uygulanır.
       const next = peekPoolKey()
       const rotated = next !== null && next.index !== lastKeyIndex && lastKeyIndex >= 0
-      await sleep(rotated ? SYNTH_ROTATE_PACING_MS : synthPacingMs(throttle))
+      if (await sleepOrCancel(rotated ? SYNTH_ROTATE_PACING_MS : synthPacingMs(throttle))) break
     }
     let result: Awaited<ReturnType<SynthFn>> | null = null
     let lastError = 'ses üretilemedi'
     let lastDetail = ''
     for (let attempt = 0; attempt <= SYNTH_BACKOFF_MS.length; attempt++) {
+      if (abort.signal.aborted) break
       result = await synth(
         {
           engine: req.engine,
@@ -446,10 +499,13 @@ export async function runSynthPack(
           fileName: `${req.engine}-${item.key}`,
           apiKey: req.apiKey,
           apiKeys: req.apiKeys,
-          model: req.model
+          model: req.model,
+          // v1.0.7: uçuş halindeki Gemini fetch'i de iptal edilebilir
+          signal: abort.signal
         },
         settings
       )
+      if (abort.signal.aborted) break
       if (result?.ok && result.file) break
       lastError = String(result?.error ?? 'ses üretilemedi').split('\n')[0]
       lastDetail = String(result?.errorDetail ?? lastError).split('\n')[0]
@@ -463,8 +519,9 @@ export async function runSynthPack(
       // (Anahtar rotasyonu zaten geminiTts içinde ANINDA yapılır; buradaki
       // bekleme TÜM anahtarlar soğuduğunda devreye girer.)
       if (!limited || attempt >= SYNTH_BACKOFF_MS.length) break
-      await sleep(SYNTH_BACKOFF_MS[attempt])
+      if (await sleepOrCancel(SYNTH_BACKOFF_MS[attempt])) break
     }
+    if (abort.signal.aborted) break
 
     if (result?.ok && result.file) {
       if (throttle > 0) throttle = Math.max(0, throttle - 1)
@@ -504,6 +561,11 @@ export async function runSynthPack(
     }
   }
 
+  } finally {
+    if (activeSynthAbort === abort) activeSynthAbort = null
+  }
+  const cancelled = abort.signal.aborted
+
   const made = files.filter((f) => Boolean(f.file) && f.status === 'ok').length
   const engineLabel = req.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS (elle seçildi)'
   const usedKeys = usedKeyIndexes.size
@@ -527,8 +589,9 @@ export async function runSynthPack(
             missing.length > 0 ? ` · ${missing.length} klip üretilemedi: ${missing.join(', ')} — "Eksikleri Tamamla" yalnızca bunları yeniden dener.` : ''
           }${uniqDetails.length ? ` · Son hata: ${uniqDetails[uniqDetails.length - 1]}` : ''}`
   return {
-    ok: made > 0 || items.length === 0,
-    summary,
+    ok: made > 0 || items.length === 0 || cancelled,
+    summary: cancelled ? `Durduruldu — ${made} klip üretildi.` : summary,
+    cancelled,
     files,
     warnings,
     missing,
@@ -542,6 +605,8 @@ export function registerAudioHandlers(store: SettingsStore) {
   ipcMain.handle('audio:ensureSfx', () => ensureSfx())
   // v1.0.6: SFX ses paketi önizlemesi (▶ Dinle)
   ipcMain.handle('sfx:preview', (_e, file: string) => sfxPreviewBytes(file))
+  // v1.0.7: seslendirmeyi DURDUR (kısmi klipler korunur)
+  ipcMain.handle('synth:cancel', () => cancelSynthPack())
 
   /** Kullanıcının kendi ses dosyasını projeye eklemesi */
   ipcMain.handle('audio:import', async (e) => {

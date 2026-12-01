@@ -207,9 +207,13 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
   const outroStartFrame =
     timeline.outroStart ?? (timeline.items[timeline.items.length - 1]?.end ?? timeline.introFrames)
   pushVoice('outro', outroStartFrame, voiceVolume)
-  // v1.0.6: OUTRO paketi
-  const outSel = sfxChoiceFor('outro', voice.sfxChoices)
-  pushSfx(outSel ?? 'finish.wav', outroStartFrame, sfxVolume * 0.85, 2)
+  // v1.0.6: OUTRO paketi — v1.0.7: Passaparola Part 1 (partNext) KÖPRÜ
+  // kapanışıdır: tamamlama mührü çalmaz (önizleme ile birebir aynı miks).
+  const bridgeOutro = (content as { partNext?: boolean })?.partNext === true
+  if (!bridgeOutro) {
+    const outSel = sfxChoiceFor('outro', voice.sfxChoices)
+    pushSfx(outSel ?? 'finish.wav', outroStartFrame, sfxVolume * 0.85, 2)
+  }
 
   if (clips.length <= MAX_INPUTS) return clips
   // Önce düşük öncelikli efektleri kırp, sunucu sesleri asla düşmez

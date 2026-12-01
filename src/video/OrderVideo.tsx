@@ -24,7 +24,7 @@ export interface OrderVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 64
+const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 const ROW_H = 168
 const ROW_GAP = 26
 const LIST_TOP = 660

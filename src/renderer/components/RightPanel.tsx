@@ -67,7 +67,7 @@ async function playSfxPreview(file: string, volume: number): Promise<void> {
 }
 
 export const RightPanel: React.FC = () => {
-  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate } =
+  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate, passaparolaSplit, setPassaparolaSplit, exportCover, cover, cancelSynth } =
     useStudio()
   /** TTS durumu ŞABLON BAŞINA izole: mesajlar şablonlar arasında taşınmaz. */
   const synth = useStudio((s) => s.synthByTemplate[s.template]) ?? { status: 'idle' as const, message: '' }
@@ -206,6 +206,15 @@ export const RightPanel: React.FC = () => {
                 : 'Seslendirmeyi Üret / Yenile (altyazısız)'}
           </button>
         </div>
+        {/* v1.0.7: ses üretimi sürerken DURDUR — kısmi klipler korunur,
+            uçuş halindeki istek AbortController ile iptal edilir */}
+        {synth.status === 'working' ? (
+          <div className="row" style={{ marginTop: 6 }}>
+            <button className="btn danger block" onClick={() => void cancelSynth()}>
+              ⏹ {en ? 'Stop voice generation' : 'Seslendirmeyi Durdur'}
+            </button>
+          </div>
+        ) : null}
         {synth.message ? <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div> : null}
 
         {/* v1.0.6: TEMPO seçici — ekran beklemeleri önizleme VE MP4'te birebir aynı */}
@@ -317,21 +326,64 @@ export const RightPanel: React.FC = () => {
             {outputDir ?? 'Dışa aktarımda sorulur'}
           </span>
         </div>
+        {/* v1.0.7: Bilgi Çarkı uzun videoları ikiye bölünür (Part 1 + Part 2) */}
+        {template === 'passaparola' ? (
+          <>
+            <div style={{ height: 10 }} />
+            <label className="label">{en ? 'Wheel Output' : 'Çark Çıktısı'}</label>
+            <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Wheel output mode' : 'Çark çıktı modu'}>
+              <button
+                className={passaparolaSplit === 'single' ? 'on' : ''}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => setPassaparolaSplit('single')}
+              >
+                {en ? 'Single Video' : 'Tek Video'}
+              </button>
+              <button
+                className={passaparolaSplit === 'split' ? 'on' : ''}
+                style={{ flex: 1, justifyContent: 'center' }}
+                title={en ? 'Balanced halves; Part 1 ends with a bridge into Part 2' : 'Dengeli iki yarı; Part 1 kapanışı Part 2\'ye köprü olur'}
+                onClick={() => setPassaparolaSplit('split')}
+              >
+                {en ? 'Split: Part 1 & 2' : 'Böl: Part 1 + Part 2'}
+              </button>
+            </div>
+            <p className="hint">
+              {en
+                ? 'Split exports two MP4s (…-Part1.mp4, …-Part2.mp4). Odd round counts: Part 1 gets one extra. PART badges appear on title cards; Part 1 closes with "Continues in Part 2".'
+                : 'Bölme modu iki MP4 üretir (…-Part1.mp4, …-Part2.mp4). Tek sayıda tur: fazlası Part 1\'e gider. Açılış kartlarında PART rozeti görünür; Part 1 "DEVAMI PART 2\'DE" ile kapanır.'}
+            </p>
+          </>
+        ) : null}
         <div style={{ height: 10 }} />
         {!render.active ? (
           <button className="btn primary block" onClick={startExport}>
-            ⤓ 1080×1920 H.264 MP4 Render
+            ⤓ 1080×1920 H.264 MP4 Render{template === 'passaparola' && passaparolaSplit === 'split' ? (en ? ' (Part 1 + Part 2)' : ' (Part 1 + Part 2)') : ''}
           </button>
         ) : (
           <div className="row">
             <button className="btn" style={{ flex: 1 }} disabled>
-              Render sürüyor…
+              {en ? 'Rendering…' : 'Render sürüyor…'}
             </button>
-            <button className="btn danger" onClick={cancelExport}>
-              İptal
+            {/* v1.0.7: DURDUR — Remotion + ffmpeg sürecini anında sonlandırır */}
+            <button className="btn danger" onClick={cancelExport} title={en ? 'Stop render immediately; partial files are removed' : 'Render\'ı anında durdurur; yarım dosyalar temizlenir'}>
+              ⏹ {en ? 'Stop / Cancel' : 'Durdur / İptal'}
             </button>
           </div>
         )}
+        {/* v1.0.7: kapak fotoğrafı — temiz açılış karesi, gerçek Remotion PNG */}
+        <div style={{ height: 8 }} />
+        <button className="btn block" disabled={render.active || cover.busy} onClick={() => void exportCover()}>
+          {cover.busy
+            ? en ? 'Rendering cover frame…' : 'Kapak karesi işleniyor…'
+            : en ? '🖼 Download Cover Photo (PNG)' : '🖼 Kapak Fotoğrafı İndir (PNG)'}
+        </button>
+        {cover.error ? <div className="err">{cover.error}</div> : null}
+        {cover.outputPath ? (
+          <button className="btn block" style={{ marginTop: 6 }} onClick={() => window.studio.render.openFolder(cover.outputPath!)}>
+            📁 {en ? 'Open Folder' : 'Klasörü Aç'}
+          </button>
+        ) : null}
         <div className="progress">
           <div className="fill" style={{ width: `${Math.min(100, Math.max(0, render.percent))}%` }} />
         </div>

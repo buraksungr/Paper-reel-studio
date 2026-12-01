@@ -96,12 +96,19 @@ const api = {
     ensureSfx: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('audio:ensureSfx'),
     /** v1.0.6: SFX paketi ▶ Dinle önizlemesi — wav baytları */
     previewSfx: (file: string): Promise<Uint8Array> => ipcRenderer.invoke('sfx:preview', file),
+    /** v1.0.7: seslendirmeyi DURDUR — kısmi sonuçlar pakette korunur */
+    cancelSynth: (): Promise<boolean> => ipcRenderer.invoke('synth:cancel'),
     synthPack: (req: SynthPackRequest): Promise<SynthPack> => ipcRenderer.invoke('audio:synthPack', req),
     importFile: (): Promise<{ ok: boolean; file?: string; durationSeconds?: number }> =>
       ipcRenderer.invoke('audio:import')
   },
   photo: {
     importFile: (): Promise<{ ok: boolean; file?: string }> => ipcRenderer.invoke('photo:import')
+  },
+  /** v1.0.7: kapak fotoğrafı — temiz açılış karesi, 1080×1920 PNG */
+  cover: {
+    export: (job: RenderJobPayload): Promise<{ ok: boolean; outputPath?: string; error?: string }> =>
+      ipcRenderer.invoke('cover:export', job)
   },
   render: {
     start: (job: RenderJobPayload): Promise<{ ok: boolean; outputPath?: string; error?: string; warnings?: string[] }> =>

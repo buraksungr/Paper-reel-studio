@@ -70,6 +70,8 @@ export function wavDurationSeconds(filePath: string): number {
 /* ----------------------------- Gemini ----------------------------- */
 
 export interface VoiceParams {
+  /** v1.0.7: kullanıcı "Durdur" dediğinde uçuş halindeki istek iptal edilir */
+  signal?: AbortSignal
   engine: 'gemini' | 'edge'
   voice: string
   /** Seslendirme dili: TR/EN — Gemini istemi ve Edge ses seçimi buna göre */
@@ -349,6 +351,11 @@ async function geminiTtsOnce(
   )}:generateContent?key=${encodeURIComponent(apiKey)}`
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 30000)
+  // v1.0.7: dış iptal (Durdur düğmesi) zaman aşımı denetleyicisiyle birleşir
+  if (params.signal) {
+    if (params.signal.aborted) ctrl.abort()
+    else params.signal.addEventListener('abort', () => ctrl.abort(), { once: true })
+  }
   let res: Response
   try {
     res = await fetch(url, {

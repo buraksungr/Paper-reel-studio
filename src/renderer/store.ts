@@ -50,6 +50,7 @@ import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
+import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -129,6 +130,12 @@ interface StudioState extends ContentSlots {
    */
   scriptByTemplate: Partial<Record<TemplateId, Record<string, string>>>
   safeZone: boolean
+  /** v1.0.7: Passaparola çıktı modu — tek video mu Part 1 + Part 2 mi */
+  passaparolaSplit: 'single' | 'split'
+  /** v1.0.7: bölünmüş modda önizlemede gösterilen parça */
+  passaparolaPreviewPart: 1 | 2
+  /** v1.0.7: kapak fotoğrafı (PNG) dışa aktarma durumu */
+  cover: { busy: boolean; message: string; error: string | null; outputPath: string | null }
   difficulty: Difficulty
   lastGen: { topic: string; count: number } | null
   generating: boolean
@@ -153,6 +160,12 @@ interface StudioState extends ContentSlots {
   setScriptLine: (key: string, text: string) => void
   resetScript: () => void
   setSafeZone: (v: boolean) => void
+  setPassaparolaSplit: (mode: 'single' | 'split') => void
+  setPassaparolaPreviewPart: (part: 1 | 2) => void
+  /** v1.0.7: kapak fotoğrafını (temiz açılış karesi) PNG dışa aktar */
+  exportCover: () => Promise<void>
+  /** v1.0.7: ses üretimini durdur (kısmi sonuçlar korunur) */
+  cancelSynth: () => Promise<void>
   setDifficulty: (d: Difficulty) => void
   generateShellLocal: (rounds: number, difficulty: Difficulty) => void
   regenerate: () => Promise<void>
@@ -183,7 +196,8 @@ function readThemeMode(): ThemeMode {
   return 'light'
 }
 
-type SlotsOnly = Pick<StudioState, keyof ContentSlots | 'template'>
+type SlotsOnly = Pick<StudioState, keyof ContentSlots | 'template'> &
+  Partial<Pick<StudioState, 'passaparolaSplit' | 'passaparolaPreviewPart'>>
 
 export function contentFor(state: SlotsOnly): AnyProjectContent {
   const raw: AnyProjectContent = (() => {
@@ -209,7 +223,13 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
     }
   })()
   // Eski/bozuk şema kalıntılarına karşı her çıkışta varsayılan şemaya normalize et
-  return normalizeContent(state.template, raw) as AnyProjectContent
+  const normalized = normalizeContent(state.template, raw) as AnyProjectContent
+  // v1.0.7: Passaparola bölünmüş çıktı modunda önizleme VE export seçili
+  // PART üzerinden çalışır (Part 1 köprü kapanışlı, Part 2 tam kapanışlı).
+  if (state.template === 'passaparola' && state.passaparolaSplit === 'split') {
+    return splitPassaparola(normalized as PassaparolaProjectContent, state.passaparolaPreviewPart === 2 ? 2 : 1)
+  }
+  return normalized
 }
 
 /**
@@ -434,6 +454,9 @@ export const useStudio = create<StudioState>((set, get) => ({
   synthBusyKey: null,
   scriptByTemplate: {},
   safeZone: true,
+  passaparolaSplit: 'single',
+  passaparolaPreviewPart: 1,
+  cover: { busy: false, message: '', error: null, outputPath: null },
   difficulty: 'medium',
   lastGen: null,
   generating: false,
@@ -643,33 +666,101 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   startExport: async () => {
     const state = get()
-    set({ render: { active: true, percent: 0, phase: 'preparing', message: 'Hazırlanıyor…', outputPath: null, error: null } })
-    const res = await window.studio.render.start({
-      template: state.template,
-      content: clone(contentFor(state)),
+    const failRender = (msg: string) =>
+      set({ render: { active: false, percent: 100, phase: 'error', message: msg, outputPath: null, error: msg } })
+    const common = {
       lang: state.settings.language,
       channel: channelFor(state.settings.language, state.settings.channelTr, state.settings.channelEn),
       theme: state.settings.theme,
       render: state.settings.render,
-      voice: state.settings.voice,
+      voice: state.settings.voice
+    }
+
+    // v1.0.7: Passaparola PART 1 + PART 2 — iki MP4 sırayla, aynı klasöre
+    const isSplit = state.template === 'passaparola' && state.passaparolaSplit === 'split' && canSplitPassaparola(state.passaparola)
+    if (isSplit) {
+      let dir = state.outputDir ?? undefined
+      if (!dir) {
+        const picked = await window.studio.render.pickOutputDir()
+        if (!picked) {
+          set({ render: { active: false, percent: 0, phase: null, message: 'Kayıt iptal edildi.', outputPath: null, error: null } })
+          return
+        }
+        dir = picked
+        set({ outputDir: picked })
+      }
+      const base = normalizeContent('passaparola', clone(state.passaparola)) as PassaparolaProjectContent
+      for (const part of [1, 2] as const) {
+        const c = splitPassaparola(base, part)
+        set({ render: { active: true, percent: 0, phase: 'preparing', message: `Part ${part}/2 hazırlanıyor…`, outputPath: null, error: null } })
+        const res = await window.studio.render.start({
+          template: 'passaparola',
+          content: clone(c),
+          ...common,
+          outputDir: dir,
+          fileName: `Bilgi-Carki-${c.title || 'Reel'}-Part${part}`
+        })
+        if (!res.ok) {
+          failRender(res.error ?? `Part ${part} render başarısız.`)
+          return // Part 1 başarısız/iptal → Part 2'ye GEÇİLMEZ
+        }
+      }
+      set({ toast: 'Part 1 ve Part 2 MP4 olarak kaydedildi.' })
+      return
+    }
+
+    set({ render: { active: true, percent: 0, phase: 'preparing', message: 'Hazırlanıyor…', outputPath: null, error: null } })
+    const res = await window.studio.render.start({
+      template: state.template,
+      content: clone(contentFor(state)),
+      ...common,
       outputDir: state.outputDir ?? undefined
     })
-    if (!res.ok) {
-      set({
-        render: {
-          active: false,
-          percent: 100,
-          phase: 'error',
-          message: res.error ?? 'Render başarısız.',
-          outputPath: null,
-          error: res.error ?? null
-        }
-      })
-    }
+    if (!res.ok) failRender(res.error ?? 'Render başarısız.')
   },
 
   cancelExport: async () => {
     await window.studio.render.cancel()
+  },
+
+  /* ------------------------- v1.0.7 aksiyonları ------------------------- */
+
+  setPassaparolaSplit: (mode) => set({ passaparolaSplit: mode, passaparolaPreviewPart: 1 }),
+  setPassaparolaPreviewPart: (part) => set({ passaparolaPreviewPart: part }),
+
+  cancelSynth: async () => {
+    try {
+      await window.studio.audio.cancelSynth()
+    } catch {
+      /* iptal bildirimi zaten pack dönüşünde işlenir */
+    }
+  },
+
+  exportCover: async () => {
+    const state = get()
+    set({ cover: { busy: true, message: 'Kapak karesi (PNG) işleniyor…', error: null, outputPath: null } })
+    try {
+      const res = await window.studio.cover.export({
+        template: state.template,
+        content: clone(contentFor(state)),
+        lang: state.settings.language,
+        channel: channelFor(state.settings.language, state.settings.channelTr, state.settings.channelEn),
+        theme: state.settings.theme,
+        render: state.settings.render,
+        voice: state.settings.voice,
+        outputDir: state.outputDir ?? undefined
+      })
+      if (res.ok && res.outputPath) {
+        set({
+          cover: { busy: false, message: 'Kapak fotoğrafı kaydedildi (1080×1920 PNG).', error: null, outputPath: res.outputPath },
+          toast: 'Kapak fotoğrafı (PNG) kaydedildi.'
+        })
+      } else {
+        set({ cover: { busy: false, message: '', error: res.error ?? 'Kapak fotoğrafı dışa aktarılamadı.', outputPath: null } })
+      }
+    } catch (err) {
+      set({ cover: { busy: false, message: '', error: err instanceof Error ? err.message : String(err), outputPath: null } })
+    }
   }
 }))
 
@@ -789,6 +880,21 @@ async function synthKeys(
         [slot]: { ...(current as object), audio: nextMap }
       } as Partial<ContentSlots>)
     )
+
+    // v1.0.7: kullanıcı DURDUR dedi → kısmi sonuç korunur, durum 'done'a döner
+    if (pack.cancelled) {
+      const madeNow = pack.files.filter((f) => f.status === 'ok' && f.file).length
+      set(
+        setSynth(targetTemplate, {
+          status: 'done',
+          message: en
+            ? `Stopped. ${madeNow} clip(s) generated before cancellation — partial results kept.`
+            : `Durduruldu. İptalden önce ${madeNow} klip üretildi — kısmi sonuçlar korundu.`
+        })
+      )
+      set({ synthBusyKey: null })
+      return
+    }
 
     // Eksikler hedef ŞABLON üzerinden hesaplanır (kullanıcı sekmeyi
     // değiştirmiş olsa bile rapor doğru kalır).

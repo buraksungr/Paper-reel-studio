@@ -24,7 +24,7 @@ export interface ArrowwordVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 48
+const PAD_X = 68 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 
 /**

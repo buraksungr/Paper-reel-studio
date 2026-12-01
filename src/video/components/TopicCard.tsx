@@ -20,6 +20,8 @@ export interface TopicCardProps {
   topic?: string
   /** v1.0.5: giriş kartı zorluk değeri (easy/medium/hard/ultra) */
   difficulty?: string
+  /** v1.0.7: bölünmüş Passaparola çıktısı rozeti (PART 1 / PART 2) */
+  partLabel?: string
   theme: ThemeSettings
   voice: VoiceSettings
 }
@@ -34,7 +36,7 @@ export interface TopicCardProps {
  * bilir (boşsa güvenli düşüş: başlık / Orta). Her iki ses modunda da görünür
  * ve hafif bir kağıt efektiyle açılır.
  */
-export const TopicCard: React.FC<TopicCardProps> = ({ lang, channel, title, formatLabel, topic, difficulty, theme, voice }) => {
+export const TopicCard: React.FC<TopicCardProps> = ({ lang, channel, title, formatLabel, topic, difficulty, partLabel, theme, voice }) => {
   const T = labels(lang)
   const en = lang === 'en'
   const frame = useCurrentFrame()
@@ -63,7 +65,25 @@ export const TopicCard: React.FC<TopicCardProps> = ({ lang, channel, title, form
           {/* künye şeridi */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `5px solid ${COLORS.ink}`, paddingBottom: 10 }}>
             <span style={{ ...sans, fontWeight: 900, fontSize: 30, letterSpacing: '0.3em' }}>@{brand}</span>
-            <span style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em', opacity: 0.75 }}>{formatLabel}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              {partLabel ? (
+                <span
+                  style={{
+                    ...sans,
+                    fontWeight: 900,
+                    fontSize: 24,
+                    letterSpacing: '0.14em',
+                    backgroundColor: COLORS.red,
+                    color: COLORS.badgeText,
+                    border: `4px solid ${COLORS.ink}`,
+                    padding: '4px 12px'
+                  }}
+                >
+                  {partLabel}
+                </span>
+              ) : null}
+              <span style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em', opacity: 0.75 }}>{formatLabel}</span>
+            </span>
           </div>
 
           {/* başlık */}

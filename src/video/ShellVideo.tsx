@@ -25,7 +25,7 @@ export interface ShellVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 64
+const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 const CUP_W = 250
 const CUP_H = 320
 /** Slot konumları (0=Sol, 1=Orta, 2=Sağ) — bardakların sol kenarı */

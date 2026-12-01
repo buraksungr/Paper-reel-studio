@@ -25,7 +25,7 @@ export interface DuelVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 64
+const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 
 export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
   const T = labels(lang)
@@ -172,12 +172,14 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
           </div>
         </div>
 
-        {/* alt bant */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom - 30, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        {/* alt bant — v1.0.7: sağ alttaki platform butonları (beğeni/yorum/
+            paylaşım) ve açıklama bölgesinden UZAK: bant daha yukarıda ve iki
+            etiket de SOLA hizalı; sağ alt köşe tamamen boş bırakılır. */}
+        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom + 36, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 26 }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'prompt' ? T.decide : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.result}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.12em', opacity: 0.85, border: `3px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '6px 14px', whiteSpace: 'nowrap' }}>
             {compare === 'higher' ? T.biggerWins : T.smallerWins}
           </div>
         </div>

@@ -107,13 +107,18 @@ export const OutroAudio: React.FC<{
   timeline: { outroStart: number; outroEnd: number }
   audio?: SyncedAudio
   voice: VoiceSettings
-}> = ({ timeline, audio, voice }) => {
+  /**
+   * v1.0.7: `false` → KÖPRÜ kapanışı (Passaparola Part 1): tamamlama mührü
+   * (outro paketi/finish) çalmaz; video "DEVAMI PART 2'DE" ile akar.
+   */
+  finish?: boolean
+}> = ({ timeline, audio, voice, finish = true }) => {
   const start = Math.max(0, Math.round(timeline?.outroStart ?? 0))
   const frames = Math.max(2, Math.round((timeline?.outroEnd ?? 0) - start))
   return (
     <Sequence from={start} layout="none" durationInFrames={frames}>
       <VoiceClip audio={audio} volume={voice.enabled ? voice.volume : 0} />
-      {voice.sfxEnabled
+      {voice.sfxEnabled && finish
         ? resolveSfxFiles('outro', voice.sfxChoices).map((f) => (
             <Sfx key={f} file={f} volume={(voice.sfxVolume ?? 0.8) * sfxVolumeFor(f)} />
           ))

@@ -16,6 +16,25 @@ import { resolveFfmpeg, resolveFfprobe } from './binaries'
 /** Son ffmpeg çağrısının stderr kuyruğu (hata mesajında gösterilir). */
 let lastFfmpegStderr = ''
 
+/**
+ * v1.0.7: UÇUŞ HALİNDEKİ ffmpeg çocuk süreci. Render "Durdur" ile iptal
+ * edilirken kodlama/miks/mux adımı anında SONLANDIRILIR (SIGKILL); Promise
+ * 'close' olayıyla normal şekilde çözülür → UI donmaz.
+ */
+let activeFfmpegChild: ReturnType<typeof spawn> | null = null
+
+/** Aktif ffmpeg sürecini öldürür; aktif süreç yoksa false. */
+export function killActiveFfmpeg(): boolean {
+  const child = activeFfmpegChild
+  if (!child) return false
+  try {
+    child.kill('SIGKILL')
+  } catch {
+    /* süreç zaten çıkmış */
+  }
+  return true
+}
+
 export function ffmpegStderrTail(lines = 15): string {
   return lastFfmpegStderr
     .split(/\r?\n/)
@@ -35,6 +54,7 @@ export function runFfmpeg(args: string[]): Promise<FfmpegRun> {
   return new Promise((resolvePromise) => {
     const ffmpeg = resolveFfmpeg()
     const child = spawn(ffmpeg, ['-hide_banner', '-y', ...args], { windowsHide: true })
+    activeFfmpegChild = child
     let stderr = ''
     child.stdout.on('data', () => undefined)
     child.stderr.on('data', (d) => {
@@ -42,10 +62,12 @@ export function runFfmpeg(args: string[]): Promise<FfmpegRun> {
       lastFfmpegStderr = stderr
     })
     child.on('error', (err) => {
+      if (activeFfmpegChild === child) activeFfmpegChild = null
       lastFfmpegStderr = `${stderr}\nffmpeg başlatılamadı (${ffmpeg}): ${err.message}`
       resolvePromise({ code: -1, stderr: lastFfmpegStderr })
     })
     child.on('close', (code) => {
+      if (activeFfmpegChild === child) activeFfmpegChild = null
       lastFfmpegStderr = stderr
       resolvePromise({ code: code ?? -1, stderr })
     })

@@ -76,12 +76,18 @@ export const FRAME = {
   heavy: 8
 } as const
 
-/** Reels güvenli alanı (1080x1920 içinde) */
+/**
+ * Reels/Shorts güvenli alanı (1080x1920 içinde).
+ * v1.0.7: platform arayüzünden nefes payı — üst durum çubuğu için daha fazla
+ * boşluk (250→284), alt açıklama/kontroller için daha yüksek taban (420→470),
+ * sol/sağ kenarlardan daha geniş pay (60→84). Önizlemedeki "GÜVENLİ ALAN"
+ * rehberi de aynı sabiti kullanır → gösterge daima güncel sınırlarla hizalı.
+ */
 export const SAFE_ZONE = {
-  top: 250,
-  bottom: 420,
-  left: 60,
-  right: 60
+  top: 284,
+  bottom: 470,
+  left: 84,
+  right: 84
 } as const
 
 export const VIDEO = {

@@ -34,7 +34,7 @@ export interface QuizVideoProps {
   preview?: boolean
 }
 
-const PAD_X = 64
+const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 
 export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
   const T = labels(lang)

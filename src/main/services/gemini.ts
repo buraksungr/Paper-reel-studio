@@ -117,7 +117,7 @@ ${nonce ? `VARYASYON NO: ${nonce} — daha önce üretilmiş içeriklerden FARKL
 
 Kurallar:
 - Cevaplar TÜRKÇE, TEK KELİME, büyük harf ve yalnızca harflerden oluşmalı (boşluk, tire yok). Türkçe karakterler kullanılabilir (ç, ğ, ı, İ, ö, ş, ü).
-- Her cevap 4 ile 8 harf arasında olmalı.
+- Her cevap 4 ile 8 harf arasında olmalı. İSTİSNA (v1.0.7): cevap ünlü/ikonik bir KİŞİYSE (teknik direktör, futbolcu, tarihi figür, sanatçı…) tek ad YERİNE tanınabilir TAM AD kullan ve BOŞLUKSUZ BİTİŞİK yaz: "FATIHTERIM", "SENOLGUNES", "AJDAPEKKAN" (en fazla 12 harf). Tek başına muğlak ad ("FATIH", "SENOL") YASAK.
 - İpucu metinleri Türkçe, kısa (en fazla 70 karakter), cevabı doğrudan söylemeden tanımlamalı.
 - Kelimeler birbiriyle KESİŞMELİ olacak şekilde aynı temadan seçilmeli (ortak harfler çok olsun).
 - "title": BÜYÜK HARF, en fazla 18 karakter (örn. "KAHVE KÖŞESİ").
@@ -145,6 +145,7 @@ ${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden farklı düellolar k
 Kurallar:
 - Her düelloda iki seçenek ve sayısal bir karşılaştırma olur (miktar, yıl, süre, uzunluk vb.).
 - "compare": "higher" ise BÜYÜK değer kazanır, "lower" ise KÜÇÜK değer kazanır.
+- YÖN TUTARLILIĞI ZORUNLU: soru metnindeki yön ("daha fazla/büyük/uzun/yaşlı" ↔ higher; "daha az/küçük/kısa/eski/genç" ↔ lower), "compare" kuralı ve gerçek sayısal değerler BİRBİRİYLE ÇELİŞEMEZ. "Hangisinde daha fazla X var?" sorusunda compare ASLA "lower" olamaz. İki değer ASLA eşit olamaz (kazananı belirsiz tur geçersizdir).
 - "value" alanı kesin sayı (yıl için negatif kullanılabilir, örn. MÖ 2700 => -2700).
 - "display" alanında videoda görünecek kısa gösterim: "95 mg", "12 kg", "MS 850", "MÖ 2700" gibi (en fazla 12 karakter).
 - Etiketler en fazla 26 karakter, soru en fazla 70 karakter, Türkçe.
@@ -219,7 +220,7 @@ Kişi sayısı: ${count}
 Kurallar:
 - Her öğe iyi bilinen bir ünlü (Türk veya dünya) olmalı; konu ile uyumlu.
 - "hint": TEK SATIR, en fazla 80 karakter, adı söylemeden tanıtan ipucu.
-- "name": AD SOYAD büyük harfle (en fazla 30 karakter).
+- "name": AD SOYAD büyük harfle (en fazla 30 karakter). v1.0.7: kişiler için HER ZAMAN tanınabilir TAM AD (örn. "FATİH TERİM", "ŞENOL GÜNEŞ") — tek ad ("FATİH") veya tek soyadı YASAK; ad tek başına muğlaksa yanlış sayılır.
 - "effect": "halftone" | "pixel" | "zoom" — öğeler arasında çeşitlendir.
 - "photo" alanını BOŞ string bırak (fotoğrafı kullanıcı yükleyecek).
 - "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÜNLÜYÜ TANI").
@@ -320,7 +321,7 @@ function languageBlock(language: string, template: string): string {
   if (en) {
     const extra =
       template === 'crossword' || template === 'arrowword'
-        ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be VERY short: 2-4 words, max 24 characters (e.g. "copper coffee pot"), because they are printed inside tiny grid boxes and must fit without clipping.'
+        ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be VERY short: 2-4 words, max 24 characters (e.g. "copper coffee pot"), because they are printed inside tiny grid boxes and must fit without clipping.\n- CROSSWORD ONLY (v1.0.7): when an answer is a well-known or iconic PERSON (coach, footballer, historical figure, celebrity), prefer the recognizable FULL NAME written as ONE concatenated uppercase word, up to 12 letters (given name + surname merged, no spaces). A lone ambiguous given name is NOT acceptable for people.'
         : template === 'passaparola'
           ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that satisfies its rule ("starts" = answer begins with that letter, "contains" = answer includes that letter). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü). Title must be "QUIZ WHEEL" style — never use the word "Pasaparola".'
           : ''

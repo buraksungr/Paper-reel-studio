@@ -66,6 +66,8 @@ function safeName(fileName: string): string {
 interface SynthesizeOptions extends VoiceRequest {
   /** @deprecated v1.0.1: motorlar arası otomatik yedek KALDIRILDI. */
   fallback?: boolean
+  /** v1.0.7: iptal sinyali — Gemini fetch uçuş halindeyken durdurulabilir */
+  signal?: AbortSignal
 }
 
 /**
@@ -100,7 +102,8 @@ export async function synthesizeVoice(
         volume: opts.volume,
         text: opts.text,
         apiKeys: keys,
-        model: opts.model
+        model: opts.model,
+        signal: opts.signal
       },
       port
     )

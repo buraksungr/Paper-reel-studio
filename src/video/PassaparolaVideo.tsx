@@ -24,7 +24,7 @@ export interface PassaparolaVideoProps {
   voice: VoiceSettings
 }
 
-const PAD_X = 48
+const PAD_X = 68 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 
 /**
@@ -136,14 +136,16 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
           formatLabel={T.passFormat}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          partLabel={content.partLabel}
           theme={theme}
           voice={voice}
         />
       ) : inOutro ? (
         <>
-          <WheelOutro T={T} brand={brand} title={content?.title || T.passFormat} done={doneLetters.size} total={rounds.length} />
-          {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
-          <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
+          <WheelOutro T={T} brand={brand} title={content?.title || T.passFormat} done={doneLetters.size} total={rounds.length} partNext={content.partNext === true} />
+          {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) — v1.0.7:
+              Part 1 köprü kapanışında finish mührü çalmaz */}
+          <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} finish={content.partNext !== true} />
         </>
       ) : (
         <AbsoluteFill>
@@ -567,12 +569,13 @@ const WheelIntro: React.FC<{ T: Record<string, string>; brand: string; title: st
   )
 }
 
-const WheelOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; done: number; total: number }> = ({
+const WheelOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; done: number; total: number; partNext?: boolean }> = ({
   T,
   brand,
   title,
   done,
-  total
+  total,
+  partNext
 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
@@ -580,7 +583,13 @@ const WheelOutro: React.FC<{ T: Record<string, string>; brand: string; title: st
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: 80, gap: 32, boxSizing: 'border-box' }}>
       <BrandTag name={brand} />
-      <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
+      {/* v1.0.7: Part 1 kapanışı köprüdür — "DEVAMI PART 2'DE" */}
+      <RedBadge
+        label={partNext ? T.partContinueTop : T.outroBadgeTop}
+        sublabel={partNext ? T.partContinueBottom : T.outroBadgeBottom}
+        size={320}
+        rotate={-9}
+      />
       <div style={{ ...display, fontSize: 88, textAlign: 'center', lineHeight: 1, opacity: s }}>
         {wrapBalanced(title.toUpperCase(), 15).map((line, i) => (
           <div key={i}>{line}</div>

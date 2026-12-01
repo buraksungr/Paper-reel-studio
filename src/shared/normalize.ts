@@ -6,6 +6,7 @@
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import { sfxChoiceFor, type SfxCategory } from './sfx'
 import { balanceDuelSides } from './duelBalance'
+import { validateDuelItems } from './duelValidation'
 import type {
   AppSettings,
   Difficulty,
@@ -191,8 +192,10 @@ export function normalizeDuelContent(raw: unknown): DuelProjectContent {
     ...introMeta(c),
     audio: audioMap(c.audio)
   }
-  // v1.0.6: A/B kazanan dengesi — KOD garantisi (deterministik, idempotent)
-  return { ...base, items: balanceDuelSides(base.items) }
+  // v1.0.7: soru/kural/değer çapraz doğrulaması — çelişkili kural onarılır,
+  // kazananı belirsiz (eşit değer) turlar DÜŞER; sonra v1.0.6 A/B dengesi.
+  const validated = validateDuelItems(base.items)
+  return { ...base, items: balanceDuelSides(validated.items) }
 }
 
 export function normalizeOrderContent(raw: unknown): OrderProjectContent {
@@ -296,13 +299,17 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
     }))
     .filter((r) => r.letter.length > 0 && r.clue.length > 0 && r.answer.length > 0)
     .slice(0, 28)
-  return {
+  const out: PassaparolaProjectContent = {
     title: asString(c.title, 'BİLGİ ÇARKI'),
     wheelSize: Math.max(4, Math.min(28, asNumber(c.wheelSize, 7))),
     rounds,
     ...introMeta(c),
     audio: audioMap(c.audio)
   }
+  // v1.0.7: PART bölünmüş çıktı alanları (yalnızca geçerli değerler korunur)
+  if (c.partLabel === 'PART 1' || c.partLabel === 'PART 2') out.partLabel = c.partLabel
+  if (c.partNext === true) out.partNext = true
+  return out
 }
 
 /** Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır. */

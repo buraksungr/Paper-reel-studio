@@ -256,7 +256,8 @@ export function buildCrossword(clues: CrosswordClue[]): CrosswordValidation {
     }
     if (placedCount === normalized.length && result.failed.length === 0) {
       // Tam yerleşim: yalnızca çok daha iyi bir skor varsa devam et
-      if (crossings >= Math.min(3, normalized.length - 1) && h <= 10 && w <= 10) {
+      // v1.0.7: tam ad cevapları (FATIHTERIM gibi 10-12 harf) için sınır 12
+      if (crossings >= Math.min(3, normalized.length - 1) && h <= 12 && w <= 12) {
         // yeterince iyi, kalan denemeleri atla
         const remainingBetter = false
         if (!remainingBetter) break

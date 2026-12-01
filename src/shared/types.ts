@@ -376,6 +376,10 @@ export interface ArrowwordProjectContent extends ArrowwordContent, IntroMeta {
 export interface PassaparolaProjectContent extends PassaparolaContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
+  /** v1.0.7: bölünmüş çıktıda açılış kartı rozeti */
+  partLabel?: 'PART 1' | 'PART 2'
+  /** v1.0.7: Part 1 → kapanış "DEVAMI PART 2'DE" köprüsüdür (tam son değil) */
+  partNext?: boolean
 }
 
 export type AnyProjectContent =
@@ -579,6 +583,8 @@ export interface SynthPack {
   ok: boolean
   /** Kullanıcıya gösterilecek temiz özet (ham hata yığını değil) */
   summary?: string
+  /** v1.0.7: kullanıcı üretimi DURDURDU — files kısmi başarılı klipleri içerir */
+  cancelled?: boolean
   files: SynthPackFile[]
   warnings: string[]
   /** v1.0.3: üretilemeyen klip anahtarları ("Eksikleri Tamamla" bunları kullanır) */

@@ -44,6 +44,18 @@ export function fontCss(): string {
 
 export const FONT_CSS = fontCss()
 
+/**
+ * v1.0.7: küresel sahne iç kısım geometrisi — Reels/Shorts arayüzü için
+ * güvenli ölçek + dikey kaydırma. Tüm şablonlar PaperBackground üzerinden
+ * bunu otomatik uygular (önizleme = MP4).
+ */
+export const STAGE = {
+  /** İç tasarım ölçeği (kenarlardan ~%2,5 ekstra pay) */
+  scale: 0.95,
+  /** Kompozisyon hafifçe AŞAĞI kayar: üstte nefes payı */
+  offsetY: 18
+} as const
+
 /** Video tuvalinin temel katmanı: düz krem zemin + kağıt dokusu (çok hafif). */
 export const PaperBackground: React.FC<{
   background: string
@@ -62,7 +74,11 @@ export const PaperBackground: React.FC<{
           pointerEvents: 'none'
         }}
       />
-      {children}
+      {/* v1.0.7: SAHNE İÇ KISMI — tasarım hafifçe küçültülüp aşağı kaydırılır:
+          içerik asla sol/sağ kenara yapışmaz, üst başlıklar durum çubuğundan
+          nefes payı alır, alt rozetler platform kontrollerinden uzaklaşır.
+          Zemin (krem kağıt + doku) tam ölçekte kalır. */}
+      <AbsoluteFill style={{ transform: `scale(${STAGE.scale}) translateY(${STAGE.offsetY}px)` }}>{children}</AbsoluteFill>
     </AbsoluteFill>
   )
 }

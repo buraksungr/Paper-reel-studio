@@ -98,7 +98,7 @@ class PreviewErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
 export const PreviewPanel: React.FC = () => {
   const state = useStudio()
-  const { template, settings, safeZone, setSafeZone, audioEpoch } = state
+  const { template, settings, safeZone, setSafeZone, audioEpoch, passaparolaSplit, passaparolaPreviewPart, setPassaparolaPreviewPart } = state
 
   const content = contentFor(state)
 
@@ -113,7 +113,8 @@ export const PreviewPanel: React.FC = () => {
     if (template === 'order') return buildOrderTimeline(state.order, opts)
     if (template === 'shell') return buildShellTimeline(state.shell, opts)
     if (template === 'arrowword') return buildArrowwordTimeline(state.arrowword, opts)
-    if (template === 'passaparola') return buildPassaparolaTimeline(state.passaparola, opts)
+    // v1.0.7: Bilgi Çarkı bölünmüş modda seçili PART'ın kendi zaman çizelgesi
+    if (template === 'passaparola') return buildPassaparolaTimeline(content as never, opts)
     return buildClueTimeline(state.clue, opts)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -126,7 +127,10 @@ export const PreviewPanel: React.FC = () => {
     state.clue,
     state.arrowword,
     state.passaparola,
-    settings.render
+    settings.render,
+    content,
+    passaparolaSplit,
+    passaparolaPreviewPart
   ])
 
   const inputProps = useMemo(
@@ -170,8 +174,20 @@ export const PreviewPanel: React.FC = () => {
             Kapalı
           </button>
         </div>
+        {/* v1.0.7: bölünmüş Bilgi Çarkı — hangi PART önizleniyor */}
+        {template === 'passaparola' && passaparolaSplit === 'split' ? (
+          <div className="segmented">
+            <button className={passaparolaPreviewPart === 1 ? 'on' : ''} onClick={() => setPassaparolaPreviewPart(1)}>
+              PART 1
+            </button>
+            <button className={passaparolaPreviewPart === 2 ? 'on' : ''} onClick={() => setPassaparolaPreviewPart(2)}>
+              PART 2
+            </button>
+          </div>
+        ) : null}
         <span className="hint" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
           {VIDEO.width}×{VIDEO.height} · {timeline.fps} fps · {seconds} sn
+          {template === 'passaparola' && passaparolaSplit === 'split' ? ` · PART ${passaparolaPreviewPart}` : ''}
         </span>
       </div>
 
