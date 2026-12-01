@@ -73,7 +73,7 @@ const num = (src, re) => {
 
   const clue = read('src/video/ClueVideo.tsx')
   ok(/top: SAFE_ZONE\.top \+ 84 \}\}>/.test(clue), 'kupür: foto bloğu +84')
-  ok(/top: SAFE_ZONE\.top \+ 84 \+ PHOTO_H \+ 118/.test(clue) && /top: SAFE_ZONE\.top \+ 84 \+ PHOTO_H \+ 268/.test(clue), 'kupür: alt kutular kaydırıldı')
+  ok(/top: SAFE_ZONE\.top \+ 84 \+ PHOTO_H \+ 118/.test(clue), 'kupür: isim plakası ipucun eski yerinde')
 
   const shell = read('src/video/ShellVideo.tsx')
   ok(/top: SAFE_ZONE\.top \+ 90 \}\}>/.test(shell) && /top: SAFE_ZONE\.top \+ 162/.test(shell), 'bardakta top: içerik blokları aşağı')
@@ -103,8 +103,8 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.0.9' && /APP_VERSION = '1\.0\.9'/.test(ver), 'sürüm 1.0.9')
-  ok(/Paper-Reel-Studio-Setup-v1\.0\.9/.test(ver), 'kurulum adı v1.0.9')
+  ok(pkg.version === '1.1.0' && /APP_VERSION = '1\.1\.0'/.test(ver), 'sürüm 1.1.0')
+  ok(/Paper-Reel-Studio-Setup-v1\.1\.0/.test(ver), 'kurulum adı v1.1.0')
 }
 
 /* ---------- 6) v1.0.9: alt şerit / güvenli taban açıklıkları ---------- */
@@ -132,7 +132,8 @@ const num = (src, re) => {
 
   const clue = read('src/video/ClueVideo.tsx')
   const ph = num(clue, /const PHOTO_H = (\d+)/)
-  ok(284 + 84 + ph + 268 + 120 <= SAFE_FLOOR, `kupür: isim plakası güvenli tabanda (${284 + 84 + ph + 268 + 120} ≤ ${SAFE_FLOOR})`)
+  ok(284 + 84 + ph + 118 + 140 <= SAFE_FLOOR, `kupür: isim plakası güvenli tabanda (${284 + 84 + ph + 118 + 140} ≤ ${SAFE_FLOOR})`)
+  ok(!/HintLine/.test(clue), 'kupür: yazılı ipucu kutusu kaldırıldı (ipuçsuz mod)')
 
   const duel = read('src/video/DuelVideo.tsx')
   ok(/top: 640, height: 700/.test(duel), 'düello: kart bölgesi şeritle çakışmaz (1340 < 1368)')

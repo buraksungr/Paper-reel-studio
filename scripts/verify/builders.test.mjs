@@ -74,9 +74,10 @@ for (const g of [{}, null, undefined, ...garbage]) {
   const letters = new Set(a.letters.map((l) => `${l.row}:${l.col}`))
   if (a.clues.some((c) => letters.has(`${c.row}:${c.col}`))) { console.log('FAIL arrowword ipucu/harf çakışması'); fail++ }
   if (a.clues.some((c) => c.row < 0 || c.col < 0 || c.row >= a.rows || c.col >= a.cols)) { console.log('FAIL arrowword ipucu ızgara dışında'); fail++ }
+  // v1.1.0: FOTOĞRAF bloğu kaldırıldı — withPhoto istense bile ayrılmaz
   const ph = M.buildArrowword({ ...M.SAMPLE_ARROWWORD, photo: 'photos/x.jpg' }, { withPhoto: true })
-  if (!ph.photo) { console.log('FAIL arrowword fotoğraf kutusu yok'); fail++ }
-  else console.log(`✓ arrowword: fotoğraflı mod ${ph.rows}x${ph.cols} · fotoğraf ${ph.photo.rows}x${ph.photo.cols} → ok ${ph.photo.arrowGlyph}`)
+  if (ph.photo) { console.log('FAIL arrowword: v1.1.0 fotoğrafsız — blok ayrılmamalı'); fail++ }
+  else console.log(`✓ arrowword: v1.1.0 fotoğrafsız yerleşim ${ph.rows}x${ph.cols} · tüm hücreler kelimelerde`)
 }
 // bilgi çarkı: TAM alfabe halkası (TR Ğ hariç 28, EN 26), tekil harfler
 for (const g of [{}, null, undefined, ...garbage]) {

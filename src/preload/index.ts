@@ -28,6 +28,8 @@ export interface RenderJobPayload {
   voice: VoiceSettings
   fileName?: string
   outputDir?: string
+  /** v1.1.0: Nesne Taşıma Modu kaymaları — render'da birebir uygulanır */
+  layout?: Record<string, { x: number; y: number }>
 }
 
 export interface SynthPackRequest {

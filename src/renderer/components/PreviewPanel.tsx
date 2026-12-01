@@ -98,7 +98,25 @@ class PreviewErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
 export const PreviewPanel: React.FC = () => {
   const state = useStudio()
-  const { template, settings, safeZone, setSafeZone, audioEpoch, passaparolaSplit, passaparolaPreviewPart, setPassaparolaPreviewPart } = state
+  const {
+    template,
+    settings,
+    safeZone,
+    setSafeZone,
+    audioEpoch,
+    passaparolaSplit,
+    passaparolaPreviewPart,
+    setPassaparolaPreviewPart,
+    layoutEdit,
+    setLayoutEdit,
+    setElementOffset,
+    resetLayoutOffsets,
+    patchSettings
+  } = state
+
+  // v1.1.0: Nesne Taşıma Modu — aktif şablonun özel konumları + ızgara adımı
+  const layoutOffsets = settings.layoutOffsets?.[template] ?? {}
+  const layoutSnapStep = settings.layoutSnap === false ? 0 : 10
 
   const content = contentFor(state)
 
@@ -140,9 +158,13 @@ export const PreviewPanel: React.FC = () => {
       channel: channelFor(settings.language, settings.channelTr, settings.channelEn),
       theme: settings.theme,
       render: settings.render,
-      voice: settings.voice
+      voice: settings.voice,
+      // v1.1.0: taşıma modu durumu + konumlar Player'a akar; render servisi
+      // aynı offsets haritasını kendi inputProps'unda ayrıca gönderir
+      layout: { offsets: layoutOffsets, edit: layoutEdit, snap: layoutSnapStep, onOffset: setElementOffset }
     }),
-    [content, settings]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [content, settings, layoutEdit, layoutSnapStep]
   )
 
   /**
@@ -174,6 +196,24 @@ export const PreviewPanel: React.FC = () => {
             Kapalı
           </button>
         </div>
+        {/* v1.1.0: Nesne Taşıma Modu — aç/kapa + ızgara + sıfırla */}
+        <div className="segmented">
+          <button
+            className={layoutEdit ? 'on' : ''}
+            title="Nesneleri sahne üzerinde sürükleyerek yeniden konumlayın"
+            onClick={() => setLayoutEdit(!layoutEdit)}
+          >
+            ✥ Nesne Taşıma
+          </button>
+        </div>
+        {layoutEdit ? (
+          <div className="segmented">
+            <button className={layoutSnapStep ? 'on' : ''} onClick={() => patchSettings({ layoutSnap: layoutSnapStep === 0 })}>
+              Izgara 10px
+            </button>
+            <button onClick={resetLayoutOffsets}>Konumları Sıfırla</button>
+          </div>
+        ) : null}
         {/* v1.0.7: bölünmüş Bilgi Çarkı — hangi PART önizleniyor */}
         {template === 'passaparola' && passaparolaSplit === 'split' ? (
           <div className="segmented">
@@ -237,8 +277,9 @@ export const PreviewPanel: React.FC = () => {
         </div>
       </div>
       <p className="hint" style={{ margin: 0 }}>
-        Kesikli kırmızı çerçeve Reels arayüzünün kapattığı bölgedir; önemli metin ve rozetleri içinde tutun. Önizleme ile
-        dışa aktarılan MP4 aynı zaman çizelgesini ve aynı ses miksini kullanır.
+        {layoutEdit
+          ? 'Nesne Taşıma Modu AÇIK: başlık, rozet, ızgara ve kutuları sürükleyin; konumlar şablon başına saklanır ve MP4 + kapak PNG’sine birebir işlenir. Mod kapalıyken sürükleme devre dışıdır.'
+          : 'Kesikli kırmızı çerçeve Reels arayüzünün kapattığı bölgedir; önemli metin ve rozetleri içinde tutun. Önizleme ile dışa aktarılan MP4 aynı zaman çizelgesini ve aynı ses miksini kullanır.'}
       </p>
     </div>
   )

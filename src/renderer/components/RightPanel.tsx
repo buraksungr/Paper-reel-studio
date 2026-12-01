@@ -246,6 +246,30 @@ export const RightPanel: React.FC = () => {
             : 'Ses klibi olmayan ekranların otomatik beklemelerini yönetir: soru 1,1-2,2 sn, cevap 1,7-2,2 sn, giriş 1,6-1,9 sn, CTA 2,3-2,6 sn (Dengeli).'}
         </p>
 
+        {/* v1.1.0: Ünlüyü Tanı — kademeli netleşme süresi (önizleme = MP4) */}
+        {template === 'clue' ? (
+          <>
+            <label className="label" style={{ marginTop: 12 }}>{en ? 'Unblur duration (s)' : 'Netleşme süresi (sn)'}</label>
+            <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Unblur duration' : 'Netleşme süresi'}>
+              {[3, 5, 7, 10].map((v) => (
+                <button
+                  key={v}
+                  className={(settings.render.unblurSeconds ?? 5) === v ? 'on' : ''}
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={() => patchSettings({ render: { unblurSeconds: v } })}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+            <p className="hint">
+              {en
+                ? 'The blurred photo clears gradually over this many seconds; preview and MP4 share the same frame math.'
+                : 'Bulanık fotoğraf bu süre boyunca kademeli olarak netleşir; önizleme ile MP4 aynı kare matematiğini kullanır.'}
+            </p>
+          </>
+        ) : null}
+
         {/* v1.0.6: SFX SES PAKETİ — kategori başına 4 doğal seçenek + ▶ Dinle */}
         <details style={{ marginTop: 10 }}>
           <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{en ? 'SFX Sound Pack' : 'SFX Ses Paketi'}</summary>
@@ -1015,54 +1039,6 @@ const ArrowwordEditor: React.FC = () => {
           ))}
         </ul>
       ) : null}
-      {/* v1.0.5: Fotoğraf Kullan — kapalıysa boş çerçeve YOK, hücreler ızgaraya katılır */}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, fontWeight: 700, margin: '6px 0' }}>
-        <input
-          type="checkbox"
-          checked={arrowword.photoEnabled !== false}
-          onChange={(e) => setArrowword({ ...arrowword, photoEnabled: e.target.checked })}
-        />
-        {settings.language === 'en' ? 'Use Photo (top-left puzzle block)' : 'Fotoğraf Kullan (sol üst bulmaca bloğu)'}
-      </label>
-      <div className="row" style={{ marginBottom: 8 }}>
-        <button
-          className="btn small"
-          disabled={busy || arrowword.photoEnabled === false}
-          onClick={async () => {
-            setBusy(true)
-            const res = await window.studio.photo.importFile()
-            setBusy(false)
-            if (res.ok && res.file) {
-              setArrowword({ ...arrowword, photo: res.file, photoEnabled: true })
-              notify('Fotoğraf sol üst kareye yerleştirildi.')
-            }
-          }}
-        >
-          {busy ? '…' : arrowword.photo ? 'Fotoğrafı Değiştir' : 'Fotoğraf Ekle (sol üst kare)'}
-        </button>
-        {arrowword.photo ? (
-          <button className="btn small" onClick={() => setArrowword({ ...arrowword, photo: '' })}>
-            Fotoğrafı Kaldır
-          </button>
-        ) : null}
-      </div>
-      <label className="label">Fotoğrafın Bağlandığı Kelime</label>
-      <select
-        value={arrowword.photoEntryId ?? ''}
-        onChange={(e) => setArrowword({ ...arrowword, photoEntryId: e.target.value })}
-      >
-        <option value="">{settings.language === 'en' ? 'First word (default)' : 'İlk kelime (varsayılan)'}</option>
-        {arrowword.entries.map((e, i) => (
-          <option key={e.id} value={e.id}>
-            #{i + 1} — {e.answer}
-          </option>
-        ))}
-      </select>
-      <p className="hint">
-        {settings.language === 'en'
-          ? 'When ON, the photo block is a physical grid piece (2×2/2×3): its answer word starts at the block edge with a → or ↓ arrow and every other word truly intersects it. When OFF there is no empty frame — those cells join the normal grid.'
-          : 'AÇIKKEN fotoğraf bloğu ızgaranın FİZİKSEL parçasıdır (2×2/2×3): cevap kelimesi bloğun kenarından → veya ↓ okuyla başlar, diğer tüm kelimeler onunla gerçekten kesişir. KAPALIYKEN boş çerçeve yoktur — o hücreler normal ızgaraya katılır.'}
-      </p>
       {arrowword.entries.map((e, ei) => (
         <div className="c-item" key={e.id}>
           <div className="head">

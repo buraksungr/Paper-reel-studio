@@ -6,7 +6,8 @@ import type { ArrowwordProjectContent, RenderSettings, ThemeSettings, VoiceSetti
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildArrowwordTimeline, countdownEndOf } from '@shared/timeline'
 import { buildArrowword } from '@shared/arrowword'
-import { assetUrl, PaperBackground, display, sans } from './styles'
+import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -22,6 +23,8 @@ export interface ArrowwordVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 68 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
@@ -36,14 +39,12 @@ type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
  * ilk kelimeye bağlıdır). Harfler geri sayımdan sonra ok yönünde tek tek
  * açılır, kesişim harfleri video sonuna kadar silinmez.
  */
-export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, render, voice, lang, channel, layout: uiLayout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
 
-  const photo = (content?.photo ?? '').trim()
-  // Fotoğraf karesi her zaman ayrılır: görsel yoksa yer tutucu desen gösterilir
   const layout = useMemo(() => buildArrowword(content), [content])
   const timeline = useMemo(() => buildArrowwordTimeline(content, { render }), [content, render])
 
@@ -213,7 +214,7 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
       ) : (
         <AbsoluteFill>
           {/* --- Gazete künyesi --- */}
-          <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: 118 }}>
+          <Movable id="title" layout={uiLayout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: 118 }}>
             <div
               style={{
                 display: 'flex',
@@ -263,10 +264,12 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
                 {solvedCount}/{layout.order.length} {T.arrowSolved}
               </span>
             </div>
-          </div>
+          </Movable>
 
           {/* --- Izgara --- */}
-          <div
+          <Movable
+            id="board"
+            layout={uiLayout}
             style={{
               position: 'absolute',
               left: boardLeft,
@@ -280,34 +283,12 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
             }}
           >
             {gridCells}
-            {layout.photo ? (
-              <PhotoBox
-                row={layout.photo.row}
-                col={layout.photo.col}
-                rows={layout.photo.rows}
-                cols={layout.photo.cols}
-                size={cell}
-                src={photo}
-                caption={T.arrowPhoto}
-                active={activeWord?.id === layout.photo.entryId && (phase === 'prompt' || phase === 'countdown')}
-              />
-            ) : null}
-            {/* Fotoğraf → bağlı kelimenin cevap hücrelerine net yön oku */}
-            {layout.photo && layout.order.length ? (
-              <ArrowLink
-                fromRow={layout.photo.row + layout.photo.rows - 1}
-                fromCol={layout.photo.col + layout.photo.cols - 1}
-                toRow={layout.photo.targetRow}
-                toCol={layout.photo.targetCol}
-                size={cell}
-                rows={rows}
-                cols={cols}
-              />
-            ) : null}
-          </div>
+            {/* v1.1.0: FOTOĞRAF kutusu ve yön oku kaldırıldı — ızgara
+                yalnızca bulmaca kelimelerinden oluşur */}
+          </Movable>
 
           {/* --- Aktif ipucu kartı (ızgaradaki hücrenin büyütülmüş hali) --- */}
-          <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: BOARD_TOP + boardH + 26 }}>
+          <Movable id="clue" layout={uiLayout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: BOARD_TOP + boardH + 26 }}>
             <ActiveClueCard
               T={T}
               key={activeWord?.id ?? 'none'}
@@ -318,10 +299,10 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
               phase={phase}
               length={activeWord?.cells.length ?? 4}
             />
-          </div>
+          </Movable>
 
           {/* --- Geri sayım rozeti --- */}
-          <div style={{ position: 'absolute', right: PAD_X - 10, top: 132 }}>
+          <Movable id="badge" layout={uiLayout} style={{ position: 'absolute', right: PAD_X - 10, top: 132 }}>
             <RedBadge
               value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
               iconOnly={phase === 'cta'}
@@ -330,7 +311,7 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
               rotate={-8}
               pop={phase === 'countdown' && activeItem ? 1 - ((countdownEndOf(activeItem) - frame) % fps) / fps : 0}
             />
-          </div>
+          </Movable>
 
           {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
               süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
@@ -609,131 +590,6 @@ const ClueGridCell: React.FC<{
   )
 }
 
-/** Fotoğraf kutusu (2×2 hücre) — gazete kupürü hissi için gri tonlu. */
-const PhotoBox: React.FC<{
-  row: number
-  col: number
-  rows: number
-  cols: number
-  size: number
-  src: string
-  caption: string
-  /** v1.0.5: fotoğraf sorusu rotasyonda aktifken çerçeve kırmızı parlar */
-  active?: boolean
-}> = ({ row, col, rows, cols, size, src, caption, active }) => {
-  const w = size * cols
-  const h = size * rows
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: col * size,
-        top: row * size,
-        width: w,
-        height: h,
-        boxSizing: 'border-box',
-        border: active ? `8px solid ${COLORS.red}` : `4px solid ${COLORS.ink}`,
-        boxShadow: active ? `0 0 0 6px ${COLORS.red}33, 0 14px 0 rgba(30,30,30,0.14)` : undefined,
-        backgroundColor: '#DDD8C8',
-        overflow: 'hidden',
-        zIndex: 5
-      }}
-    >
-      {src ? (
-        <Img
-          src={assetUrl(src)}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            // Yüz odaklı kırpma: klasik gazete kupürü fotoğrafı gibi
-            objectPosition: 'center top',
-            filter: 'grayscale(1) contrast(1.08)'
-          }}
-        />
-      ) : (
-        <AbsoluteFill
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(-45deg, rgba(30,30,30,0.16) 0 6px, rgba(30,30,30,0) 6px 14px)',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <span style={{ ...sans, fontWeight: 800, fontSize: Math.round(size * 0.2), letterSpacing: '0.16em' }}>{caption}</span>
-        </AbsoluteFill>
-      )}
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: COLORS.ink,
-          color: COLORS.paper,
-          ...sans,
-          fontWeight: 800,
-          fontSize: Math.max(11, Math.round(size * 0.15)),
-          letterSpacing: '0.16em',
-          padding: '3px 8px',
-          textAlign: 'center'
-        }}
-      >
-        {caption}
-      </div>
-    </div>
-  )
-}
-
-/** Fotoğraf kutusundan ilk kelimenin başlangıç hücresine ok. */
-const ArrowLink: React.FC<{
-  fromRow: number
-  fromCol: number
-  toRow: number
-  toCol: number
-  size: number
-  rows: number
-  cols: number
-}> = ({ fromRow, fromCol, toRow, toCol, size, rows, cols }) => {
-  const w = size * cols
-  const h = size * rows
-  const x1 = fromCol * size + size * 0.5
-  const y1 = fromRow * size + size * 0.5
-  const x2 = toCol * size + size * 0.5
-  const y2 = toRow * size + size * 0.5
-  const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI
-  const len = Math.max(size * 0.6, Math.hypot(x2 - x1, y2 - y1) - size * 0.72)
-  const midX = x1 + (x2 - x1) * 0.5 - (Math.cos((angle * Math.PI) / 180) * len) / 2
-  const midY = y1 + (y2 - y1) * 0.5 - (Math.sin((angle * Math.PI) / 180) * len) / 2
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: midX - len / 2,
-        top: midY - size * 0.14,
-        width: len,
-        height: size * 0.28,
-        transform: `rotate(${angle}deg)`,
-        transformOrigin: 'center',
-        display: 'flex',
-        alignItems: 'center',
-        pointerEvents: 'none',
-        zIndex: 7
-      }}
-    >
-      <div style={{ flex: 1, height: Math.max(4, size * 0.07), backgroundColor: COLORS.ink }} />
-      <div
-        style={{
-          width: 0,
-          height: 0,
-          borderLeft: `${Math.round(size * 0.22)}px solid ${COLORS.ink}`,
-          borderTop: `${Math.round(size * 0.15)}px solid transparent`,
-          borderBottom: `${Math.round(size * 0.15)}px solid transparent`
-        }}
-      />
-    </div>
-  )
-}
 
 /** Aktif ipucu kartı: ızgaradaki hücrenin okunaklı, büyütülmüş hali. */
 const ActiveClueCard: React.FC<{

@@ -7,6 +7,7 @@ import type { DuelItem, DuelProjectContent, RenderSettings, ThemeSettings, Voice
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildDuelTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -23,11 +24,13 @@ export interface DuelVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 
-export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -131,21 +134,21 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         {/* üst künye */}
-        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{title}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {duelItems.length}
           </div>
-        </div>
+        </Movable>
 
         {/* soru */}
         {/* v1.0.8: başlık çizgisi ile soru plakası arası açıldı (+40 → +84) */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 }}>
+        <Movable id="question" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 }}>
           <QuestionPlate text={asString(duel?.question, '')} />
-        </div>
+        </Movable>
 
         {/* iki kart + VS */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: 640, height: 700 }}>
+        <Movable id="cards" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: 640, height: 700 }}>
           <div style={{ display: 'flex', gap: 34, height: '100%', position: 'relative' }}>
             {/* Geri sayım sırasında kartlar SAKİN ve sabit durur: yanıp sönen
                 sarı ton kaldırıldı, sonuç yalnızca reveal anında renklenir. */}
@@ -171,22 +174,22 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
               <RedBadge value="VS" size={150} rotate={-10} />
             </div>
           </div>
-        </div>
+        </Movable>
 
         {/* alt bant — v1.0.7: sağ alttaki platform butonları (beğeni/yorum/
             paylaşım) ve açıklama bölgesinden UZAK: bant daha yukarıda ve iki
             etiket de SOLA hizalı; sağ alt köşe tamamen boş bırakılır. */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom + 36, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 26 }}>
+        <Movable id="status" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom + 36, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 26 }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'prompt' ? T.decide : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.result}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.12em', opacity: 0.85, border: `3px solid ${COLORS.ink}`, backgroundColor: COLORS.white, padding: '6px 14px', whiteSpace: 'nowrap' }}>
             {compare === 'higher' ? T.biggerWins : T.smallerWins}
           </div>
-        </div>
+        </Movable>
 
         {/* rozet */}
-        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+        <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
             iconOnly={phase === 'cta'}
@@ -195,7 +198,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
             rotate={-8}
             pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
-        </div>
+        </Movable>
 
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}

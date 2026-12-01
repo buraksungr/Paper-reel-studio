@@ -7,6 +7,7 @@ import type { OrderItem, OrderProjectContent, RenderSettings, ThemeSettings, Voi
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildOrderTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -22,6 +23,8 @@ export interface OrderVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
@@ -31,7 +34,7 @@ const ROW_H = 150
 const ROW_GAP = 24
 const LIST_TOP = 660
 
-export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -103,20 +106,20 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
-        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.orderFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {orderItems.length}
           </div>
-        </div>
+        </Movable>
 
         {/* v1.0.8: başlık çizgisi ile komut plakası arası açıldı (+40 → +84) */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 }}>
+        <Movable id="prompt" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 }}>
           <PromptPlate text={order.prompt} />
-        </div>
+        </Movable>
 
         {/* satırlar */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: LIST_TOP, height: ROW_H * 4 + ROW_GAP * 3 }}>
+        <Movable id="list" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: LIST_TOP, height: ROW_H * 4 + ROW_GAP * 3 }}>
           {order.entries.map((entry, displayIndex) => (
             <OrderRow
               key={entry.id}
@@ -129,17 +132,17 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
               phase={phase}
             />
           ))}
-        </div>
+        </Movable>
 
         {/* v1.0.8: alt şerit yükseltildi ve sola hizalandı (sağ alt tehlike bölgesi boş) */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom + 36, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 26 }}>
+        <Movable id="status" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: SAFE_ZONE.bottom + 36, borderTop: `4px solid ${COLORS.ink}`, paddingTop: 12, display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 26 }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'reveal' ? T.correctOrder : phase === 'cta' ? T.ctaChip : T.mixedOrder}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>1 → {order.entries.length}</div>
-        </div>
+        </Movable>
 
-        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+        <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
             iconOnly={phase === 'cta'}
@@ -148,7 +151,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
             rotate={-8}
             pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
           />
-        </div>
+        </Movable>
 
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}

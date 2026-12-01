@@ -294,7 +294,19 @@ export interface RenderSettings {
   revealSeconds: number
   /** v1.0.6: otomatik ekran süreleri temposu (varsayılan: balanced) */
   tempo?: TempoMode
+  /**
+   * v1.1.0: Ünlüyü Tanı — bulanık fotoğrafın kademeli NETLEŞME süresi (sn).
+   * Önizleme ve FFmpeg render aynı kare matematiğini kullanır (2..10 sn).
+   */
+  unblurSeconds?: number
 }
+
+/**
+ * v1.1.0: Nesne Taşıma Modu — öğe kimliği → özel (x, y) piksel kayması.
+ * Hem canlı önizlemede hem FFmpeg render'da (ve kapak PNG'sinde) birebir
+ * aynı transform uygulanır; 1080×1920 sahne koordinat sistemindedir.
+ */
+export type ElementOffsets = Record<string, { x: number; y: number }>
 
 export interface ProjectSettings {
   theme: ThemeSettings
@@ -465,6 +477,10 @@ export interface AppSettings {
   language: Language
   channelTr: string
   channelEn: string
+  /** v1.1.0: şablon → öğe → özel konum kayması (Nesne Taşıma Modu) */
+  layoutOffsets?: Record<string, ElementOffsets>
+  /** v1.1.0: taşıma modunda ızgaraya yapışma (varsayılan: açık) */
+  layoutSnap?: boolean
 }
 
 /** Kısmi ayar güncellemesi (iç içe alanlar da kısmi olabilir). */
@@ -478,6 +494,8 @@ export interface SettingsPatch {
   theme?: Partial<ThemeSettings>
   voice?: Partial<VoiceSettings>
   render?: Partial<RenderSettings>
+  layoutOffsets?: Record<string, ElementOffsets>
+  layoutSnap?: boolean
 }
 
 export type Difficulty = 'easy' | 'medium' | 'hard' | 'ultra'

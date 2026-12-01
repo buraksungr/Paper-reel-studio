@@ -15,6 +15,7 @@ import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildQuizTimeline, countdownEndOf } from '@shared/timeline'
 import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge, TopStrip } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -32,11 +33,13 @@ export interface QuizVideoProps {
   voice: VoiceSettings
   /** Önizleme modunda kırmızı rozet geri sayımı gerçek saniye yerine kare bazlı akar */
   preview?: boolean
+  /** v1.1.0: Nesne Taşıma Modu — özel (x, y) kaymaları + sürükleme durumu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 
-export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -146,12 +149,14 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         {/* üst künye */}
-        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46 }}>
+        <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46 }}>
           <TopStrip text={content.title || T.quizFallbackTitle} right={`${activeIndex + 1} / ${total}`} />
-        </div>
+        </Movable>
 
         {/* soru + şıklar: TEK esnek sütun (sabit top yok → taşma/örtüşme yok) */}
-        <div
+        <Movable
+          id="column"
+          layout={layout}
           style={{
             position: 'absolute',
             left: PAD_X,
@@ -198,10 +203,10 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
               />
             ))}
           </div>
-        </div>
+        </Movable>
 
         {/* geri sayım rozeti — sağ üst köşe (Reels üst barı ile sağ ray arasında) */}
-        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+        <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
             iconOnly={phase === 'cta'}
@@ -210,7 +215,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
             rotate={-8}
             pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
-        </div>
+        </Movable>
 
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
@@ -220,7 +225,9 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
       </AbsoluteFill>
 
       {/* durum şeridi */}
-      <div
+      <Movable
+        id="status"
+        layout={layout}
         style={{
           position: 'absolute',
           left: PAD_X,
@@ -247,7 +254,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         >
           {phase === 'prompt' ? T.quizChip : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.correctAnswer}
         </div>
-      </div>
+      </Movable>
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />

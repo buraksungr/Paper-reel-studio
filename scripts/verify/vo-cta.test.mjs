@@ -435,8 +435,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.0.9', 'sürüm etiketi 1.0.9')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.0.9', 'kurulum dosyası adı 1.0.9')
+eq(M.APP_VERSION, '1.1.0', 'sürüm etiketi 1.1.0')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.1.0', 'kurulum dosyası adı 1.1.0')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {

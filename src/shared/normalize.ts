@@ -119,9 +119,34 @@ export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettin
       sfxOnly: voice.sfxOnly === true,
       // v1.0.6: SFX ses paketi seçimleri — yalnızca katalogdaki geçerli dosyalar kalır
       sfxChoices: sanitizeSfxChoices(voice.sfxChoices)
-    } as AppSettings['voice']
+    } as AppSettings['voice'],
+    // v1.1.0: Nesne Taşıma Modu kaymaları — sayısal olmayan/taşkın değerler atılır
+    layoutOffsets: sanitizeLayoutOffsets(r.layoutOffsets),
+    layoutSnap: r.layoutSnap !== false
   }
   return next
+}
+
+/**
+ * v1.1.0: kaydırma haritasını güvenle daraltır — yalnızca sonlu sayısal
+ * (x, y) çiftleri kalır; sahne dışına taşabilecek aşırı değerler kırpılır.
+ */
+export function sanitizeLayoutOffsets(raw: unknown): Record<string, Record<string, { x: number; y: number }>> {
+  const out: Record<string, Record<string, { x: number; y: number }>> = {}
+  const root = asRecord(raw)
+  for (const [tpl, map] of Object.entries(root)) {
+    const items = asRecord(map)
+    const clean: Record<string, { x: number; y: number }> = {}
+    for (const [id, pos] of Object.entries(items)) {
+      const p = asRecord(pos)
+      const x = Number(p.x)
+      const y = Number(p.y)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+      clean[id] = { x: Math.max(-540, Math.min(540, Math.round(x))), y: Math.max(-960, Math.min(960, Math.round(y))) }
+    }
+    if (Object.keys(clean).length) out[tpl] = clean
+  }
+  return out
 }
 
 export function normalizeQuizContent(raw: unknown): QuizProjectContent {

@@ -7,6 +7,7 @@ import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, Voice
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildClueTimeline , countdownEndOf } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -23,15 +24,17 @@ export interface ClueVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 const PHOTO_W = 800
 // v1.0.9: kupür yüksekliği kısaltıldı (800 → 680); ipucu satırı ve isim
 // plakası böylece güvenli alan tabanının (1450) üstünde kalır
-const PHOTO_H = 680
+const PHOTO_H = 760
 
-export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -62,6 +65,24 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
+
+  /**
+   * v1.1.0: KADEMELİ NETLEŞME — ilerleme tamamen KARE matematiğidir:
+   * (frame - başlangıç) / (unblurSeconds × fps). Önizleme Player'ı ile
+   * FFmpeg render'ı aynı frame dizisini ürettiği için netleşme eğrisi
+   * ikisinde de BİREBİR aynıdır. Reveal anında 0,9 sn'lik tam netleşme
+   * ease'i max() ile bindirilir.
+   */
+  const unblurSeconds = Math.max(2, Math.min(10, render.unblurSeconds ?? 5))
+  const unblurStart = item?.countdownStart ?? item?.start ?? 0
+  const unblur = item
+    ? Math.max(0, Math.min(1, (frame - unblurStart) / Math.max(1, Math.round(unblurSeconds * fps))))
+    : 0
+  const revealEase =
+    phase === 'reveal' && item
+      ? Math.max(0, Math.min(1, (frame - item.revealStart) / Math.max(1, Math.round(0.9 * fps))))
+      : 0
+  const photoClear = Math.max(unblur, revealEase)
 
   if (inIntro) {
     return (
@@ -103,30 +124,27 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
-        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.clueFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {clueItems.length}
           </div>
-        </div>
+        </Movable>
 
         {/* kupür çerçevesi */}
         {/* v1.0.8: başlık ile kupür/foto bloğu arası açıldı (+40 → +84) */}
-        <div style={{ position: 'absolute', left: (1080 - PHOTO_W - 48) / 2, top: SAFE_ZONE.top + 84 }}>
-          <NewspaperFrame T={T} effect={entry.effect} photo={entry.photo} revealed={phase === 'reveal'} frame={frame - item.revealStart} fps={fps} />
-        </div>
+        <Movable id="photo" layout={layout} style={{ position: 'absolute', left: (1080 - PHOTO_W - 48) / 2, top: SAFE_ZONE.top + 84 }}>
+          <NewspaperFrame T={T} effect={entry.effect} photo={entry.photo} clear={photoClear} />
+        </Movable>
 
-        {/* ipucu satırı */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 + PHOTO_H + 118 }}>
-          <HintLine text={entry.hint} />
-        </div>
-
+        {/* v1.1.0: yazılı ipucu kutusu TAMAMEN kaldırıldı — ipuçsuz mod.
+            Fotoğraf kademeli netleşir; isim plakası ipucun eski yerine alındı. */}
         {/* isim plakası */}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 + PHOTO_H + 268 }}>
+        <Movable id="name" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: SAFE_ZONE.top + 84 + PHOTO_H + 118 }}>
           <NamePlate name={entry.name} revealed={phase === 'reveal'} revealFrame={frame - item.revealStart} fps={fps} />
-        </div>
+        </Movable>
 
-        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+        <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
             iconOnly={phase === 'cta'}
@@ -135,7 +153,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
             rotate={-8}
             pop={phase === 'countdown' ? 1 - ((item.revealStart - frame) % fps) / fps : 0}
           />
-        </div>
+        </Movable>
 
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
@@ -181,13 +199,14 @@ const NewspaperFrame: React.FC<{
   T: Record<string, string>
   effect: ClueItem['effect']
   photo: string
-  revealed: boolean
-  frame: number
-  fps: number
-}> = ({ T, effect, photo, revealed, frame, fps }) => {
+  /** v1.1.0: 0..1 netleşme ilerlemesi (kademeli unblur + reveal ease) */
+  clear: number
+}> = ({ T, effect, photo, clear }) => {
   const f = useCurrentFrame()
+  const { fps } = useVideoConfig()
   const enter = spring({ frame: f, fps, config: { damping: 18, mass: 0.8 } })
-  const clear = revealed ? interpolate(frame, [0, Math.max(1, Math.round(0.9 * fps))], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }) : 0
+  // v1.1.0: gerçek gauss bulanıklığı katmanı — netleştikçe 22px → 0
+  const blurPx = Math.round((1 - clear) * 22 * 10) / 10
 
   return (
     <div
@@ -203,11 +222,13 @@ const NewspaperFrame: React.FC<{
       }}
     >
       <div style={{ position: 'relative', width: PHOTO_W, height: PHOTO_H, overflow: 'hidden', backgroundColor: '#EDEAE0', border: `4px solid ${COLORS.ink}` }}>
-        {photo ? (
-          <EffectLayer effect={effect} photo={photo} clear={clear} />
-        ) : (
-          <PlaceholderPhoto T={T} clear={clear} />
-        )}
+        <div style={{ position: 'absolute', inset: 0, filter: `blur(${blurPx}px)` }}>
+          {photo ? (
+            <EffectLayer effect={effect} photo={photo} clear={clear} />
+          ) : (
+            <PlaceholderPhoto T={T} clear={clear} />
+          )}
+        </div>
         {/* kağıt greni */}
         <div
           style={{
@@ -228,6 +249,7 @@ const NewspaperFrame: React.FC<{
     </div>
   )
 }
+
 
 /** Fotoğraf efekt katmanı: halftone / pixel / zoom */
 const EffectLayer: React.FC<{ effect: ClueItem['effect']; photo: string; clear: number }> = ({ effect, photo, clear }) => {
@@ -358,17 +380,6 @@ const PlaceholderPhoto: React.FC<{ T: Record<string, string>; clear: number }> =
     </div>
   </div>
 )
-
-const HintLine: React.FC<{ text: string }> = ({ text }) => {
-  const f = useCurrentFrame()
-  const { fps } = useVideoConfig()
-  const s = spring({ frame: f, fps, config: { damping: 20, mass: 0.7 } })
-  return (
-    <div style={{ opacity: Math.max(0.001, s), transform: `translateY(${interpolate(s, [0, 1], [18, 0])}px)`, ...sans, fontSize: 40, fontWeight: 500, lineHeight: 1.3, borderTop: `4px solid ${COLORS.ink}`, borderBottom: `4px solid ${COLORS.ink}`, padding: '16px 6px', textAlign: 'center' }}>
-      {text}
-    </div>
-  )
-}
 
 const NamePlate: React.FC<{ name: string; revealed: boolean; revealFrame: number; fps: number }> = ({ name, revealed, revealFrame, fps }) => {
   const s = revealed ? spring({ frame: revealFrame, fps, delay: Math.round(0.35 * fps), config: { damping: 14, mass: 0.7 } }) : 0

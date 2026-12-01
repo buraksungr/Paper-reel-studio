@@ -9,6 +9,7 @@ import { buildCrosswordTimeline, countdownEndOf } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import type { PlacedEntry } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge  } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -24,13 +25,15 @@ export interface CrosswordVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 76 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
 
 type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 
-export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -167,7 +170,9 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
       ) : (
         <AbsoluteFill>
           {/* Başlık */}
-          <div
+          <Movable
+            id="title"
+            layout={layout}
             style={{
               position: 'absolute',
               left: PAD_X,
@@ -181,8 +186,6 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
               paddingBottom: 14
             }}
           >
-            {/* v1.0.7: uzun başlık asla sağdaki KARE BULMACA etiketine taşmaz —
-                punto uzunluğa göre küçülür, sığmazsa temiz kırılır (minWidth:0) */}
             <div
               style={{
                 ...display,
@@ -190,7 +193,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
                 minWidth: 0,
                 overflowWrap: 'anywhere',
                 fontSize: Math.max(38, Math.min(64, 1050 / Math.max(8, (content.title || T.crossFormat).length))),
-                lineHeight: 0.95
+                lineHeight: 0.92
               }}
             >
               {content.title || T.crossFormat}
@@ -198,10 +201,12 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
             <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 8, flexShrink: 0, whiteSpace: 'nowrap' }}>
               {T.crossFormat}
             </div>
-          </div>
+          </Movable>
 
           {/* Izgara */}
-          <div
+          <Movable
+            id="board"
+            layout={layout}
             style={{
               position: 'absolute',
               left: PAD_X + (maxBoardW - boardW) / 2,
@@ -235,52 +240,12 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
                 />
               )
             })}
-          </div>
+          </Movable>
 
-          {/* İpucu kartı */}
-          <div
-            style={{
-              position: 'absolute',
-              left: PAD_X,
-              right: PAD_X,
-              top: BOARD_TOP + boardH + 28
-            }}
-          >
-            <ClueCard
-              T={T}
-              key={activeClue?.id ?? 'none'}
-              clue={activeClue?.clue ?? ''}
-              direction={activeEntry?.direction ?? activeClue?.direction ?? 'across'}
-              number={activeEntry?.number ?? 1}
-              phase={phase}
-            />
-          </div>
-
-          {/* Cevap şeridi */}
-          <div
-            style={{
-              position: 'absolute',
-              left: PAD_X,
-              right: PAD_X,
-              top: BOARD_TOP + boardH + 212,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderTop: `4px solid ${COLORS.ink}`,
-              paddingTop: 12,
-              opacity: phase === 'reveal' ? 1 : 0.35
-            }}
-          >
-            <div style={{ ...sans, fontWeight: 800, fontSize: 19, letterSpacing: '0.2em' }}>
-              {phase === 'reveal' ? T.answer : T.answerHidden}
-            </div>
-            <div style={{ ...display, fontSize: 34, letterSpacing: '0.22em' }}>
-              {phase === 'reveal'
-                ? activeEntry?.answer ?? ''
-                : '* '.repeat(4).trim()}
-            </div>
-          </div>
-
+          {/* v1.1.0: aktif ipucu kartı ve ayrı cevap şeridi KALDIRILDI —
+              aynı bilgiyi İpucu Dizini zaten sunuyor (aktif satır vurgulu,
+              çözülen satır cevabıyla görünür). Böylece YATAY/DİKEY listeleri
+              TAMAMINI gösterecek dikey alana kavuşur. */}
           {/* İpucu dizini — 9:16 için büyük punto, yüksek kontrast */}
           <ClueIndex
             T={T}
@@ -288,14 +253,15 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
             validation={validation}
             activeId={activeClue?.id}
             solvedIds={solvedIds}
-            top={BOARD_TOP + boardH + 286}
+            top={BOARD_TOP + boardH + 24}
+            layout={layout}
           />
 
           {/* Geri sayım rozeti */}
           {/* v1.0.8: SÜRE rozeti başlık şeridinin ÜSTÜNÜ kapatmasın diye
               çizginin ALTINA indirildi; ızgara yatayda zaten rozet kolonundan
               uzak tutulduğu için (BADGE_CLEARANCE) çakışma oluşmaz */}
-          <div style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top + 56 }}>
+          <Movable id="timer" layout={layout} style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top + 56 }}>
             <RedBadge
               value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
               iconOnly={phase === 'cta'}
@@ -308,7 +274,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
                   : 0
               }
             />
-          </div>
+          </Movable>
 
           {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
               süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
@@ -454,85 +420,37 @@ const GridCell: React.FC<{
   )
 }
 
-const ClueCard: React.FC<{
-  T: Record<string, string>
-  clue: string
-  direction: 'across' | 'down'
-  number: number
-  phase: Phase
-}> = ({ T, clue, direction, number, phase }) => {
-  const frame = useCurrentFrame()
-  const { fps } = useVideoConfig()
-  const s = spring({ frame, fps, config: { damping: 20, mass: 0.7 } })
-  return (
-    <div
-      style={{
-        backgroundColor: COLORS.white,
-        color: COLORS.ink,
-        border: `6px solid ${COLORS.ink}`,
-        padding: '26px 32px 24px',
-        position: 'relative',
-        minHeight: 150,
-        boxSizing: 'border-box',
-        transform: `translateY(${interpolate(s, [0, 1], [18, 0])}px)`,
-        opacity: Math.max(0.001, s)
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          top: -22,
-          left: 26,
-          ...sans,
-          backgroundColor: COLORS.ink,
-          color: COLORS.white,
-          fontWeight: 800,
-          fontSize: 21,
-          letterSpacing: '0.14em',
-          padding: '6px 15px'
-        }}
-      >
-        {number} {direction === 'across' ? `${T.across} →` : `${T.down} ↓`}
-      </div>
-      <div style={{ ...sans, fontSize: 40, lineHeight: 1.24, fontWeight: 500, marginTop: 8 }}>
-        {wrapBalanced(clue, 30).map((line, i) => (
-          <div key={i}>{line}</div>
-        ))}
-      </div>
-      <div
-        style={{
-          position: 'absolute',
-          right: 22,
-          bottom: 14,
-          ...sans,
-          fontWeight: 800,
-          fontSize: 17,
-          letterSpacing: '0.16em',
-          color: COLORS.inkSoft
-        }}
-      >
-        {phase === 'prompt' ? T.think : phase === 'countdown' ? T.timeRunning : phase === 'cta' ? T.ctaChip : T.solved}
-      </div>
-    </div>
-  )
-}
 
-/** Listede sütun başına gösterilecek azami satır (9:16'da okunaklı kalsın) */
-const MAX_CLUE_ROWS = 5
+/**
+ * v1.1.0: YATAY / DİKEY ipucu dizini — TAM LİSTE.
+ * Eski sürüm sütun başına 5 satır gösterip gerisini "+N" ile gizliyordu ve
+ * satırlar tek satıra kırpılıp "…" ile kesiliyordu. Artık tüm ipuçları
+ * listelenir: punto, sütundaki satır sayısına ve kullanılabilir yüksekliğe
+ * göre OTOMATİK seçilir (24→15); uzun ipuçları dengeli biçimde en fazla
+ * 3 satıra sarılır, hiçbir metin kırpılmaz.
+ */
+const CLUE_FONTS = [24, 22, 20, 18, 16, 15] as const
+/** İki sütun arası boşluk düşüldükten sonra bir sütunun yazı genişliği */
+const CLUE_COL_W = 442
 
 const ClueIndex: React.FC<{
   T: Record<string, string>
-  clues: Array<{ id: string; direction: 'across' | 'down'; clue: string }>
+  clues: Array<{ id: string; direction: 'across' | 'down'; clue: string; answer?: string }>
   validation: { entries: Array<{ id: string; number: number; direction: 'across' | 'down' }> }
   activeId?: string
   solvedIds: Set<string>
   top: number
-}> = ({ T, clues, validation, activeId, solvedIds, top }) => {
+  layout?: LayoutProps
+}> = ({ T, clues, validation, activeId, solvedIds, top, layout }) => {
   const numberFor = (id: string) => validation.entries.find((e) => e.id === id)?.number ?? 0
   const across = clues.filter((c) => c.direction === 'across')
   const down = clues.filter((c) => c.direction === 'down')
+  // Güvenli alan tabanı (1450) ile liste tavanı arasındaki kullanılabilir yükseklik
+  const availH = Math.max(220, 1450 - top - 40)
   return (
-    <div
+    <Movable
+      id="clues"
+      layout={layout}
       style={{
         position: 'absolute',
         left: PAD_X,
@@ -544,34 +462,45 @@ const ClueIndex: React.FC<{
         paddingTop: 14
       }}
     >
-      <ClueColumn title={T.across} items={across} numberFor={numberFor} activeId={activeId} solvedIds={solvedIds} />
-      <ClueColumn title={T.down} items={down} numberFor={numberFor} activeId={activeId} solvedIds={solvedIds} />
-    </div>
+      <ClueColumn title={T.across} items={across} numberFor={numberFor} activeId={activeId} solvedIds={solvedIds} availH={availH} />
+      <ClueColumn title={T.down} items={down} numberFor={numberFor} activeId={activeId} solvedIds={solvedIds} availH={availH} />
+    </Movable>
   )
 }
 
 /**
- * YATAY / DİKEY ipucu listesi.
- * - Punto 9:16 dikey ekranda okunacak kadar büyük (26 px), satır aralığı 1.42.
- * - Aktif satır: kalın + sarı vurgu zemini + sol kenarda kırmızı şerit.
- * - Çözülmüş satır: soluk + ✓ işareti (kaybolmaz, üstü çizilmez).
+ * Tek yön sütunu: TÜM maddeler, otomatik punto + dengeli sarma.
+ * Çözülen madde soluklaşır, ✓ alır ve cevabı yanında görünür (ayrı cevap
+ * şeridi v1.1.0'da kaldırıldığı için çözüm bilgisi burada yaşar).
  */
 const ClueColumn: React.FC<{
   title: string
-  items: Array<{ id: string; clue: string }>
+  items: Array<{ id: string; clue: string; answer?: string }>
   numberFor: (id: string) => number
   activeId?: string
   solvedIds: Set<string>
-}> = ({ title, items, numberFor, activeId, solvedIds }) => {
-  const shown = items.slice(0, MAX_CLUE_ROWS)
-  const hidden = Math.max(0, items.length - shown.length)
+  availH: number
+}> = ({ title, items, numberFor, activeId, solvedIds, availH }) => {
+  // Sığan en büyük punto: her aday için toplam yükseklik hesaplanır
+  let font = CLUE_FONTS[CLUE_FONTS.length - 1]
+  let chars = Math.max(18, Math.floor(CLUE_COL_W / (font * 0.52)))
+  for (const f of CLUE_FONTS) {
+    const c = Math.max(18, Math.floor(CLUE_COL_W / (f * 0.52)))
+    let h = 46
+    for (const it of items) h += Math.min(3, wrapBalanced(it.clue, c).length) * f * 1.3 + 6
+    if (h <= availH) {
+      font = f
+      chars = c
+      break
+    }
+  }
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div
         style={{
           ...sans,
           fontWeight: 900,
-          fontSize: 22,
+          fontSize: Math.max(18, font - 2),
           letterSpacing: '0.2em',
           marginBottom: 8,
           borderBottom: `3px solid ${COLORS.ink}`,
@@ -581,18 +510,19 @@ const ClueColumn: React.FC<{
       >
         {title}
       </div>
-      {shown.map((c) => {
+      {items.map((c) => {
         const isActive = c.id === activeId
         const isSolved = solvedIds.has(c.id)
+        const lines = wrapBalanced(c.clue, chars).slice(0, 3)
         return (
           <div
             key={c.id}
             style={{
               ...sans,
-              fontSize: 25,
+              fontSize: font,
               fontWeight: isActive ? 900 : isSolved ? 600 : 500,
-              lineHeight: 1.34,
-              marginBottom: 5,
+              lineHeight: 1.3,
+              marginBottom: 6,
               paddingLeft: 10,
               paddingRight: 8,
               paddingTop: 2,
@@ -603,33 +533,27 @@ const ClueColumn: React.FC<{
               backgroundColor: isActive ? COLORS.highlight : 'transparent',
               borderLeft: isActive ? `6px solid ${COLORS.red}` : '6px solid transparent',
               color: COLORS.ink,
-              opacity: isActive ? 1 : isSolved ? 0.55 : 0.86
+              opacity: isActive ? 1 : isSolved ? 0.62 : 0.88
             }}
           >
-            <span style={{ fontWeight: 900, minWidth: 40, fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ fontWeight: 900, minWidth: 34, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
               {isSolved ? '✓' : `${numberFor(c.id)}.`}
             </span>
-            <span
-              style={{
-                flex: 1,
-                minWidth: 0,
-                overflow: 'hidden',
-                display: '-webkit-box',
-                WebkitLineClamp: 1,
-                WebkitBoxOrient: 'vertical',
-                textDecoration: isSolved ? 'line-through' : 'none'
-              }}
-            >
-              {c.clue}
+            <span style={{ flex: 1, minWidth: 0 }}>
+              {lines.map((ln, i) => (
+                <span key={i} style={{ display: 'block' }}>
+                  {ln}
+                </span>
+              ))}
+              {isSolved && c.answer ? (
+                <span style={{ display: 'block', fontWeight: 900, letterSpacing: '0.14em', fontSize: Math.max(13, font - 4), color: COLORS.greenDeep }}>
+                  {c.answer}
+                </span>
+              ) : null}
             </span>
           </div>
         )
       })}
-      {hidden > 0 ? (
-        <div style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.1em', opacity: 0.7, paddingLeft: 10 }}>
-          +{hidden} {title}
-        </div>
-      ) : null}
     </div>
   )
 }

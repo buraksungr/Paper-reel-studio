@@ -8,6 +8,7 @@ import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildShellTimeline, countdownEndOf, shellShuffleSeconds } from '@shared/timeline'
 import { shellBallCup, shellMoves, shellRoundChain, shellSlotsFrom, type ShellSlots } from '@shared/shell'
 import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -23,6 +24,8 @@ export interface ShellVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
@@ -48,7 +51,7 @@ const TABLE_Y = CUP_TOP + CUP_H - 6
  *    ballCup kalkar, top tam o slotun altında belirir, SOL/ORTA/SAĞ etiketi
  *    yeşil parlar ve sunucu aynı konum adını söyler.
  */
-export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -209,25 +212,25 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
   return (
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
-        <div style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.shellFormat}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {shellRounds.length}
           </div>
-        </div>
+        </Movable>
 
         {/* tur etiketi */}
         {/* v1.0.8: başlık çizgisi ile ilk kutu arası açıldı (+46 → +90) */}
-        <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 90 }}>
+        <Movable id="tag" layout={layout} style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 90 }}>
           <div style={{ ...sans, fontWeight: 800, fontSize: 30, letterSpacing: '0.2em', backgroundColor: COLORS.ink, color: COLORS.white, padding: '10px 20px' }}>
             {round.label}
           </div>
-        </div>
-        <div style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 162, right: 260 }}>
+        </Movable>
+        <Movable id="hint" layout={layout} style={{ position: 'absolute', left: PAD_X, top: SAFE_ZONE.top + 162, right: 260 }}>
           <div style={{ ...sans, fontSize: 34, fontWeight: 500, lineHeight: 1.3 }}>
             {phase === 'reveal' ? T.ballWas : T.followBall}
           </div>
-        </div>
+        </Movable>
 
         {/* perspektif masa */}
         <TableSurface top={TABLE_Y + 34} />
@@ -332,11 +335,11 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
             })}
           </>
         ) : null}
-        <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: TABLE_Y + 210, textAlign: 'center', ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.2em' }}>
+        <Movable id="status" layout={layout} style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: TABLE_Y + 210, textAlign: 'center', ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.2em' }}>
           {phase === 'countdown' || phase === 'cta' ? T.pickGuess : phase === 'reveal' ? T.correctCup : T.watch}
-        </div>
+        </Movable>
 
-        <div style={{ position: 'absolute', right: 44, top: 176 }}>
+        <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
             value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
             iconOnly={phase === 'cta'}
@@ -345,7 +348,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
             rotate={-8}
             pop={phase === 'countdown' ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
-        </div>
+        </Movable>
 
         {/* CTA ara ekranı — yalnızca 1. turun karıştırması bitip cevap
             açılmadan önce, CTA ses klibine birebir senkron */}

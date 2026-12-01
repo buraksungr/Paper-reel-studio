@@ -7,6 +7,7 @@ import type { SettingsStore } from '../store'
 import type {
   AnyProjectContent,
   CrosswordProjectContent,
+  ElementOffsets,
   RenderProgressEvent,
   RenderSettings,
   TemplateId,
@@ -56,6 +57,8 @@ export interface RenderJob {
   fileName?: string
   /** Hedef klasör; verilmezse kayıt diyaloğu açılır */
   outputDir?: string
+  /** v1.1.0: Nesne Taşıma Modu — öğe (x, y) kaymaları (önizlemeyle birebir) */
+  layout?: ElementOffsets
 }
 
 interface ActiveJob {
@@ -297,7 +300,9 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         channel: (job.channel ?? '').trim() || channelFor(job.lang ?? 'tr'),
         theme: job.theme,
         render: job.render,
-        voice: job.voice
+        voice: job.voice,
+        // v1.1.0: özel öğe konumları render karelerine de işlenir
+        layout: { offsets: job.layout ?? {} }
       }
 
       const compositionId = COMPOSITION_IDS[job.template]
@@ -537,7 +542,9 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         channel: (job.channel ?? '').trim() || channelFor(job.lang ?? 'tr'),
         theme: job.theme,
         render: job.render,
-        voice: job.voice
+        voice: job.voice,
+        // v1.1.0: kapak PNG'si de özel konumlarla birebir aynı kareyi üretir
+        layout: { offsets: job.layout ?? {} }
       }
       const browserExecutable = resolveBrowserExecutable()
       const chromiumOptions = {

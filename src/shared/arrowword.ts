@@ -434,10 +434,10 @@ export function buildArrowword(
   opts: { maxCols?: number; withPhoto?: boolean } = {}
 ): ArrowwordLayout {
   const entries = sanitizeArrowEntries(content)
-  // v1.0.5: "Fotoğraf Kullan" anahtarı (photoEnabled) — kapalıysa sol üstte
-  // HİÇBİR çerçeve ayrılmaz; o hücreler normal ızgaraya katılır. Açıkken
-  // görsel boşsa klasik gazete bulmacasındaki gibi yer tutucu desen gösterilir.
-  const withPhoto = opts.withPhoto ?? (content?.photoEnabled ?? true)
+  // v1.1.0: FOTOĞRAF bloğu KALDIRILDI — bulmaca konusuyla ilgisi olmayan
+  // yer tutucu çerçeve artık hiçbir modda yer almaz; o hücreler her zaman
+  // normal ızgaraya katılır ve yerleşim kompakt motorla dengelenir.
+  const withPhoto = false
   const empty: ArrowwordLayout = {
     rows: 0,
     cols: 0,

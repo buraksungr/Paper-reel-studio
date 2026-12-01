@@ -7,6 +7,7 @@ import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
 import { buildPassaparolaTimeline, countdownEndOf } from '@shared/timeline'
 import { sanitizeRounds, wheelLetters, wheelPositions } from '@shared/passaparola'
 import { PaperBackground, display, sans } from './styles'
+import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge } from './components/Badge'
 import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
@@ -22,6 +23,8 @@ export interface PassaparolaVideoProps {
   theme: ThemeSettings
   render: RenderSettings
   voice: VoiceSettings
+  /** v1.1.0: Nesne Taşıma Modu */
+  layout?: LayoutProps
 }
 
 const PAD_X = 68 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
@@ -37,9 +40,11 @@ type Phase = 'idle' | 'prompt' | 'countdown' | 'cta' | 'reveal'
 const CX = 540
 // v1.0.8: çark biraz küçültülüp aşağı alındı — iki satırlık başlıklarda bile
 // harf halkası üst künye çizgisine DEĞMEZ; tanım kutusu güvenli alanda kalır.
-const CY = 780
-const R = 360
-const LETTER_BOX = 72
+const CY = 768
+// v1.1.0: R ve düğüm boyutu birlikte küçüldü — 28 harfte bile ardışık
+// düğümler arası yay boşluğu ≥ 6px (2πR/N − LETTER_BOX·1.14 ≥ 6)
+const R = 352
+const LETTER_BOX = 64
 
 /**
  * Bilgi Çarkı (Quiz Wheel).
@@ -51,7 +56,7 @@ const LETTER_BOX = 72
  * yönlendirme etiketi ("B harfiyle başlar" / "Starts with B") durur; altında
  * tanım kutusu ve geri sayım çubuğu yer alır.
  */
-export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, theme, render, voice, lang, channel }) => {
+export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
@@ -76,7 +81,9 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
     const out = new Set<string>()
     rounds.forEach((r, i) => {
       const it = items[i]
-      if (it && frame >= it.revealStart + 1) out.add(r.letter)
+      // v1.1.0: sayaç / yeşil harf / ✓ rozeti ÜÇÜ de aynı karede döner:
+      // harf ancak turu tamamen bitince (reveal sonu) "bitti" sayılır
+      if (it && frame >= it.end - 1) out.add(r.letter)
     })
     return out
   }, [rounds, items, frame])
@@ -152,7 +159,9 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
       ) : (
         <AbsoluteFill>
           {/* --- Başlık şeridi --- */}
-          <div
+          <Movable
+            id="title"
+            layout={layout}
             style={{
               position: 'absolute',
               left: PAD_X,
@@ -178,7 +187,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
             <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.16em', paddingBottom: 6 }}>
               {doneLetters.size}/{rounds.length} {T.passDone}
             </div>
-          </div>
+          </Movable>
 
           {/* --- Harf çarkı: kesikli kılavuz çember (tam merkezli) --- */}
           <div
@@ -256,8 +265,23 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
             </div>
           </div>
 
-          {/* --- Tanım kutusu --- */}
-          <div style={{ position: 'absolute', left: PAD_X, right: PAD_X, top: CY + R + LETTER_BOX / 2 + 30 }}>
+          {/* --- Alt yığın (v1.1.0): tanım kartı + geri sayım çubuğu TEK
+              flow kolonunda — kart kaç satıra büyürse büyüsün çubuk hemen
+              altında kalır; çubuğun ALTINDA asla metin/artık öğe yoktur ve
+              yığın tavanı çark altı + 24 ile güvenli tabanın üstündedir --- */}
+          <Movable
+            id="stack"
+            layout={layout}
+            style={{
+              position: 'absolute',
+              left: PAD_X,
+              right: PAD_X,
+              top: CY + R + LETTER_BOX / 2 + 24,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12
+            }}
+          >
             <DefinitionCard
               T={T}
               key={activeRound?.id ?? 'none'}
@@ -268,34 +292,27 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
               roundNo={(activeItem?.index ?? 0) + 1}
               total={rounds.length}
             />
-          </div>
-
-          {/* --- Geri sayım çubuğu --- */}
-          <div
-            style={{
-              position: 'absolute',
-              left: PAD_X,
-              right: PAD_X,
-              // v1.0.9: çubuk, Reels alt arayüzünün başladığı güvenli tabanın
-              // (1450) üstünde kalır: tavan 1400 + 34 = 1434
-              top: CY + R + LETTER_BOX / 2 + 224,
-              height: 26,
-              border: `4px solid ${COLORS.ink}`,
-              backgroundColor: COLORS.white,
-              overflow: 'hidden'
-            }}
-          >
             <div
               style={{
-                height: '100%',
-                width: `${Math.round(countdownProgress * 100)}%`,
-                backgroundColor: phase === 'countdown' ? COLORS.red : COLORS.highlight
+                height: 22,
+                border: `4px solid ${COLORS.ink}`,
+                backgroundColor: COLORS.white,
+                overflow: 'hidden',
+                flexShrink: 0
               }}
-            />
-          </div>
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: `${Math.round(countdownProgress * 100)}%`,
+                  backgroundColor: phase === 'countdown' ? COLORS.red : COLORS.highlight
+                }}
+              />
+            </div>
+          </Movable>
 
           {/* --- Rozet --- */}
-          <div style={{ position: 'absolute', right: PAD_X - 10, top: SAFE_ZONE.top - 150 }}>
+          <Movable id="badge" layout={layout} style={{ position: 'absolute', right: PAD_X - 10, top: SAFE_ZONE.top - 150 }}>
             <RedBadge
               value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
               iconOnly={phase === 'cta'}
@@ -304,7 +321,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
               rotate={-8}
               pop={phase === 'countdown' && activeItem ? 1 - ((countdownEndOf(activeItem) - frame) % fps) / fps : 0}
             />
-          </div>
+          </Movable>
 
           {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
               süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
@@ -377,7 +394,8 @@ const WheelLetter: React.FC<{
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 15, mass: 0.7, stiffness: 170 } })
-  const scale = active ? interpolate(s, [0, 1], [0.7, 1.22], { extrapolateRight: 'clamp' }) : done ? 1.04 : 1
+  // v1.1.0: aktif büyüme 1.14'e indirildi — 28 harfte bile komşu düğüme değmez
+  const scale = active ? interpolate(s, [0, 1], [0.7, 1.14], { extrapolateRight: 'clamp' }) : done ? 1.04 : 1
   const bg = done ? COLORS.green : active ? COLORS.highlight : passive ? '#E4DFCE' : COLORS.white
   const fg = done ? COLORS.white : COLORS.ink
   return (
@@ -391,7 +409,7 @@ const WheelLetter: React.FC<{
         borderRadius: '50%',
         backgroundColor: bg,
         color: fg,
-        border: `${active ? 6 : 3}px solid ${COLORS.ink}`,
+        border: `${active ? 5 : 3}px solid ${COLORS.ink}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -403,22 +421,22 @@ const WheelLetter: React.FC<{
         boxSizing: 'border-box'
       }}
     >
-      <span style={{ ...display, fontSize: active ? 44 : 38, lineHeight: 1 }}>{letter}</span>
+      <span style={{ ...display, fontSize: active ? 38 : 32, lineHeight: 1 }}>{letter}</span>
       {done && phase !== 'idle' ? (
         <span
           style={{
             position: 'absolute',
-            bottom: -5,
-            right: -3,
+            bottom: -4,
+            right: -2,
             ...sans,
             fontWeight: 900,
-            fontSize: 19,
+            fontSize: 16,
             color: COLORS.greenDeep,
             backgroundColor: COLORS.white,
             border: `3px solid ${COLORS.ink}`,
             borderRadius: '50%',
-            width: 28,
-            height: 28,
+            width: 24,
+            height: 24,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center'
@@ -450,8 +468,9 @@ const DefinitionCard: React.FC<{
         backgroundColor: COLORS.white,
         color: COLORS.ink,
         border: `6px solid ${COLORS.ink}`,
-        padding: '20px 26px 18px',
-        minHeight: 210,
+        // v1.1.0: kart yüksekliği içeriğe göre SERBEST ama kompakt —
+        // alt yığın flow'da olduğu için çubuk her zaman kartın altında
+        padding: '14px 22px 12px',
         boxSizing: 'border-box',
         transform: `translateY(${interpolate(s, [0, 1], [16, 0])}px)`,
         opacity: Math.max(0.001, s),
@@ -465,40 +484,41 @@ const DefinitionCard: React.FC<{
             color: COLORS.white,
             ...sans,
             fontWeight: 800,
-            fontSize: 22,
+            fontSize: 20,
             letterSpacing: '0.12em',
-            padding: '5px 13px'
+            padding: '4px 11px'
           }}
         >
           {T.passRound} {roundNo}/{total}
         </div>
         <div style={{ flex: 1 }} />
-        <div style={{ ...sans, fontWeight: 800, fontSize: 18, letterSpacing: '0.18em', color: COLORS.inkSoft }}>
+        <div style={{ ...sans, fontWeight: 800, fontSize: 16, letterSpacing: '0.18em', color: COLORS.inkSoft }}>
           {phase === 'prompt' ? T.think : phase === 'countdown' ? T.timeRunning : phase === 'cta' ? T.ctaChip : T.solved}
         </div>
       </div>
-      <div style={{ ...sans, fontSize: 42, lineHeight: 1.22, fontWeight: 600, marginTop: 12 }}>
+      <div style={{ ...sans, fontSize: lines.length >= 3 ? 26 : 36, lineHeight: 1.18, fontWeight: 600, marginTop: 10 }}>
         {lines.map((line, i) => (
           <div key={i}>{line}</div>
         ))}
       </div>
-      {/* Cevap kutucukları */}
-      <div style={{ display: 'flex', gap: 7, marginTop: 16, flexWrap: 'wrap' }}>
+      {/* Cevap kutucukları + durum göstergesi AYNI satırda (artık metin
+          çubuğun altına sarkmaz) */}
+      <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         {Array.from({ length: Math.max(1, Math.min(14, answer.length)) }).map((_, i) => {
           const on = i < shown
           return (
             <div
               key={i}
               style={{
-                width: 46,
-                height: 54,
+                width: 40,
+                height: 48,
                 border: `4px solid ${COLORS.ink}`,
                 backgroundColor: on ? COLORS.greenSoft : COLORS.white,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 ...display,
-                fontSize: 32,
+                fontSize: 28,
                 lineHeight: 1
               }}
             >
@@ -506,20 +526,18 @@ const DefinitionCard: React.FC<{
             </div>
           )
         })}
-      </div>
-      <div
-        style={{
-          position: 'absolute',
-          right: 22,
-          bottom: 8,
-          ...sans,
-          fontWeight: 800,
-          fontSize: 16,
-          letterSpacing: '0.16em',
-          color: COLORS.inkSoft
-        }}
-      >
-        {phase === 'reveal' ? `${T.passAnswer}: ${answer}` : T.answerHidden}
+        <div
+          style={{
+            marginLeft: 'auto',
+            ...sans,
+            fontWeight: 800,
+            fontSize: 16,
+            letterSpacing: '0.16em',
+            color: COLORS.inkSoft
+          }}
+        >
+          {phase === 'reveal' ? `${T.passAnswer}: ${answer}` : T.answerHidden}
+        </div>
       </div>
     </div>
   )

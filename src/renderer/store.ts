@@ -27,7 +27,8 @@ import type {
   ArrowEntry,
   PassaparolaRound,
   SyncedAudio,
-  VoiceClipKind
+  VoiceClipKind,
+  ElementOffsets
 } from '@shared/types'
 import { TEMPLATE_IDS } from '@shared/types'
 import {
@@ -160,6 +161,13 @@ interface StudioState extends ContentSlots {
   setScriptLine: (key: string, text: string) => void
   resetScript: () => void
   setSafeZone: (v: boolean) => void
+  /** v1.1.0: Nesne Taşıma Modu (önizleme tuvali) */
+  layoutEdit: boolean
+  setLayoutEdit: (v: boolean) => void
+  /** Sürüklenen öğenin (x, y) kaymasını yazar (ayarlarla kalıcı) */
+  setElementOffset: (id: string, x: number, y: number) => void
+  /** Aktif şablonun özel konumlarını varsayılana döndürür */
+  resetLayoutOffsets: () => void
   setPassaparolaSplit: (mode: 'single' | 'split') => void
   setPassaparolaPreviewPart: (part: 1 | 2) => void
   /** v1.0.7: kapak fotoğrafını (temiz açılış karesi) PNG dışa aktar */
@@ -435,6 +443,30 @@ export function missingClipLabels(
   return keys.map((k) => scriptLineLabel(k, byKey.get(k) ?? 'answer', en))
 }
 
+/**
+ * v1.1.0: sürükleme sırasında her hareket için IPC yazmamak adına konum
+ * haritası 350 ms gecikmeyle (debounce) kalıcılaştırılır; uygulama kapanışında
+ * bekleyen yazma flush edilir (beforeunload aşağıda).
+ */
+let layoutPersistTimer: ReturnType<typeof setTimeout> | null = null
+let layoutPersistPending: Record<string, ElementOffsets> | null = null
+function scheduleLayoutPersist(offsets: Record<string, ElementOffsets>): void {
+  layoutPersistPending = offsets
+  if (layoutPersistTimer) clearTimeout(layoutPersistTimer)
+  layoutPersistTimer = setTimeout(() => {
+    layoutPersistTimer = null
+    const pending = layoutPersistPending
+    layoutPersistPending = null
+    if (pending) window.studio.settings.patch({ layoutOffsets: pending }).catch(() => undefined)
+  }, 350)
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => {
+    if (layoutPersistTimer) clearTimeout(layoutPersistTimer)
+    if (layoutPersistPending) window.studio.settings.patch({ layoutOffsets: layoutPersistPending }).catch(() => undefined)
+  })
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   loaded: false,
   settings: clone(DEFAULT_SETTINGS),
@@ -454,6 +486,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   synthBusyKey: null,
   scriptByTemplate: {},
   safeZone: true,
+  layoutEdit: false,
   passaparolaSplit: 'single',
   passaparolaPreviewPart: 1,
   cover: { busy: false, message: '', error: null, outputPath: null },
@@ -553,6 +586,26 @@ export const useStudio = create<StudioState>((set, get) => ({
       return { scriptByTemplate: next }
     }),
   setSafeZone: (safeZone) => set({ safeZone }),
+
+  /* ------------------------- v1.1.0 aksiyonları ------------------------- */
+
+  setLayoutEdit: (layoutEdit) => set({ layoutEdit }),
+  setElementOffset: (id, x, y) => {
+    const state = get()
+    const tpl = state.template
+    const cur = state.settings.layoutOffsets ?? {}
+    const next: Record<string, ElementOffsets> = { ...cur, [tpl]: { ...(cur[tpl] ?? {}), [id]: { x, y } } }
+    set({ settings: { ...state.settings, layoutOffsets: next } })
+    scheduleLayoutPersist(next)
+  },
+  resetLayoutOffsets: () => {
+    const state = get()
+    const cur = { ...(state.settings.layoutOffsets ?? {}) }
+    delete cur[state.template]
+    set({ settings: { ...state.settings, layoutOffsets: cur } })
+    scheduleLayoutPersist(cur)
+    set({ toast: 'Nesne konumları varsayılan yerleşime sıfırlandı.' })
+  },
   setDifficulty: (difficulty) => set({ difficulty }),
   generateShellLocal: (rounds, difficulty) => {
     const seedBase = Date.now() % 99991

@@ -78,7 +78,14 @@ export const PaperBackground: React.FC<{
           içerik asla sol/sağ kenara yapışmaz, üst başlıklar durum çubuğundan
           nefes payı alır, alt rozetler platform kontrollerinden uzaklaşır.
           Zemin (krem kağıt + doku) tam ölçekte kalır. */}
-      <AbsoluteFill style={{ transform: `scale(${STAGE.scale}) translateY(${STAGE.offsetY}px)` }}>{children}</AbsoluteFill>
+      <AbsoluteFill
+        // v1.1.0: Nesne Taşıma Modu sürüklemesi bu kökün gerçek ekran
+        // genişliğini 1080 tasarım pikseline oranlayarak 1:1 çalışır
+        data-stage-root="1080"
+        style={{ transform: `scale(${STAGE.scale}) translateY(${STAGE.offsetY}px)` }}
+      >
+        {children}
+      </AbsoluteFill>
     </AbsoluteFill>
   )
 }

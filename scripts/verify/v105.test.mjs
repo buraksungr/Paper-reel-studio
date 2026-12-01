@@ -188,28 +188,16 @@ console.log('— 5) Çengel bulmaca fotoğraf çapası —')
     { id: 'a4', clue: 'Yansıtıcı', answer: 'AYNA', direction: 'right' },
     { id: 'a5', clue: 'Defter yaprağı', answer: 'SAYFA', direction: 'down' }
   ]
+  // v1.1.0: FOTOĞRAF bloğu KALDIRILDI — photoEnabled ne olursa olsun blok
+  // ayrılmaz; o hücreler normal ızgaraya katılır, tüm kelimeler kesişimli kalır
   const on = B.buildArrowword({ title: 'T', photoEnabled: true, photoEntryId: 'a2', entries })
-  ok(on.photo !== undefined && on.photo !== null, 'fotoğraf açık: blok ayrıldı')
-  eq(on.photo.rows, 2, 'fotoğraf bloğu 2 satır')
-  ok(on.photo.cols === 2 || on.photo.cols === 3, `fotoğraf bloğu genişliği ${on.photo.cols} (2 veya 3)`)
-  ok(on.photo.arrowGlyph === '→' || on.photo.arrowGlyph === '↓', `kenar oku net: ${on.photo.arrowGlyph}`)
-  const anchor = on.order.find((o) => o.id === 'a2')
-  ok(anchor !== undefined, 'fotoğraf cevabı rotasyonda')
-  eq(anchor.row, on.photo.targetRow, 'çapa ilk harfi = okun hedefi (satır)')
-  eq(anchor.col, on.photo.targetCol, 'çapa ilk harfi = okun hedefi (sütun)')
-  // çapa blok kenarına bitişik mi?
-  const adjacent =
-    (on.photo.arrowGlyph === '→' && anchor.row <= on.photo.row + on.photo.rows - 1 && anchor.col === on.photo.col + on.photo.cols) ||
-    (on.photo.arrowGlyph === '↓' && anchor.col <= on.photo.col + on.photo.cols - 1 && anchor.row === on.photo.row + on.photo.rows)
-  ok(adjacent, 'çapa kelime bloğun sağ/alt kenarından başlar')
-  const anchorCells = new Set(anchor.cells.map((c) => `${c.row}:${c.col}`))
-  const crossing = on.order.filter((o) => o.id !== 'a2' && o.cells.some((c) => anchorCells.has(`${c.row}:${c.col}`)))
+  ok(on.photo === undefined || on.photo === null, 'v1.1.0: fotoğraf bloğu ayrılmaz (kutu kaldırıldı)')
+  ok(on.order.length >= 4, `kelimeler kompakt ızgarada (${on.order.length}/5)`)
+  const a2 = on.order.find((o) => o.id === 'a2')
+  ok(a2 !== undefined, 'eski fotoğraf cevabı normal kelime olarak yerleşir')
+  const a2Cells = new Set((a2?.cells ?? []).map((c) => `${c.row}:${c.col}`))
+  const crossing = on.order.filter((o) => o.id !== 'a2' && o.cells.some((c) => a2Cells.has(`${c.row}:${c.col}`)))
   ok(crossing.length > 0, `çapa izole değil: ${crossing.length} kelime onunla kesişiyor`)
-  // fotoğraf hücrelerinde harf hücresi YOK (blok fiziksel parça)
-  const photoKeys = new Set()
-  for (let r = on.photo.row; r < on.photo.row + on.photo.rows; r++)
-    for (let c = on.photo.col; c < on.photo.col + on.photo.cols; c++) photoKeys.add(`${r}:${c}`)
-  ok(on.letters.every((l) => !photoKeys.has(`${l.row}:${l.col}`)), 'fotoğraf hücreleri harf içermez')
   const off = B.buildArrowword({ title: 'T', photoEnabled: false, entries })
   ok(off.photo === undefined || off.photo === null, 'fotoğraf kapalı: boş çerçeve YOK')
   ok(off.rows > 0 && off.cols > 0, 'fotoğraf kapalı: ızgara normal kurulur')

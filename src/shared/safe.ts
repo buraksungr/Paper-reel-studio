@@ -48,6 +48,8 @@ export function sanitizeRender(raw: unknown): RenderSettings {
     countdownSeconds: Math.max(1, Math.min(30, asNumber(r.countdownSeconds, DEFAULT_RENDER.countdownSeconds))),
     revealSeconds: Math.max(0.8, Math.min(30, asNumber(r.revealSeconds, DEFAULT_RENDER.revealSeconds))),
     // v1.0.6: tempo seçici — bozuk kayıtlarda geçerli üç değerden birine düşer
-    tempo: r.tempo === 'fast' || r.tempo === 'slow' ? r.tempo : 'balanced'
+    tempo: r.tempo === 'fast' || r.tempo === 'slow' ? r.tempo : 'balanced',
+    // v1.1.0: kademeli netleşme süresi (Ünlüyü Tanı) — 2..10 sn dışına çıkmaz
+    unblurSeconds: Math.max(2, Math.min(10, asNumber(r.unblurSeconds, 5)))
   }
 }
