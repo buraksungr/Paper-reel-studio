@@ -7,6 +7,8 @@ import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from 
 import { sfxChoiceFor, type SfxCategory } from './sfx'
 import { balanceDuelSides } from './duelBalance'
 import { validateDuelItems } from './duelValidation'
+import { PROVIDER_IDS } from './providers'
+import type { ProviderId, RoutingMode } from './providers'
 import type {
   AppSettings,
   Difficulty,
@@ -122,9 +124,35 @@ export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettin
     } as AppSettings['voice'],
     // v1.1.0: Nesne Taşıma Modu kaymaları — sayısal olmayan/taşkın değerler atılır
     layoutOffsets: sanitizeLayoutOffsets(r.layoutOffsets),
-    layoutSnap: r.layoutSnap !== false
+    layoutSnap: r.layoutSnap !== false,
+    // v1.2.0: çoklu sağlayıcı kimlikleri + yönlendirme modu (bozuk kayıtlarda
+    // bilinmeyen sağlayıcı/modeller düşer, anahtarlar kırpılır)
+    groqKey: asString(r.groqKey, defaults.groqKey ?? ''),
+    openrouterKey: asString(r.openrouterKey, defaults.openrouterKey ?? ''),
+    cloudflareKey: asString(r.cloudflareKey, defaults.cloudflareKey ?? ''),
+    cloudflareAccountId: asString(r.cloudflareAccountId, defaults.cloudflareAccountId ?? ''),
+    providerModels: sanitizeProviderModels(r.providerModels),
+    routing: sanitizeRouting(r.routing)
   }
   return next
+}
+
+/** v1.2.0: yönlendirme modu — geçersiz değerlerde güvenli düşüş. */
+export function sanitizeRouting(raw: unknown): RoutingMode | undefined {
+  if (raw === 'random' || raw === 'fallback') return raw
+  if (raw === 'gemini' || raw === 'groq' || raw === 'openrouter' || raw === 'cloudflare') return raw
+  return undefined
+}
+
+/** v1.2.0: model ezme haritası — yalnızca bilinen sağlayıcılar, kırpılmış metin. */
+export function sanitizeProviderModels(raw: unknown): Partial<Record<ProviderId, string>> | undefined {
+  const r = asRecord(raw)
+  const out: Partial<Record<ProviderId, string>> = {}
+  for (const id of PROVIDER_IDS) {
+    const v = r[id]
+    if (typeof v === 'string' && v.trim()) out[id] = v.trim().slice(0, 120)
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 /**

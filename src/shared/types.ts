@@ -6,6 +6,7 @@
  */
 
 import type { GeminiErrorReason } from './apiKeys'
+import type { ProviderId, RoutingMode } from './providers'
 
 /* ------------------------------------------------------------------ */
 /* Tema                                                                */
@@ -479,6 +480,18 @@ export interface AppSettings {
   language: Language
   channelTr: string
   channelEn: string
+  /** v1.2.0: Groq API anahtarı (ücretsiz katman) */
+  groqKey?: string
+  /** v1.2.0: OpenRouter API anahtarı */
+  openrouterKey?: string
+  /** v1.2.0: Cloudflare Workers AI API token */
+  cloudflareKey?: string
+  /** v1.2.0: Cloudflare Account ID */
+  cloudflareAccountId?: string
+  /** v1.2.0: sağlayıcı başına model ezmesi (boş = varsayılan ücretsiz model) */
+  providerModels?: Partial<Record<ProviderId, string>>
+  /** v1.2.0: yönlendirme modu (varsayılan: yapılandırılmışsa 'random') */
+  routing?: RoutingMode
   /** v1.1.0: şablon → öğe → özel konum kayması (Nesne Taşıma Modu) */
   layoutOffsets?: Record<string, ElementOffsets>
   /** v1.1.0: taşıma modunda ızgaraya yapışma (varsayılan: açık) */
@@ -489,6 +502,13 @@ export interface AppSettings {
 export interface SettingsPatch {
   apiKey?: string
   geminiModel?: string
+  /** v1.2.0 */
+  groqKey?: string
+  openrouterKey?: string
+  cloudflareKey?: string
+  cloudflareAccountId?: string
+  providerModels?: Partial<Record<ProviderId, string>>
+  routing?: RoutingMode
   lastExportDir?: string
   language?: Language
   channelTr?: string
@@ -512,6 +532,10 @@ export interface GenerateContentRequest {
   difficulty?: Difficulty
   /** Her üretimde farklı içerik için nonce */
   nonce?: number
+  /** v1.2.0: kaçınılacak öğe anahtarları (kullanılmış + pinli + listelenmiş) */
+  avoid?: string[]
+  /** v1.2.0: oturumda son üretilen metinler (yuvarlanan anti-tekrar listesi) */
+  recent?: string[]
 }
 
 export interface GenerateContentResult {

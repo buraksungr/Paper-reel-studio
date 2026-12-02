@@ -43,47 +43,51 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/build.mjs
 
-      - name: "Gate 1/11: timelines (6 builder + hostile inputs) [non-blocking]"
+      - name: "Gate 1/12: timelines (6 builder + hostile inputs) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/builders.test.mjs
 
-      - name: "Gate 2/11: TTS voice mapping + clip validation [non-blocking]"
+      - name: "Gate 2/12: TTS voice mapping + clip validation [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/tts.test.mjs
 
-      - name: "Gate 3/11: API key pool rotation + real error codes [non-blocking]"
+      - name: "Gate 3/12: API key pool rotation + real error codes [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/keypool.test.mjs
 
-      - name: "Gate 4/11: host VO lines + one-time CTA [non-blocking]"
+      - name: "Gate 4/12: host VO lines + one-time CTA [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/vo-cta.test.mjs
 
-      - name: "Gate 5/11: v1.0.5 features (SFX-only, intro card, TTS purity, shell chain, photo anchor, transparent icon) [non-blocking]"
+      - name: "Gate 5/12: v1.0.5 features (SFX-only, intro card, TTS purity, shell chain, photo anchor, transparent icon) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v105.test.mjs
 
-      - name: "Gate 6/11: v1.0.6 features (tight tempo, SFX packs, displayTopic, difficulty box, duel balance) [non-blocking]"
+      - name: "Gate 6/12: v1.0.6 features (tight tempo, SFX packs, displayTopic, difficulty box, duel balance) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v106.test.mjs
 
-      - name: "Gate 7/11: v1.0.7 features (duel validation, passaparola parts, safe zone, full names, cover PNG, stop/cancel) [non-blocking]"
+      - name: "Gate 7/12: v1.0.7 features (duel validation, passaparola parts, safe zone, full names, cover PNG, stop/cancel) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v107.test.mjs
 
-      - name: "Gate 8/11: v1.0.8 layout & fact-check fixes (SÜRE badge, wheel geometry, title spacing, passaparola fact-check) [non-blocking]"
+      - name: "Gate 8/12: v1.0.8 layout & fact-check fixes (SÜRE badge, wheel geometry, title spacing, passaparola fact-check) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v108.test.mjs
 
-      - name: "Gate 9/11: v1.1.0 features (drag mode, gradual unblur, wheel stack, full clue list, photo-free arrowword) [non-blocking]"
+      - name: "Gate 9/12: v1.1.0 features (drag mode, gradual unblur, wheel stack, full clue list, photo-free arrowword) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v110.test.mjs
 
-      - name: "Gate 10/11: v1.1.1 full-canvas dim & intro texture + strict starts-with (contains removed, auto letter fix) [non-blocking]"
+      - name: "Gate 10/12: v1.1.1 full-canvas dim & intro texture + strict starts-with (contains removed, auto letter fix) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v111.test.mjs
 
-      - name: "Gate 11/11: MP4 export phases (ffmpeg) [non-blocking]"
+      - name: "Gate 11/12: v1.2.0 multi-provider routing, pins, used-history, variety, shared pipeline [non-blocking]"
+        continue-on-error: true
+        run: node scripts/verify/v112.test.mjs
+
+      - name: "Gate 12/12: MP4 export phases (ffmpeg) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/render-phases.test.mjs
 

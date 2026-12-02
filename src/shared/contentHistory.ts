@@ -1,0 +1,93 @@
+/**
+ * v1.2.0 — "KULLANILDI" GEÇMİŞİ + METİN NORMALİZASYONU / BENZERLİK.
+ *
+ * Geçmiş, renderer'da localStorage'da kalıcıdır; MP4 export tamamlanınca
+ * otomatik işlenir, öğe bazında elle de işaretlenip kaldırılabilir.
+ * Karşılaştırma Türkçe-duyarlı küçültme + noktalama/boşluk soyutlaması ile
+ * yapılır; benzerlik token-Jaccard + karakter-bigram ortalamasıdır.
+ */
+
+export interface UsedEntry {
+  /** normalizeKey çıktısı — eşleşme anahtarı */
+  key: string
+  /** Görüntülenecek ham metin (ilk kaydedilen hali) */
+  text: string
+  template: string
+  topic?: string
+  usedAt: number
+  /** Aynı soru kaç kez kullanıldı */
+  count: number
+}
+
+export const USED_HISTORY_CAP = 400
+/** Bu eşik üstündeki benzerlik "aynı soru" sayılır */
+export const DUPLICATE_THRESHOLD = 0.82
+
+const PUNCT = /[^\p{L}\p{N}\s]/gu
+
+/**
+ * Karşılaştırma anahtarı: tr-TR küçült (İ→i, I→ı), noktalama at,
+ * boşlukları tekleştirip kırp. Diyakritik KORUNUR (ç≠c) — çünkü Türkçe'de
+ * anlam ayrımıdır; büyük/küçük ve noktalama farkları yok sayılır.
+ */
+export function normalizeKey(text: unknown, lang: 'tr' | 'en' = 'tr'): string {
+  const raw = typeof text === 'string' ? text : ''
+  const lower = raw.toLocaleLowerCase(lang === 'en' ? 'en-US' : 'tr-TR')
+  return lower.replace(PUNCT, '').replace(/\s+/g, ' ').trim()
+}
+
+function tokens(key: string): Set<string> {
+  return new Set(key.split(' ').filter(Boolean))
+}
+
+function bigrams(s: string): Set<string> {
+  const compact = s.replace(/\s/g, '')
+  const out = new Set<string>()
+  for (let i = 0; i < compact.length - 1; i++) out.add(compact.slice(i, i + 2))
+  return out
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 && b.size === 0) return 1
+  let inter = 0
+  a.forEach((x) => {
+    if (b.has(x)) inter++
+  })
+  const union = a.size + b.size - inter
+  return union === 0 ? 0 : inter / union
+}
+
+/** 0..1 benzerlik: token ve bigram Jaccard'ının ortalaması. */
+export function similarity(aKey: string, bKey: string): number {
+  if (aKey === bKey) return 1
+  if (!aKey || !bKey) return 0
+  const t = jaccard(tokens(aKey), tokens(bKey))
+  const b = jaccard(bigrams(aKey), bigrams(bKey))
+  return (t + b) / 2
+}
+
+/** key, verilen anahtar listesinin herhangi biriyle "aynı" mı? */
+export function matchesAny(key: string, keys: Iterable<string>, threshold = DUPLICATE_THRESHOLD): boolean {
+  for (const k of keys) {
+    if (k === key) return true
+    if (similarity(key, k) >= threshold) return true
+  }
+  return false
+}
+
+/** Geçmişe ekle: aynı key varsa sayaç artar, yoksa başa eklenir (cap'li). */
+export function mergeUsedEntry(list: UsedEntry[], entry: Omit<UsedEntry, 'count'> & { count?: number }): UsedEntry[] {
+  const existing = list.find((e) => e.key === entry.key)
+  if (existing) {
+    return list.map((e) =>
+      e.key === entry.key ? { ...e, usedAt: entry.usedAt, count: e.count + 1, template: entry.template, topic: entry.topic ?? e.topic } : e
+    )
+  }
+  const next = [{ ...entry, count: entry.count ?? 1 }, ...list]
+  return next.slice(0, USED_HISTORY_CAP)
+}
+
+/** Bir toplu işi geçmişe işler (giriş sırası korunur, cap uygulanır). */
+export function mergeUsedBatch(list: UsedEntry[], entries: Array<Omit<UsedEntry, 'count'>>): UsedEntry[] {
+  return entries.reduce((acc, e) => mergeUsedEntry(acc, e), list)
+}

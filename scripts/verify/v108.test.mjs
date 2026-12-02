@@ -91,7 +91,7 @@ const num = (src, re) => {
   ok(/function passFactCheckPrompt\(/.test(gem), 'fact-check prompt fonksiyonu mevcut (TR+EN)')
   ok(/req\.template === 'passaparola'[\s\S]{0,900}passFactCheckPrompt\(lang, JSON\.stringify\(roundsRaw\)\)/.test(gem), 'üretim sonrası ikinci doğrulama geçişi kayıtlı')
   ok(/effectiveParsed = \{ \.\.\.\(parsed as Record<string, unknown>\), rounds: fixed\.rounds \}/.test(gem), 'düzeltilmiş turlar içeriğe birleştirilir')
-  ok(/const base = \(normalizers\[req\.template\] \?\? normalizeQuiz\)\(effectiveParsed\)/.test(gem), 'normalizer doğrulanmış veriyi kullanır')
+  ok(/const normalized = \(normalizers\[req\.template\] \?\? normalizeQuiz\)\(effectiveParsed\)/.test(gem) && /runValidationLayer\(/.test(gem), 'normalizer doğrulanmış veriyi kullanır')
   ok(/catch \{\n\s*\/\* denetim opsiyoneldir \*\//.test(gem), 'denetim hatası üretimi BLOKLAMAZ')
   ok(/cevabı SOYADI yap/.test(gem), 'prompt: kişi turlarında soyadı zorunlu')
   ok(/YALNIZCA kesin, doğrulanabilir ve yaygın bilinen gerçekler/.test(gem), 'prompt: gerçeklik kuralı')
@@ -103,8 +103,8 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.1.1' && /APP_VERSION = '1\.1\.1'/.test(ver), 'sürüm 1.1.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.1\.1/.test(ver), 'kurulum adı v1.1.1')
+  ok(pkg.version === '1.2.0' && /APP_VERSION = '1\.2\.0'/.test(ver), 'sürüm 1.2.0')
+  ok(/Paper-Reel-Studio-Setup-v1\.2\.0/.test(ver), 'kurulum adı v1.2.0')
 }
 
 /* ---------- 6) v1.0.9: alt şerit / güvenli taban açıklıkları ---------- */

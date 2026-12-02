@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
 import { buildArrowword } from '@shared/arrowword'
 import { MAX_WHEEL_SIZE, MIN_WHEEL_SIZE, alphabetFor, sanitizeWheelSize } from '@shared/passaparola'
+import { matchesAny, normalizeKey } from '@shared/contentHistory'
 import type {
   ArrowDirection,
   ArrowEntry,
@@ -63,6 +64,63 @@ async function playSfxPreview(file: string, volume: number): Promise<void> {
   } catch {
     /* önizleme sessizce başarısız olabilir (web mock vb.) */
   }
+}
+
+/**
+ * v1.2.0: öğe satırı bayrakları — 📍 Sabitle (yeniden üretimde yerinde
+ * korunur) + Kullanıldı (geçmişle eşleşirse ✓; elle işaretlenip kaldırılabilir).
+ */
+const ItemFlags: React.FC<{ id: string; text: string; answer?: string }> = ({ id, text, answer }) => {
+  const template = useStudio((s) => s.template)
+  const pins = useStudio((s) => s.pins[s.template]) ?? []
+  const togglePin = useStudio((s) => s.togglePin)
+  const usedHistory = useStudio((s) => s.usedHistory)
+  const toggleUsed = useStudio((s) => s.toggleUsed)
+  const pinned = pins.includes(id)
+  const key = normalizeKey(`${text} ${answer ?? ''}`)
+  const used = key ? matchesAny(key, usedHistory.map((e) => e.key)) : false
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 8 }}>
+      <button
+        className={`btn tiny ${pinned ? 'primary' : 'ghost'}`}
+        title={pinned ? 'Sabitlemeyi bırak' : 'Beğen / Tut — yeniden üretimde bu öğe metni, cevabı ve sırasıyla yerinde korunur'}
+        onClick={() => togglePin(id)}
+      >
+        {pinned ? '📌 Sabit' : '📍 Sabitle'}
+      </button>
+      <button
+        className={`btn tiny ${used ? 'primary' : 'ghost'}`}
+        title={used ? 'Geçmişten çıkar (tekrar önerilebilir)' : 'Kullanıldı olarak işaretle'}
+        onClick={() => toggleUsed(text, answer)}
+      >
+        {used ? '✓ Kullanıldı' : 'Kullanıldı'}
+      </button>
+    </span>
+  )
+}
+
+/** v1.2.0: pin özeti + kullanım geçmişi sayaçları ve hızlı temizlik. */
+const ContentTools: React.FC = () => {
+  const template = useStudio((s) => s.template)
+  const pins = useStudio((s) => s.pins[s.template]) ?? []
+  const clearPins = useStudio((s) => s.clearPins)
+  const usedHistory = useStudio((s) => s.usedHistory)
+  const clearHistory = useStudio((s) => s.clearHistory)
+  return (
+    <div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 8 }}>
+      <span className="key-count" title="Sabitlenen öğeler yeniden üretimde yerinde korunur">📌 {pins.length} sabitli</span>
+      <button className="btn tiny ghost" disabled={pins.length === 0} onClick={clearPins}>
+        Tümünü bırak
+      </button>
+      <div style={{ flex: 1 }} />
+      <span className="key-count" title="MP4 export tamamlanınca otomatik işlenir; elle de işaretlenebilir">
+        Kullanıldı: {usedHistory.length}
+      </span>
+      <button className="btn tiny ghost" disabled={usedHistory.length === 0} onClick={clearHistory}>
+        Geçmişi temizle
+      </button>
+    </div>
+  )
 }
 
 export const RightPanel: React.FC = () => {
@@ -320,6 +378,7 @@ export const RightPanel: React.FC = () => {
 
       <div className="card">
         <h2>İçerik Editörü</h2>
+        <ContentTools />
         {template === 'quiz' ? <QuizEditor /> : null}
         {template === 'crossword' ? <CrosswordEditor /> : null}
         {template === 'duel' ? <DuelEditor /> : null}
@@ -676,6 +735,7 @@ const QuizEditor: React.FC = () => {
         <div className="q-item" key={q.id}>
           <div className="head">
             <span className="num">Soru {qi + 1}</span>
+            <ItemFlags id={q.id} text={q.question} />
             <div style={{ flex: 1 }} />
             <button className="btn small" disabled={quiz.questions.length <= 2} onClick={() => setQuiz({ ...quiz, questions: quiz.questions.filter((x) => x.id !== q.id) })}>
               Sil
@@ -731,6 +791,7 @@ const CrosswordEditor: React.FC = () => {
         <div className="c-item" key={c.id}>
           <div className="head">
             <span className="num">#{c.number || '?'}</span>
+            <ItemFlags id={c.id} text={c.clue} answer={c.answer} />
             <select style={{ width: 96 }} value={c.direction} onChange={(e) => patchClue(c.id, { direction: e.target.value as 'across' | 'down' })}>
               <option value="across">Yatay</option>
               <option value="down">Dikey</option>
@@ -774,6 +835,7 @@ const DuelEditor: React.FC = () => {
         <div className="q-item" key={d.id}>
           <div className="head">
             <span className="num">Düello {di + 1}</span>
+            <ItemFlags id={d.id} text={d.question} />
             <select style={{ width: 150 }} value={d.compare} onChange={(e) => setDuel({ ...duel, items: duel.items.map((x) => (x.id === d.id ? { ...x, compare: e.target.value as 'higher' | 'lower' } : x)) })}>
               <option value="higher">Büyük kazanır</option>
               <option value="lower">Küçük kazanır</option>
@@ -840,6 +902,7 @@ const OrderEditor: React.FC = () => {
         <div className="q-item" key={o.id}>
           <div className="head">
             <span className="num">Tur {oi + 1}</span>
+            <ItemFlags id={o.id} text={o.prompt} />
             <div style={{ flex: 1 }} />
             <button className="btn small" disabled={order.items.length <= 1} onClick={() => setOrder({ ...order, items: order.items.filter((x) => x.id !== o.id) })}>
               Sil
@@ -949,6 +1012,7 @@ const ClueEditor: React.FC = () => {
         <div className="q-item" key={k.id}>
           <div className="head">
             <span className="num">Kupür {ki + 1}</span>
+            <ItemFlags id={k.id} text={k.hint} answer={k.name} />
             <select
               style={{ width: 130 }}
               value={k.effect}
@@ -1042,6 +1106,7 @@ const ArrowwordEditor: React.FC = () => {
         <div className="c-item" key={e.id}>
           <div className="head">
             <span className="num">#{ei + 1}</span>
+            <ItemFlags id={e.id} text={e.clue} answer={e.answer} />
             <select
               style={{ width: 110 }}
               value={e.direction}
@@ -1136,6 +1201,7 @@ const PassaparolaEditor: React.FC = () => {
         <div className="c-item" key={r.id}>
           <div className="head">
             <span className="num">{ri + 1}. tur</span>
+            <ItemFlags id={r.id} text={r.clue} answer={r.answer} />
             <select
               style={{ width: 86 }}
               value={r.letter}

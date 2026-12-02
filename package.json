@@ -1,7 +1,7 @@
 {
   "name": "paper-reel-studio",
   "productName": "Paper Reel Studio",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Retro-editoryal bulmaca & yarışma Reels stüdyosu (Electron + React + Remotion + FFmpeg)",
   "author": {
     "name": "Paper Reel Studio",

@@ -4,6 +4,13 @@ import { DEFAULT_GEMINI_MODEL, GEMINI_TEXT_MODEL_CHAIN } from '@shared/demo'
 import { classifyGeminiError, describeKeyAttempt, parseApiKeys, usableKeys } from '@shared/apiKeys'
 import { acquirePoolKey, getKeyPool, reportPoolKey, syncPoolFromSettings } from './keyPool'
 import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
+import type { ProviderCredentials, RoutingMode } from '@shared/providers'
+import type { AppSettings } from '@shared/types'
+import { configuredProviders } from '@shared/providers'
+import { pickAngles, varietyBlock } from '@shared/variety'
+import { runValidationLayer } from '@shared/contentPipeline'
+import { extractItems } from '@shared/contentItems'
+import { generateTextRouted } from './providerAdapters'
 import { normalizeAnswer } from '@shared/puzzle'
 import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
 import { normalizeContent } from '@shared/normalize'
@@ -623,24 +630,9 @@ async function callGemini(apiKey: string, model: string, prompt: string): Promis
 /* JSON ayıklama & doğrulama                                           */
 /* ------------------------------------------------------------------ */
 
-export function extractJson(raw: string): unknown {
-  const trimmed = raw.trim()
-  const candidates: string[] = []
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  if (fenced?.[1]) candidates.push(fenced[1])
-  candidates.push(trimmed)
-  const firstBrace = trimmed.indexOf('{')
-  const lastBrace = trimmed.lastIndexOf('}')
-  if (firstBrace >= 0 && lastBrace > firstBrace) candidates.push(trimmed.slice(firstBrace, lastBrace + 1))
-  for (const c of candidates) {
-    try {
-      return JSON.parse(c)
-    } catch {
-      /* sıradaki adaya geç */
-    }
-  }
-  throw new Error('Yanıt geçerli JSON değil. Tekrar deneyin.')
-}
+/** v1.2.0: extractJson ortak modüle taşındı — aynı API korunur. */
+export { extractJson } from '@shared/extract'
+import { extractJson } from '@shared/extract'
 
 function asString(v: unknown, fallback = ''): string {
   return typeof v === 'string' ? v : fallback
@@ -862,13 +854,34 @@ function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent 
   }
 }
 
+/** v1.2.0: ayarlardan sağlayıcı kimliklerini derler (anahtarlar main'de kalır). */
+function credsFromSettings(settings: AppSettings): ProviderCredentials {
+  return {
+    geminiKeys: parseApiKeys(settings.apiKey),
+    groqKey: (settings.groqKey ?? '').trim(),
+    openrouterKey: (settings.openrouterKey ?? '').trim(),
+    cloudflareKey: (settings.cloudflareKey ?? '').trim(),
+    cloudflareAccountId: (settings.cloudflareAccountId ?? '').trim(),
+    models: settings.providerModels ?? {}
+  }
+}
+
+/** v1.2.0: oturum içi yuvarlanan "son üretilenler" listesi (şablon başına). */
+const recentByTemplate = new Map<string, string[]>()
+const RECENT_CAP = 24
+function pushRecent(template: string, texts: string[]): void {
+  const cur = recentByTemplate.get(template) ?? []
+  recentByTemplate.set(template, [...texts, ...cur].slice(0, RECENT_CAP))
+}
+
 export function registerContentHandlers(store: SettingsStore) {
   ipcMain.handle('content:generate', async (_e, req: GenerateContentRequest): Promise<GenerateContentResult> => {
     const settings = store.get()
-    // v1.0.4: tek anahtar VEYA çok satırlı havuz — ikisi de geçerli
+    // v1.2.0: çoklu sağlayıcı — en az BİR yapılandırılmış sağlayıcı yeter
     const poolKeys = parseApiKeys(settings.apiKey)
-    if (poolKeys.length === 0) {
-      return { ok: false, error: 'Google AI Studio API anahtarı kayıtlı değil. Ayarlar → API Anahtarı bölümünden ekleyin (ücretsiz, her satıra bir anahtar yazabilirsiniz).' }
+    const creds = credsFromSettings(settings)
+    if (configuredProviders(creds).length === 0) {
+      return { ok: false, error: 'Yapılandırılmış sağlayıcı yok. Ayarlar → Sağlayıcılar bölümünden en az bir ücretsiz API anahtarı ekleyin (Gemini / Groq / OpenRouter / Cloudflare).' }
     }
     const countMax = req.template === 'passaparola' ? 28 : req.template === 'shell' ? 3 : 12
     const count = Math.max(1, Math.min(countMax, Math.round(req.count || 5)))
@@ -885,23 +898,33 @@ export function registerContentHandlers(store: SettingsStore) {
     }
     const difficulty = req.difficulty ?? 'medium'
     const lang = req.language ?? settings.language ?? 'tr'
+    // v1.2.0: çeşitlilik tohumları + anti-tekrar listeleri prompt'a damgalanır
+    const avoidKeys = (Array.isArray(req.avoid) ? req.avoid : []).map((k) => String(k)).filter(Boolean)
+    const sessionRecent = recentByTemplate.get(req.template) ?? []
+    const recentKeys = Array.isArray(req.recent) && req.recent.length ? req.recent.map(String) : sessionRecent
+    const angles = pickAngles(lang === 'en' ? 'en' : 'tr', 2)
     const prompt =
       (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0) +
       languageBlock(lang, req.template) +
-      displayTopicBlock(lang, topic)
+      displayTopicBlock(lang, topic) +
+      '\n' +
+      varietyBlock(lang === 'en' ? 'en' : 'tr', angles, recentKeys, avoidKeys)
+    const notice = (msg: string) => {
+      if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
+    }
     try {
-      const resilient = await generateTextResilient({
-        apiKey: poolKeys[0],
-        apiKeys: poolKeys,
-        primaryModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+      // v1.2.0: YÖNLENDİRİLMİŞ üretim — random/fallback/belirli mod + failover
+      const mode: RoutingMode = settings.routing ?? (configuredProviders(creds).length > 1 ? 'random' : 'fallback')
+      const routed = await generateTextRouted({
+        creds,
+        mode,
         prompt,
-        onNotice: (msg) => {
-          if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
-        }
+        geminiModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+        validate: (text) => extractJson(text),
+        onNotice: notice
       })
-      const raw = resilient.text
-      const model = resilient.model
-      if (resilient.switched) store.patch({ geminiModel: model })
+      const raw = routed.text
+      notice(`Sağlayıcı: ${routed.provider}`)
       const parsed = extractJson(raw)
       // v1.0.8: Bilgi Çarkı DOĞRULUK DENETİMİ — ikinci ücretsiz istek turları
       // tek tek doğrular/onarır (yanlış bilgiler videoya ulaşmaz). İstek
@@ -911,14 +934,13 @@ export function registerContentHandlers(store: SettingsStore) {
         try {
           const roundsRaw = (parsed as { rounds?: unknown } | null)?.rounds
           if (Array.isArray(roundsRaw) && roundsRaw.length > 0) {
-            const check = await generateTextResilient({
-              apiKey: poolKeys[0],
-              apiKeys: poolKeys,
-              primaryModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+            const check = await generateTextRouted({
+              creds,
+              mode,
               prompt: passFactCheckPrompt(lang, JSON.stringify(roundsRaw)),
-              onNotice: (msg) => {
-                if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
-              }
+              geminiModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+              validate: (text) => extractJson(text),
+              onNotice: notice
             })
             const fixed = extractJson(check.text) as { rounds?: unknown } | null
             if (fixed && Array.isArray(fixed.rounds) && fixed.rounds.length > 0) {
@@ -939,7 +961,17 @@ export function registerContentHandlers(store: SettingsStore) {
         arrowword: normalizeArrowword,
         passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr')
       }
-      const base = (normalizers[req.template] ?? normalizeQuiz)(effectiveParsed)
+      const normalized = (normalizers[req.template] ?? normalizeQuiz)(effectiveParsed)
+      // v1.2.0: ORTAK DOĞRULAMA KATMANI — hangi sağlayıcı yanıtlarsa yanıtlasın
+      // keskin kurallar (harfle başlar/onarım, düello tutarlılığı, bulmaca
+      // normalizasyonu) + avoid listesine karşı dedup burada uygulanır.
+      const pipe = runValidationLayer(req.template, normalized, {
+        lang: lang === 'en' ? 'en' : 'tr',
+        avoidKeys
+      })
+      const base = pipe.content
+      // v1.2.0: yuvarlanan "son üretilenler" listesini tazele (anti-tekrar)
+      pushRecent(req.template, extractItems(req.template, base).map((it) => it.text))
       // v1.0.6: AI'nin temiz display alanlarını içeriğe damgala — intro kartı
       // ham kullanıcı girdisini DEĞİL displayTopic'i gösterir.
       const pRec = (parsed ?? {}) as Record<string, unknown>

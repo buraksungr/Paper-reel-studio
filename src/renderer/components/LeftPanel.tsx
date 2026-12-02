@@ -3,6 +3,8 @@ import { BACKGROUND_PRESETS, FONT_COLOR_PRESETS } from '@shared/theme'
 import { EDGE_VOICES, GEMINI_CONTENT_MODELS, GEMINI_VOICES, edgeVoicesFor } from '@shared/demo'
 import { maskApiKey, parseApiKeys } from '@shared/apiKeys'
 import type { KeyTestResult, TemplateId } from '@shared/types'
+import { DEFAULT_MODELS } from '@shared/providers'
+import type { RoutingMode } from '@shared/providers'
 import { useStudio } from '../store'
 
 const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v)
@@ -328,6 +330,87 @@ export const LeftPanel: React.FC = () => {
           eklerseniz uygulama klipleri anahtarlar arasında round-robin dağıtır; 429/503 gören anahtar geçici soğumaya
           alınır ve klip BAŞARISIZ SAYILMADAN sıradaki anahtarla devam eder. Hepsi ₺0.
         </p>
+
+        {/* v1.2.0: ÇOKLU SAĞLAYICI — kimlikler yerel yapılandırmada saklanır */}
+        <label className="label">Sağlayıcılar & Yönlendirme</label>
+        <select
+          value={settings.routing ?? 'random'}
+          title="Metin/JSON üretiminin sağlayıcı yönlendirmesi"
+          onChange={(e) => patchSettings({ routing: e.target.value as RoutingMode })}
+        >
+          <option value="random">Rastgele (yapılandırılmışlar arasında)</option>
+          <option value="fallback">Otomatik Yedekli (sırayla)</option>
+          <option value="gemini">Sadece Google Gemini</option>
+          <option value="groq">Sadece Groq</option>
+          <option value="openrouter">Sadece OpenRouter</option>
+          <option value="cloudflare">Sadece Cloudflare Workers AI</option>
+        </select>
+        <p className="hint">
+          Rastgele mod, ≥2 sağlayıcı varken ard arda aynı sağlayıcıyı seçmez (üslup çeşitliliği). 429/auth/5xx/ağ/bozuk
+          JSON hatasında zincir otomatik sıradaki yapılandırılmış sağlayıcıya geçer. Yalnızca anahtarı dolu sağlayıcılar
+          seçilir. Hepsi ₺0.
+        </p>
+        <label className="label">Groq API Anahtarı</label>
+        <input
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="gsk_… (boşsa Groq devre dışı)"
+          value={settings.groqKey ?? ''}
+          onChange={(e) => patchSettings({ groqKey: e.target.value.trim() })}
+        />
+        <label className="label">OpenRouter API Anahtarı</label>
+        <input
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="sk-or-… (boşsa OpenRouter devre dışı)"
+          value={settings.openrouterKey ?? ''}
+          onChange={(e) => patchSettings({ openrouterKey: e.target.value.trim() })}
+        />
+        <label className="label">Cloudflare Workers AI — API Token + Account ID</label>
+        <div className="row" style={{ gap: 8 }}>
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="CF API token"
+            value={settings.cloudflareKey ?? ''}
+            onChange={(e) => patchSettings({ cloudflareKey: e.target.value.trim() })}
+          />
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Account ID"
+            value={settings.cloudflareAccountId ?? ''}
+            onChange={(e) => patchSettings({ cloudflareAccountId: e.target.value.trim() })}
+          />
+        </div>
+        <label className="label">Model Ezmeleri (boş = varsayılan ücretsiz model)</label>
+        <input
+          type="text"
+          spellCheck={false}
+          placeholder={`Groq: ${DEFAULT_MODELS.groq}`}
+          value={settings.providerModels?.groq ?? ''}
+          onChange={(e) => patchSettings({ providerModels: { ...settings.providerModels, groq: e.target.value.trim() } })}
+        />
+        <div style={{ height: 6 }} />
+        <input
+          type="text"
+          spellCheck={false}
+          placeholder={`OpenRouter: ${DEFAULT_MODELS.openrouter}`}
+          value={settings.providerModels?.openrouter ?? ''}
+          onChange={(e) => patchSettings({ providerModels: { ...settings.providerModels, openrouter: e.target.value.trim() } })}
+        />
+        <div style={{ height: 6 }} />
+        <input
+          type="text"
+          spellCheck={false}
+          placeholder={`Cloudflare: ${DEFAULT_MODELS.cloudflare}`}
+          value={settings.providerModels?.cloudflare ?? ''}
+          onChange={(e) => patchSettings({ providerModels: { ...settings.providerModels, cloudflare: e.target.value.trim() } })}
+        />
 
         <label className="label" htmlFor="gemini-model">
           Gemini Metin Modeli

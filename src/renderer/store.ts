@@ -52,6 +52,9 @@ import { parseApiKeys } from '@shared/apiKeys'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
+import { matchesAny, mergeUsedBatch, normalizeKey, type UsedEntry } from '@shared/contentHistory'
+import { extractItems, rawItems, withItems } from '@shared/contentItems'
+import { composeRegenerated, prunePins } from '@shared/regenMerge'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -145,6 +148,12 @@ interface StudioState extends ContentSlots {
   render: RenderUiState
   outputDir: string | null
   toast: string | null
+  /** v1.2.0: şablon → sabitlenmiş (pin) öğe id'leri (localStorage kalıcı) */
+  pins: Record<string, string[]>
+  /** v1.2.0: "Kullanıldı" geçmişi (localStorage kalıcı, cap'li) */
+  usedHistory: UsedEntry[]
+  /** v1.2.0: oturum içi yuvarlanan son üretim metinleri (anti-tekrar) */
+  recentTexts: Record<string, string[]>
 
   init: () => Promise<void>
   setTemplate: (t: TemplateId) => void
@@ -180,6 +189,16 @@ interface StudioState extends ContentSlots {
   setOutputDir: (dir: string | null) => void
   notify: (msg: string | null) => void
   generate: (topic: string, count: number) => Promise<void>
+  /** v1.2.0: öğeyi sabitle/bırak — yeniden üretimde yerinde korunur */
+  togglePin: (id: string) => void
+  /** v1.2.0: aktif şablondaki tüm pinleri bırak */
+  clearPins: () => void
+  /** v1.2.0: öğeyi elle "Kullanıldı" yap / geçmişten çıkar */
+  toggleUsed: (text: string, answer?: string) => void
+  /** v1.2.0: kullanım geçmişini tamamen temizle */
+  clearHistory: () => void
+  /** v1.2.0: aktif içeriği geçmişe işle (export tamamlayınca çağrılır) */
+  markUsedNow: () => void
   synthesize: () => Promise<void>
   /** v1.0.3: YALNIZCA bu klibi yeniden üret ("↻ Bu klibi yenile") */
   synthesizeClip: (key: string) => Promise<void>
@@ -467,10 +486,56 @@ if (typeof window !== 'undefined') {
   })
 }
 
+const PINS_KEY = 'prs-pins-v1'
+const USED_KEY = 'prs-used-v1'
+
+function loadPins(): Record<string, string[]> {
+  try {
+    const raw = localStorage.getItem(PINS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    if (parsed && typeof parsed === 'object') {
+      const out: Record<string, string[]> = {}
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string')
+      }
+      return out
+    }
+  } catch {
+    /* bozuk kayıt yok sayılır */
+  }
+  return {}
+}
+
+function loadUsedHistory(): UsedEntry[] {
+  try {
+    const raw = localStorage.getItem(USED_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    if (Array.isArray(parsed)) {
+      return (parsed as Array<Record<string, unknown>>)
+        .filter((e) => e && typeof e.key === 'string')
+        .slice(0, 400)
+        .map((e) => ({
+          key: String(e.key),
+          text: String(e.text ?? e.key),
+          template: String(e.template ?? 'quiz'),
+          topic: typeof e.topic === 'string' ? e.topic : undefined,
+          usedAt: Number(e.usedAt) || Date.now(),
+          count: Number(e.count) || 1
+        }))
+    }
+  } catch {
+    /* bozuk kayıt yok sayılır */
+  }
+  return []
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   loaded: false,
   settings: clone(DEFAULT_SETTINGS),
   template: 'quiz',
+  pins: loadPins(),
+  usedHistory: loadUsedHistory(),
+  recentTexts: {},
   themeMode: readThemeMode(),
   quiz: { ...clone(SAMPLE_QUIZ), audio: {} },
   crossword: { ...clone(SAMPLE_CROSSWORD), audio: {} },
@@ -633,21 +698,65 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   generate: async (topic, count) => {
     const { template, difficulty } = get()
+    const current = contentFor(get() as SlotsOnly)
+    const currentView = extractItems(template, current)
+    const currentRaw = rawItems(template, current)
+    // v1.2.0: pinler YERİNDE kalır — yalnızca pinlenmemiş yuvalar üretilir
+    const pinnedIds = prunePins(get().pins[template] ?? [], currentView.map((v) => v.id))
+    const pinnedSet = new Set(pinnedIds)
+    const pinnedView = currentView.filter((v) => pinnedSet.has(v.id))
+    const slots = Math.max(0, count - pinnedView.length)
+    if (currentView.length > 0 && slots === 0) {
+      set({ toast: 'Tüm öğeler sabitlenmiş — yeniden üretmek için en az bir pini bırakın.' })
+      return
+    }
+    const usedKeys = get().usedHistory.map((e) => e.key)
+    const itemKey = (v: { text: string; answer?: string }) => normalizeKey(`${v.text} ${v.answer ?? ''}`).trim()
+    const avoidBase = [
+      ...usedKeys,
+      ...currentView.map((v) => itemKey(v)).filter(Boolean),
+      ...currentView.map((v) => normalizeKey(v.text)).filter(Boolean)
+    ]
+    const pinnedKeys = pinnedView.map((v) => itemKey(v)).filter(Boolean)
     set({ generating: true, generateError: null, genNotice: null, lastGen: { topic, count } })
     try {
-      const res = await window.studio.content.generate({
-        template,
-        topic,
-        count,
-        language: get().settings.language,
-        difficulty,
-        nonce: Date.now() % 1000000
-      })
-      if (!res.ok || !res.content) {
-        set({ generateError: res.error ?? 'İçerik üretilemedi.' })
-        return
+      let avoidNow = avoidBase
+      let want = slots || count
+      let fresh: AnyProjectContent | null = null
+      // v1.2.0: istemci tarafı dedup — kullanılmış/pinli ile çakışan yeni
+      // öğeler, güvenli sınırda (2 yeniden deneme) otomatik yeniden üretilir
+      for (let attempt = 0; ; attempt++) {
+        const res = await window.studio.content.generate({
+          template,
+          topic,
+          count: want,
+          language: get().settings.language,
+          difficulty,
+          nonce: Date.now() % 1000000,
+          avoid: avoidNow,
+          recent: get().recentTexts[template] ?? []
+        })
+        if (!res.ok || !res.content) {
+          set({ generateError: res.error ?? 'İçerik üretilemedi.' })
+          return
+        }
+        fresh = normalizeContent(template, res.content)
+        const view = extractItems(template, fresh)
+        const guard = [...usedKeys, ...pinnedKeys]
+        const dups = view.filter((v) => guard.length > 0 && matchesAny(itemKey(v), guard)).map((v) => itemKey(v))
+        if (dups.length === 0 || attempt >= 2 || view.length === 0) break
+        avoidNow = [...avoidNow, ...dups]
+        want = Math.max(1, dups.length)
       }
-      const c = normalizeContent(template, res.content)
+      // v1.2.0: BİRLEŞTİRME — pinli öğeler konum/nesne olarak birebir korunur,
+      // pinlenmemiş yuvalar taze üretimle dolar (eksikse eski öğe yerinde kalır)
+      const composed = composeRegenerated(
+        currentRaw as Array<Record<string, unknown> & { id: string }>,
+        pinnedIds,
+        rawItems(template, fresh) as Array<Record<string, unknown> & { id: string }>
+      )
+      const merged = withItems(template, fresh, composed.items)
+      const c = merged
       // İçerik YALNIZCA kendi şablonunun alanına yazılır (izolasyon)
       // v1.0.5: giriş kartı (Konu & Zorluk) üretimden otomatik doldurulur
       set(
@@ -667,13 +776,91 @@ export const useStudio = create<StudioState>((set, get) => ({
           }
         } as Partial<ContentSlots>)
       )
-      set({ toast: 'İçerik üretildi ve editöre dolduruldu.' })
+      // v1.2.0: yuvarlanan oturum listesi (anti-tekrar tohumu)
+      const freshTexts = extractItems(template, merged).map((v) => v.text)
+      set({ recentTexts: { ...get().recentTexts, [template]: [...freshTexts, ...(get().recentTexts[template] ?? [])].slice(0, 24) } })
+      const keptNote = composed.pinnedKept > 0 ? ` (${composed.pinnedKept} sabitli öğe korundu)` : ''
+      set({ toast: `İçerik üretildi ve editöre dolduruldu.${keptNote}` })
       if (get().settings.voice.enabled) await get().synthesize()
     } catch (err) {
       set({ generateError: err instanceof Error ? err.message : String(err) })
     } finally {
       // buton ASLA "Üretiliyor…" durumunda takılı kalmaz
       set({ generating: false, genNotice: null })
+    }
+  },
+
+  /* ------------------------- v1.2.0 aksiyonları ------------------------- */
+
+  togglePin: (id) => {
+    const state = get()
+    const t = state.template
+    const cur = state.pins[t] ?? []
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+    const pins = { ...state.pins, [t]: next }
+    set({ pins })
+    try {
+      localStorage.setItem(PINS_KEY, JSON.stringify(pins))
+    } catch {
+      /* depolama kapalıysa pinler oturumluk kalır */
+    }
+  },
+
+  clearPins: () => {
+    const state = get()
+    const pins = { ...state.pins, [state.template]: [] }
+    set({ pins, toast: 'Aktif şablondaki tüm sabitlemeler bırakıldı.' })
+    try {
+      localStorage.setItem(PINS_KEY, JSON.stringify(pins))
+    } catch {
+      /* yoksay */
+    }
+  },
+
+  toggleUsed: (text, answer) => {
+    const state = get()
+    const key = normalizeKey(`${text} ${answer ?? ''}`).trim()
+    if (!key) return
+    const exists = state.usedHistory.some((e) => e.key === key)
+    const usedHistory = exists
+      ? state.usedHistory.filter((e) => e.key !== key)
+      : mergeUsedBatch(state.usedHistory, [{ key, text, template: state.template, topic: state.lastGen?.topic, usedAt: Date.now() }])
+    set({ usedHistory })
+    try {
+      localStorage.setItem(USED_KEY, JSON.stringify(usedHistory))
+    } catch {
+      /* yoksay */
+    }
+  },
+
+  clearHistory: () => {
+    set({ usedHistory: [], toast: 'Kullanım geçmişi temizlendi.' })
+    try {
+      localStorage.removeItem(USED_KEY)
+    } catch {
+      /* yoksay */
+    }
+  },
+
+  markUsedNow: () => {
+    const state = get()
+    const items = extractItems(state.template, contentFor(state as SlotsOnly))
+    if (items.length === 0) return
+    const usedHistory = mergeUsedBatch(
+      state.usedHistory,
+      items.map((v) => ({
+        key: normalizeKey(`${v.text} ${v.answer ?? ''}`).trim(),
+        text: v.text,
+        template: state.template,
+        topic: state.lastGen?.topic,
+        usedAt: Date.now()
+      }))
+    ).filter((e) => e.key)
+    set({ usedHistory })
+    try {
+      localStorage.setItem(USED_KEY, JSON.stringify(usedHistory))
+    } catch {
+      /* yoksay */
     }
   },
 
@@ -759,6 +946,8 @@ export const useStudio = create<StudioState>((set, get) => ({
         }
       }
       set({ toast: 'Part 1 ve Part 2 MP4 olarak kaydedildi.' })
+      // v1.2.0: export tamamlandı → öğeler otomatik "Kullanıldı" olur
+      get().markUsedNow()
       return
     }
 
@@ -769,7 +958,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       ...common,
       outputDir: state.outputDir ?? undefined
     })
-    if (!res.ok) failRender(res.error ?? 'Render başarısız.')
+    if (!res.ok) {
+      failRender(res.error ?? 'Render başarısız.')
+      return
+    }
+    // v1.2.0: MP4 export tamamlandı → öğeler otomatik "Kullanıldı" olur
+    get().markUsedNow()
   },
 
   cancelExport: async () => {
