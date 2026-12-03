@@ -9,6 +9,8 @@ import type { AppSettings } from '@shared/types'
 import { configuredProviders } from '@shared/providers'
 import { pickAngles, varietyBlock } from '@shared/variety'
 import { leakRuleBlock } from '@shared/leakCheck'
+import { alphabetFor } from '@shared/passaparola'
+import { normalizeKey } from '@shared/contentHistory'
 import { runValidationLayer } from '@shared/contentPipeline'
 import { extractItems } from '@shared/contentItems'
 import { generateTextRouted } from './providerAdapters'
@@ -318,12 +320,11 @@ Kurallar:
 - "clue": sunucunun okuyacağı tanım — en fazla 80 karakter, cevabı harf harf söylemeden tanıtmalı.
 - Kelimeler konu ile ilgili olsun; 4-9 harf arası tercih edilir.
 - "title": BÜYÜK HARF, en fazla 18 karakter (örn. "BİLGİ ÇARKI"). "Pasaparola" adını HİÇBİR yerde kullanma.
-- "wheelSize": tur sayısıyla aynı olsun (${count}).
+- ÖNEMLİ: TAM OLARAK ${count} tur üret — eksik gönderme; her tur ayrı harfle.
 
 SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 {
   "title": "BİLGİ ÇARKI",
-  "wheelSize": ${count},
   "rounds": [
     { "id": "p1", "letter": "B", "rule": "starts", "clue": "Tanım metni", "answer": "CEVAP" }
   ]
@@ -850,7 +851,8 @@ function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent 
     )
   return {
     title: (asString(src.title, language === 'en' ? 'QUIZ WHEEL' : 'BİLGİ ÇARKI') || (language === 'en' ? 'QUIZ WHEEL' : 'BİLGİ ÇARKI')).trim().toLocaleUpperCase(language === 'en' ? 'en-US' : 'tr-TR').replace(/PASAPAROLA/gi, language === 'en' ? 'QUIZ WHEEL' : 'BİLGİ ÇARKI').slice(0, 30),
-    wheelSize: Math.max(4, Math.min(28, Math.round(Number(src.wheelSize) || Math.max(4, rounds.length)))),
+    // v1.3.1: wheelSize bilgi alanıdır — DAİMA gerçek tur sayısıyla tutarlı
+    wheelSize: Math.max(1, Math.min(28, rounds.length || 1)),
     rounds
   }
 }
@@ -972,7 +974,58 @@ export function registerContentHandlers(store: SettingsStore) {
         lang: lang === 'en' ? 'en' : 'tr',
         avoidKeys
       })
-      const base = pipe.content
+      let base = pipe.content
+      // v1.3.1: BİLGİ ÇARKI PARÇALI TAMAMLAMA — tek istekte 28 tur gelmezse
+      // (çıktı limiti / sağlayıcı kırpması) eksik harfler için ek istek atılır;
+      // her ek istek de router/failover zincirinden geçer. Hiç harf atlanmaz.
+      if (req.template === 'passaparola') {
+        const alpha = alphabetFor(lang)
+        let roundsNow = ((base as unknown as { rounds?: Array<Record<string, unknown>> }).rounds ?? []).slice()
+        let guard = 0
+        while (roundsNow.length < count && guard < 4) {
+          guard++
+          const coveredSet = new Set(roundsNow.map((r) => String(r.letter)))
+          const missingExact = count >= alpha.length ? alpha.filter((l) => !coveredSet.has(l)) : []
+          const forced = missingExact.slice(0, 10)
+          const need = Math.min(10, count - roundsNow.length)
+          const extraPrompt =
+            passaparolaPrompt(topic, forced.length > 0 ? forced.length : need, difficulty, (req.nonce ?? 0) + guard * 7) +
+            '\n' +
+            leakRuleBlock(lang === 'en' ? 'en' : 'tr') +
+            (forced.length > 0
+              ? `\nZORUNLU HARFLER (${forced.length}): ${forced.join(' ')} — YALNIZCA bu harfler için birer tur üret, başka harf kullanma.`
+              : `\nŞU HARFLERİ KULLANMA: ${[...coveredSet].join(' ')} — yalnızca bunlar DIŞINDA yeni harfler seç.`)
+          try {
+            const routedExtra = await generateTextRouted({
+              creds,
+              mode,
+              prompt: extraPrompt,
+              geminiModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+              validate: (t) => extractJson(t),
+              onNotice: notice
+            })
+            const normExtra = normalizePassaparola(extractJson(routedExtra.text), lang)
+            const cleaned = runValidationLayer('passaparola', normExtra, {
+              lang: lang === 'en' ? 'en' : 'tr',
+              avoidKeys: [...avoidKeys, ...roundsNow.map((r) => normalizeKey(`${r.clue} ${r.answer}`))]
+            })
+            const addRounds = (cleaned as unknown as { rounds?: Array<Record<string, unknown>> }).rounds ?? []
+            const before = roundsNow.length
+            for (const r of addRounds) {
+              if (roundsNow.length >= count) break
+              const L = String(r.letter)
+              if (coveredSet.has(L)) continue
+              coveredSet.add(L)
+              roundsNow.push(r)
+            }
+            if (roundsNow.length === before) break // model yeni harf üretemedi
+            base = { ...(base as unknown as Record<string, unknown>), rounds: roundsNow } as unknown as typeof base
+          } catch {
+            break // zincir tükendi → elde olanla devam (hata kutusu yok)
+          }
+        }
+        base = { ...(base as unknown as Record<string, unknown>), wheelSize: roundsNow.length } as unknown as typeof base
+      }
       // v1.2.0: yuvarlanan "son üretilenler" listesini tazele (anti-tekrar)
       pushRecent(req.template, extractItems(req.template, base).map((it) => it.text))
       // v1.0.6: AI'nin temiz display alanlarını içeriğe damgala — intro kartı

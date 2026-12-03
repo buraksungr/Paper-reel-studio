@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
 import { buildArrowword } from '@shared/arrowword'
-import { MAX_WHEEL_SIZE, MIN_WHEEL_SIZE, alphabetFor, sanitizeWheelSize } from '@shared/passaparola'
+import { MAX_WHEEL_SIZE, MIN_WHEEL_SIZE, alphabetFor } from '@shared/passaparola'
 import { entryMatchesItem, normalizeKey } from '@shared/contentHistory'
 import type {
   ArrowDirection,
@@ -209,7 +209,12 @@ export const RightPanel: React.FC = () => {
               min={countMin}
               max={countMax}
               value={count}
-              onChange={(e) => setCount(Math.min(countMax, Math.max(countMin, Number(e.target.value) || countMin)))}
+              onChange={(e) => {
+                const next = Math.min(countMax, Math.max(countMin, Number(e.target.value) || countMin))
+                setCount(next)
+                // v1.3.1: ikinci sayaçla çakışmayı önle (elle değişmediyse 1)
+                useStudio.getState().syncWheelMeta(next)
+              }}
             />
             <label className="label">Zorluk Seviyesi</label>
             {difficultySegmented}
@@ -1215,18 +1220,25 @@ const PassaparolaEditor: React.FC = () => {
         value={passaparola.title}
         onChange={(e) => setPassaparola({ ...passaparola, title: e.target.value })}
       />
-      <label className="label">Tur Sayısı ({MIN_WHEEL_SIZE}–{MAX_WHEEL_SIZE})</label>
+      {/* v1.3.1: İKİNCİ SAYAÇ — üretim adedini ETKİLEMEZ; varsayılan 1 */}
+      <label className="label">
+        {lang === 'en' ? 'Second counter (video/round meta — does NOT affect generation)' : 'İkinci Sayaç (video/tur meta — üretimi ETKİLEMEZ)'}
+      </label>
       <input
         type="number"
-        min={MIN_WHEEL_SIZE}
+        min={1}
         max={MAX_WHEEL_SIZE}
-        value={sanitizeWheelSize(passaparola.wheelSize)}
-        onChange={(e) => setPassaparola({ ...passaparola, wheelSize: sanitizeWheelSize(Number(e.target.value)) })}
+        value={Math.max(1, Math.min(MAX_WHEEL_SIZE, Math.round(Number(passaparola.wheelSize) || 1)))}
+        onChange={(e) => {
+          const v = Math.max(1, Math.min(MAX_WHEEL_SIZE, Math.round(Number(e.target.value) || 1)))
+          useStudio.setState({ wheelMetaTouched: true })
+          setPassaparola({ ...passaparola, wheelSize: v })
+        }}
       />
       <p className="hint">
         {lang === 'en'
-          ? 'The wheel always shows the full alphabet (A–Z, 26 letters). Letters with rounds become the active ring; answered letters turn green. Generate 4–28 rounds.'
-          : 'Çark her zaman tam alfabeyi gösterir (Ğ hariç 28 harf). Turu olan harf aktif halka olur, cevaplanan harf yeşile döner. 4–28 tur üretebilirsiniz.'}
+          ? `Informational only; default 1. The REAL round count is chosen in the generate panel (currently ${passaparola.rounds.length} rounds loaded). The wheel always shows the full alphabet; letters with rounds become the active ring.`
+          : `Yalnızca bilgi amaçlıdır; varsayılan 1. GERÇEK soru sayısı üretim panelindeki "Tur (harf) sayısı" alanından seçilir (şu an ${passaparola.rounds.length} tur yüklü). Çark her zaman tam alfabeyi gösterir (Ğ hariç 28 / EN 26); turu olan harf aktif halka olur.`}
       </p>
       {passaparola.rounds.map((r, ri) => (
         <div className="c-item" key={r.id}>

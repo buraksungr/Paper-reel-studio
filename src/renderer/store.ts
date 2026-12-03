@@ -49,7 +49,7 @@ import { makeShellContent, shellRoundChain } from '@shared/shell'
 import { answerLine, pairPhrase } from '@shared/script'
 import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
-import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
+import { MAX_WHEEL_SIZE, alphabetFor, ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
 import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, usedKeysFor, type UsedEntry } from '@shared/contentHistory'
@@ -157,6 +157,10 @@ interface StudioState extends ContentSlots {
   usedHistory: UsedEntry[]
   /** v1.2.0: oturum içi yuvarlanan son üretim metinleri (anti-tekrar) */
   recentTexts: Record<string, string[]>
+  /** v1.3.1: ikinci sayaç (wheelSize) kullanıcı tarafından elle değişti mi? */
+  wheelMetaTouched: boolean
+  /** v1.3.1: ikinci sayacı üretim sayısıyla senkronla (elle değildikse 1) */
+  syncWheelMeta: (countValue: number) => void
 
   init: () => Promise<void>
   setTemplate: (t: TemplateId) => void
@@ -548,6 +552,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   pins: loadPins(),
   usedHistory: loadUsedHistory(),
   recentTexts: {},
+  wheelMetaTouched: false,
   themeMode: readThemeMode(),
   quiz: { ...clone(SAMPLE_QUIZ), audio: {} },
   crossword: { ...clone(SAMPLE_CROSSWORD), audio: {} },
@@ -603,6 +608,21 @@ export const useStudio = create<StudioState>((set, get) => ({
       generateError: null,
       genNotice: null
     }))
+    // v1.3.1: Bilgi Çarkı'na geçişte ikinci sayaç (elle değiştirilmediyse) 1'e
+    // çekilir — üretim adediyle çakışıp tur sayısını düşüremez
+    if (template === 'passaparola' && !get().wheelMetaTouched) {
+      const pp = get().passaparola
+      if (pp.wheelSize !== 1) set({ passaparola: { ...pp, wheelSize: 1 } })
+    }
+  },
+
+  syncWheelMeta: (countValue) => {
+    const s = get()
+    // v1.3.1: yalnızca Bilgi Çarkı'nda ve kullanıcı elle dokunmadıysa;
+    // 28 (tam alfabe) seçildiğinde ikinci sayaç 1'e oturur
+    if (s.template !== 'passaparola' || s.wheelMetaTouched) return
+    if (countValue !== MAX_WHEEL_SIZE && s.passaparola.wheelSize === 1) return
+    if (s.passaparola.wheelSize !== 1) set({ passaparola: { ...s.passaparola, wheelSize: 1 } })
   },
 
   setThemeMode: (themeMode) => {
@@ -783,7 +803,10 @@ export const useStudio = create<StudioState>((set, get) => ({
       const composed = composeRegenerated(
         currentRaw as Array<Record<string, unknown> & { id: string }>,
         pinnedIds,
-        freshRaw
+        freshRaw,
+        // v1.3.1 KÖK NEDEN FİXİ: sonuç uzunluğu SEÇİLEN sayıya eşitlenir
+        // (eski listede sıkışma yok); pin sayısı hedeften büyükse pin kazanır
+        { targetCount: count }
       )
       // v1.3.0 KÖK NEDEN FİXİ: taze üretim kısaysa compose ESKİ öğeyi yerinde
       // bırakıyordu — o öğe KULLANILMIŞ/sızıntılıysa yeniden görünüyordu.
@@ -858,10 +881,13 @@ export const useStudio = create<StudioState>((set, get) => ({
       const current = contentFor(get() as SlotsOnly)
       const currentView = extractItems(built.template, current)
       const pinnedIds = prunePins(get().pins[built.template] ?? [], currentView.map((v) => v.id))
+      const importedRaw = rawItems(built.template, pipe.content) as Array<Record<string, unknown> & { id: string }>
       const composed = composeRegenerated(
         rawItems(built.template, current) as Array<Record<string, unknown> & { id: string }>,
         pinnedIds,
-        rawItems(built.template, pipe.content) as Array<Record<string, unknown> & { id: string }>
+        importedRaw,
+        // v1.3.1: 28 satırlık dosya 28 öğelik listeye dönüşür (kırpma yok)
+        { targetCount: pinnedIds.length + importedRaw.length }
       )
       const finalContent = withItems(built.template, pipe.content, composed.items)
       if (built.template !== state.template) set({ template: built.template })
@@ -875,8 +901,16 @@ export const useStudio = create<StudioState>((set, get) => ({
           }
         } as Partial<ContentSlots>)
       )
+      // v1.3.1: Bilgi Çarkı'nda eksik harfleri kullanıcıya göster
+      let missingNote = ''
+      if (built.template === 'passaparola') {
+        const alpha = alphabetFor(get().settings.language)
+        const covered = new Set(extractItems('passaparola', finalContent).map((v) => normalizeKey(v.answer ?? '').charAt(0)))
+        const missing = alpha.filter((l) => !covered.has(normalizeKey(l).charAt(0)))
+        if (missing.length > 0) missingNote = ` · Eksik harfler: ${missing.join(' ')} (AI tamamlaması için Üret)`
+      }
       set({
-        toast: `Template yüklendi: ${built.accepted} öğe (${built.template})${built.skipped > 0 ? `, ${built.skipped} bozuk/boş satır atlandı` : ''}${composed.pinnedKept > 0 ? `, ${composed.pinnedKept} sabitli öğe korundu` : ''}.`
+        toast: `Template yüklendi: ${built.accepted} öğe (${built.template})${built.skipped > 0 ? `, ${built.skipped} bozuk/boş satır atlandı` : ''}${composed.pinnedKept > 0 ? `, ${composed.pinnedKept} sabitli öğe korundu` : ''}${missingNote}.`
       })
       if (get().settings.voice.enabled) await get().synthesize()
     } catch (err) {

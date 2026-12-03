@@ -355,7 +355,10 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
     .slice(0, 28)
   const out: PassaparolaProjectContent = {
     title: asString(c.title, 'BİLGİ ÇARKI'),
-    wheelSize: Math.max(4, Math.min(28, asNumber(c.wheelSize, 7))),
+    // v1.3.1: wheelSize yalnızca BİLGİ alanı — her zaman tur sayısına eşitlenir.
+    // Kök neden fixi: eskiden ayrı bir "Tur Sayısı (4–28)" girdisiydi ve üretim
+    // adediyle çakışabiliyordu; artık hiçbir hesap bu alandan beslenmez.
+    wheelSize: Math.max(1, Math.min(28, rounds.length || 1)),
     rounds,
     ...introMeta(c),
     audio: audioMap(c.audio)

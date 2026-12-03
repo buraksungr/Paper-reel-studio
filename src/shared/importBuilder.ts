@@ -208,7 +208,8 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
           }
           rounds.push({ id: `p${i + 1}`, letter: cell(r, cols, 'letter'), rule: 'starts', clue, answer })
         })
-        return { title: title.toUpperCase(), wheelSize: Math.max(4, Math.min(28, rounds.length || 7)), rounds } as unknown as AnyProjectContent
+        // v1.3.1: 28 satırlık dosya → 28 tur (kırpma yok); wheelSize tur sayısına eşit
+        return { title: title.toUpperCase(), wheelSize: Math.max(1, Math.min(28, rounds.length || 1)), rounds } as unknown as AnyProjectContent
       }
       case 'clue': {
         const items: Array<Record<string, unknown>> = []

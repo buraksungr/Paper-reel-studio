@@ -135,7 +135,8 @@ export function ruleLabel(
 /** Yerel (API'siz) örnek tur üretici — editör boşken çark boş kalmasın. */
 export function makeLocalRounds(topic: string, count: number, lang: Language | string | undefined = 'tr'): PassaparolaRound[] {
   const alpha = alphabetFor(lang)
-  const n = sanitizeWheelSize(count)
+  // v1.3.1: yerel üretici istenen tur sayısını birebir karşılar (1..28)
+  const n = Math.max(1, Math.min(MAX_WHEEL_SIZE, Math.round(asNumber(count, 1))))
   const seedBase = (asString(topic).length + 7) * 131
   const out: PassaparolaRound[] = []
   for (let i = 0; i < n; i++) {
