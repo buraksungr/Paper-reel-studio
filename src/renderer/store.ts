@@ -52,10 +52,12 @@ import { parseApiKeys } from '@shared/apiKeys'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
-import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, type UsedEntry } from '@shared/contentHistory'
+import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, usedKeysFor, type UsedEntry } from '@shared/contentHistory'
+import { buildFromRows, type RowsMatrix } from '@shared/importBuilder'
 import { findLeak } from '@shared/leakCheck'
 import { extractItems, rawItems, withItems } from '@shared/contentItems'
 import { composeRegenerated, prunePins } from '@shared/regenMerge'
+import { runValidationLayer as runValidationLayerShared } from '@shared/contentPipeline'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -200,6 +202,8 @@ interface StudioState extends ContentSlots {
   clearHistory: () => void
   /** v1.2.0: aktif içeriği geçmişe işle (export tamamlayınca çağrılır) */
   markUsedNow: () => void
+  /** v1.3.0: çözümlenmiş satır matrisinden şablon içeriği kurar */
+  applyImportMatrix: (matrix: RowsMatrix, titleFallback: string) => Promise<void>
   synthesize: () => Promise<void>
   /** v1.0.3: YALNIZCA bu klibi yeniden üret ("↻ Bu klibi yenile") */
   synthesizeClip: (key: string) => Promise<void>
@@ -516,10 +520,9 @@ function loadUsedHistory(): UsedEntry[] {
         .filter((e) => e && typeof e.key === 'string')
         .slice(0, 400)
         .map((e) => ({
+          // v1.3.0: anahtarlar KAYNAKTAN (text/answer) yeniden katlanır —
+          // eski sürümlerin diyakritik-koruyan anahtarları bile doğru eşleşir
           key: String(e.key),
-          // v1.2.1: eski kayıtlarda qKey/aKey yoksa geriye uyumlu türet
-          qKey: typeof e.qKey === 'string' ? e.qKey : String(e.key),
-          aKey: typeof e.aKey === 'string' ? e.aKey : '',
           text: String(e.text ?? e.key),
           answer: typeof e.answer === 'string' ? e.answer : undefined,
           template: String(e.template ?? 'quiz'),
@@ -527,6 +530,10 @@ function loadUsedHistory(): UsedEntry[] {
           usedAt: Number(e.usedAt) || Date.now(),
           count: Number(e.count) || 1
         }))
+        .map((e) => {
+          const keys = usedKeysFor(e.text, e.answer)
+          return { ...e, key: keys.qKey || keys.aKey || e.key, qKey: keys.qKey, aKey: keys.aKey }
+        })
     }
   } catch {
     /* bozuk kayıt yok sayılır */
@@ -718,8 +725,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     const usedEntries = get().usedHistory
     const usedKeys = usedEntries.map((e) => e.key)
     const itemKey = (v: { text: string; answer?: string }) => normalizeKey(`${v.text} ${v.answer ?? ''}`).trim()
-    const qKeyOf = (v: { text: string; answer?: string }) => normalizeKey(v.text).trim()
-    const aKeyOf = (v: { text: string; answer?: string }) => normalizeKey(v.answer ?? '').trim()
+    const qKeyOf = (v: { text: string; answer?: string }) => usedKeysFor(v.text, v.answer).qKey
+    const aKeyOf = (v: { text: string; answer?: string }) => usedKeysFor(v.text, v.answer).aKey
     // v1.2.1: SERT istemci filtresi — Kullanıldı geçmişiyle soru VEYA cevap
     // tarafında eşleşen ya da kendi cevabını sızdıran öğe ASLA kabul edilmez
     const isBlocked = (v: { text: string; answer?: string }) =>
@@ -778,7 +785,17 @@ export const useStudio = create<StudioState>((set, get) => ({
         pinnedIds,
         freshRaw
       )
-      const merged = withItems(template, fresh, composed.items)
+      // v1.3.0 KÖK NEDEN FİXİ: taze üretim kısaysa compose ESKİ öğeyi yerinde
+      // bırakıyordu — o öğe KULLANILMIŞ/sızıntılıysa yeniden görünüyordu.
+      // Birleşme SONRASI pinli olmayan bloke öğeler listeden çıkarılır.
+      const composedView = extractItems(template, withItems(template, fresh, composed.items))
+      const pinnedSet2 = new Set(pinnedIds)
+      const safeItems = composed.items.filter((row, i) => {
+        const id = String((row as { id?: unknown }).id ?? '')
+        if (pinnedSet2.has(id)) return true // pin kullanıcının bilinçli tercihi
+        return !isBlocked(composedView[i] ?? { text: '', answer: '' })
+      })
+      const merged = withItems(template, fresh, safeItems)
       const c = merged
       // İçerik YALNIZCA kendi şablonunun alanına yazılır (izolasyon)
       // v1.0.5: giriş kartı (Konu & Zorluk) üretimden otomatik doldurulur
@@ -813,6 +830,60 @@ export const useStudio = create<StudioState>((set, get) => ({
     }
   },
 
+  /**
+   * v1.3.0: TEMPLATE YÜKLE — xlsx/xls/csv satırlarından şablon içeriği.
+   * Pin'li öğeler yerinde korunur; Kullanıldı geçmişiyle çakışan ve kendi
+   * cevabını sızdıran ithal satırlar ortak doğrulama katmanında düşer.
+   */
+  applyImportMatrix: async (matrix, titleFallback) => {
+    const state = get()
+    try {
+      const built = buildFromRows(matrix, { current: state.template, titleFallback })
+      if (!built) {
+        set({ toast: 'Dosya çözümlenemedi: tanınan başlık/satır yok (soru/ipucu + cevap gibi sütunlar gerekir).' })
+        return
+      }
+      const normalized = normalizeContent(built.template, built.content)
+      const usedEntries = get().usedHistory
+      const avoidKeys = [
+        ...usedEntries.map((e) => e.qKey),
+        ...usedEntries.map((e) => e.aKey),
+        ...usedEntries.map((e) => e.key)
+      ].filter(Boolean)
+      const pipe = runValidationLayerShared(built.template, normalized, {
+        lang: get().settings.language === 'en' ? 'en' : 'tr',
+        avoidKeys
+      })
+      // Pin koruması: ithal öğeler pinlenmemiş yuvalara girer
+      const current = contentFor(get() as SlotsOnly)
+      const currentView = extractItems(built.template, current)
+      const pinnedIds = prunePins(get().pins[built.template] ?? [], currentView.map((v) => v.id))
+      const composed = composeRegenerated(
+        rawItems(built.template, current) as Array<Record<string, unknown> & { id: string }>,
+        pinnedIds,
+        rawItems(built.template, pipe.content) as Array<Record<string, unknown> & { id: string }>
+      )
+      const finalContent = withItems(built.template, pipe.content, composed.items)
+      if (built.template !== state.template) set({ template: built.template })
+      set(
+        bumpPatch(built.template, {
+          [slotFor(built.template)]: {
+            ...(finalContent as object),
+            introTopic: (finalContent as { title?: string }).title || titleFallback,
+            introDifficulty: get().difficulty,
+            audio: {}
+          }
+        } as Partial<ContentSlots>)
+      )
+      set({
+        toast: `Template yüklendi: ${built.accepted} öğe (${built.template})${built.skipped > 0 ? `, ${built.skipped} bozuk/boş satır atlandı` : ''}${composed.pinnedKept > 0 ? `, ${composed.pinnedKept} sabitli öğe korundu` : ''}.`
+      })
+      if (get().settings.voice.enabled) await get().synthesize()
+    } catch (err) {
+      set({ toast: `Dosya okunamadı: ${err instanceof Error ? err.message : String(err)}` })
+    }
+  },
+
   /* ------------------------- v1.2.0 aksiyonları ------------------------- */
 
   togglePin: (id) => {
@@ -842,10 +913,9 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   toggleUsed: (text, answer) => {
     const state = get()
-    // v1.2.1: soru VE cevap AYRI normalize anahtarlarla saklanır
-    const qKey = normalizeKey(text).trim()
-    const aKey = normalizeKey(answer ?? '').trim()
-    const key = qKey || normalizeKey(`${text} ${answer ?? ''}`).trim()
+    // v1.3.0: soru VE cevap TEK katlama kapısından (usedKeysFor) geçer
+    const { qKey, aKey } = usedKeysFor(text, answer)
+    const key = qKey || aKey
     if (!key) return
     const exists = state.usedHistory.some((e) => entryMatchesItem(e, qKey, aKey))
     const usedHistory = exists
@@ -876,16 +946,19 @@ export const useStudio = create<StudioState>((set, get) => ({
     if (items.length === 0) return
     const usedHistory = mergeUsedBatch(
       state.usedHistory,
-      items.map((v) => ({
-        key: normalizeKey(v.text).trim() || normalizeKey(`${v.text} ${v.answer ?? ''}`).trim(),
-        qKey: normalizeKey(v.text).trim(),
-        aKey: normalizeKey(v.answer ?? '').trim(),
-        text: v.text,
-        answer: v.answer ?? '',
-        template: state.template,
-        topic: state.lastGen?.topic,
-        usedAt: Date.now()
-      }))
+      items.map((v) => {
+        const keys = usedKeysFor(v.text, v.answer)
+        return {
+          key: keys.qKey || keys.aKey,
+          qKey: keys.qKey,
+          aKey: keys.aKey,
+          text: v.text,
+          answer: v.answer ?? '',
+          template: state.template,
+          topic: state.lastGen?.topic,
+          usedAt: Date.now()
+        }
+      })
     ).filter((e) => e.key)
     set({ usedHistory })
     try {

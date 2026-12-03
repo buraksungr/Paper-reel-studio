@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
 import { buildArrowword } from '@shared/arrowword'
 import { MAX_WHEEL_SIZE, MIN_WHEEL_SIZE, alphabetFor, sanitizeWheelSize } from '@shared/passaparola'
@@ -13,6 +13,7 @@ import type {
   ShellSpeed
 } from '@shared/types'
 import { audioMapFor, useStudio, voiceItemsFor } from '../store'
+import { SPREADSHEET_ACCEPT, readSpreadsheetRows } from '../importSpreadsheet'
 import { scriptLineLabel } from '../scriptLabels'
 import type { Difficulty, TempoMode } from '@shared/types'
 import { SFX_CATALOG, SFX_DEFAULTS, type SfxCategory } from '@shared/sfx'
@@ -128,6 +129,8 @@ const ContentTools: React.FC = () => {
 export const RightPanel: React.FC = () => {
   const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate, passaparolaSplit, setPassaparolaSplit, exportCover, cover, cancelSynth } =
     useStudio()
+  const applyImportMatrix = useStudio((s) => s.applyImportMatrix)
+  const fileRef = useRef<HTMLInputElement>(null)
   /** TTS durumu ŞABLON BAŞINA izole: mesajlar şablonlar arasında taşınmaz. */
   const synth = useStudio((s) => s.synthByTemplate[s.template]) ?? { status: 'idle' as const, message: '' }
   const [topic, setTopic] = useState('')
@@ -215,6 +218,32 @@ export const RightPanel: React.FC = () => {
                 {generating ? (en ? 'Generating…' : 'Üretiliyor…') : en ? 'Generate English Content' : 'Türkçe İçerik Üret'}
               </button>
             </div>
+            {/* v1.3.0: TEMPLATE YÜKLE — yerel seçici (drag-drop yok) */}
+            <button className="btn block" style={{ marginTop: 6 }} onClick={() => fileRef.current?.click()} title="xlsx / xls / csv satırlarından şablon içeriği kur">
+              {en ? '⤒ Load Template (xlsx / xls / csv)' : '⤒ Template Yükle (xlsx / xls / csv)'}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={SPREADSHEET_ACCEPT}
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                // v1.3.0: dosya okuma RENDERER'da (xlsx bunda kalır), store'a
+                // yalnızca satır matrisi gider (doğrulama bundaları temiz kalır)
+                void (async () => {
+                  try {
+                    const rows = await readSpreadsheetRows(f)
+                    const fallback = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'İçe Aktarılan'
+                    await applyImportMatrix(rows, fallback)
+                  } catch (err) {
+                    useStudio.setState({ toast: `Dosya okunamadı: ${err instanceof Error ? err.message : String(err)}` })
+                  }
+                })()
+              }}
+            />
             {lastGen ? (
               <button className="btn block" style={{ marginTop: 6 }} disabled={generating} onClick={regenerate}>
                 {en ? '↻ Regenerate (different questions)' : '↻ Yeniden Üret (farklı sorular)'}

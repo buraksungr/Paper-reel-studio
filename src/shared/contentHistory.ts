@@ -39,6 +39,17 @@ export function entryMatchesItem(e: UsedEntry, qKey: string, aKey: string, thres
 }
 
 export const USED_HISTORY_CAP = 400
+
+/**
+ * v1.3.0: KULLANILDI anahtarı — TEK katlama kapısı (foldTr): tr-TR küçültme
+ * + İ/I, Ş/S, Ğ/G, Ü/U, Ö/O, Ç/C katlama + noktalama/boşluk temizliği.
+ * Hem soru hem cevap tarafı aynı kapıdan geçer; diyakritik/büyük-küçük
+ * varyantları geçmişle eşleşmeye devam eder.
+ */
+import { foldTr } from './leakCheck'
+export function usedKeysFor(text: string, answer?: string): { qKey: string; aKey: string } {
+  return { qKey: foldTr(text), aKey: foldTr(answer ?? '') }
+}
 /** Bu eşik üstündeki benzerlik "aynı soru" sayılır */
 export const DUPLICATE_THRESHOLD = 0.82
 
