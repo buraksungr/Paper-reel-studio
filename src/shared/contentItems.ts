@@ -27,7 +27,13 @@ export function extractItems(template: TemplateId | string, content: AnyProjectC
   if (!content) return []
   switch (template) {
     case 'quiz':
-      return arr(content, 'questions').map((q) => ({ id: String(q.id ?? ''), text: String(q.question ?? ''), answer: String(q.explanation ?? '') }))
+      // v1.2.1: quiz "cevabı" DOĞRU ŞIKTIR (açıklama değil) — Kullanıldı
+      // eşleşmesi ve sızıntı denetimi gerçek cevap üzerinden yapılır
+      return arr(content, 'questions').map((q) => {
+        const options = Array.isArray((q as { options?: unknown }).options) ? ((q as { options?: unknown }).options as Array<{ text?: unknown; correct?: unknown }>) : []
+        const correct = options.find((o) => o?.correct === true)
+        return { id: String(q.id ?? ''), text: String(q.question ?? ''), answer: String(correct?.text ?? '') }
+      })
     case 'passaparola':
       return arr(content, 'rounds').map((r) => ({ id: String(r.id ?? ''), text: String(r.clue ?? ''), answer: String(r.answer ?? '') }))
     case 'crossword':

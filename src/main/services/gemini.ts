@@ -8,6 +8,7 @@ import type { ProviderCredentials, RoutingMode } from '@shared/providers'
 import type { AppSettings } from '@shared/types'
 import { configuredProviders } from '@shared/providers'
 import { pickAngles, varietyBlock } from '@shared/variety'
+import { leakRuleBlock } from '@shared/leakCheck'
 import { runValidationLayer } from '@shared/contentPipeline'
 import { extractItems } from '@shared/contentItems'
 import { generateTextRouted } from './providerAdapters'
@@ -907,6 +908,8 @@ export function registerContentHandlers(store: SettingsStore) {
       (prompts[req.template] ?? quizPrompt)(topic, count, difficulty, req.nonce ?? 0) +
       languageBlock(lang, req.template) +
       displayTopicBlock(lang, topic) +
+      '\n' +
+      leakRuleBlock(lang === 'en' ? 'en' : 'tr') +
       '\n' +
       varietyBlock(lang === 'en' ? 'en' : 'tr', angles, recentKeys, avoidKeys)
     const notice = (msg: string) => {

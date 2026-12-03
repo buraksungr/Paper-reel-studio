@@ -52,7 +52,8 @@ import { parseApiKeys } from '@shared/apiKeys'
 import { ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
-import { matchesAny, mergeUsedBatch, normalizeKey, type UsedEntry } from '@shared/contentHistory'
+import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, type UsedEntry } from '@shared/contentHistory'
+import { findLeak } from '@shared/leakCheck'
 import { extractItems, rawItems, withItems } from '@shared/contentItems'
 import { composeRegenerated, prunePins } from '@shared/regenMerge'
 
@@ -516,7 +517,11 @@ function loadUsedHistory(): UsedEntry[] {
         .slice(0, 400)
         .map((e) => ({
           key: String(e.key),
+          // v1.2.1: eski kayıtlarda qKey/aKey yoksa geriye uyumlu türet
+          qKey: typeof e.qKey === 'string' ? e.qKey : String(e.key),
+          aKey: typeof e.aKey === 'string' ? e.aKey : '',
           text: String(e.text ?? e.key),
+          answer: typeof e.answer === 'string' ? e.answer : undefined,
           template: String(e.template ?? 'quiz'),
           topic: typeof e.topic === 'string' ? e.topic : undefined,
           usedAt: Number(e.usedAt) || Date.now(),
@@ -710,10 +715,20 @@ export const useStudio = create<StudioState>((set, get) => ({
       set({ toast: 'Tüm öğeler sabitlenmiş — yeniden üretmek için en az bir pini bırakın.' })
       return
     }
-    const usedKeys = get().usedHistory.map((e) => e.key)
+    const usedEntries = get().usedHistory
+    const usedKeys = usedEntries.map((e) => e.key)
     const itemKey = (v: { text: string; answer?: string }) => normalizeKey(`${v.text} ${v.answer ?? ''}`).trim()
+    const qKeyOf = (v: { text: string; answer?: string }) => normalizeKey(v.text).trim()
+    const aKeyOf = (v: { text: string; answer?: string }) => normalizeKey(v.answer ?? '').trim()
+    // v1.2.1: SERT istemci filtresi — Kullanıldı geçmişiyle soru VEYA cevap
+    // tarafında eşleşen ya da kendi cevabını sızdıran öğe ASLA kabul edilmez
+    const isBlocked = (v: { text: string; answer?: string }) =>
+      usedEntries.some((e) => entryMatchesItem(e, qKeyOf(v), aKeyOf(v))) ||
+      (v.answer ? findLeak(v.text, v.answer).leaked : false)
     const avoidBase = [
       ...usedKeys,
+      ...usedEntries.map((e) => e.qKey).filter(Boolean),
+      ...usedEntries.map((e) => e.aKey).filter(Boolean),
       ...currentView.map((v) => itemKey(v)).filter(Boolean),
       ...currentView.map((v) => normalizeKey(v.text)).filter(Boolean)
     ]
@@ -743,17 +758,25 @@ export const useStudio = create<StudioState>((set, get) => ({
         fresh = normalizeContent(template, res.content)
         const view = extractItems(template, fresh)
         const guard = [...usedKeys, ...pinnedKeys]
-        const dups = view.filter((v) => guard.length > 0 && matchesAny(itemKey(v), guard)).map((v) => itemKey(v))
+        const dups = view
+          .filter((v) => isBlocked(v) || (guard.length > 0 && matchesAny(itemKey(v), guard)))
+          .map((v) => itemKey(v))
         if (dups.length === 0 || attempt >= 2 || view.length === 0) break
         avoidNow = [...avoidNow, ...dups]
         want = Math.max(1, dups.length)
       }
       // v1.2.0: BİRLEŞTİRME — pinli öğeler konum/nesne olarak birebir korunur,
       // pinlenmemiş yuvalar taze üretimle dolar (eksikse eski öğe yerinde kalır)
+      // v1.2.1: SERT FİLTRE — bloke/sızıntılı taze öğeler birleştirmeden ÖNCE
+      // atılır; o yuvalarda eski içerik yerinde kalır (editöre sızıntı düşmez)
+      const freshView = extractItems(template, fresh)
+      const freshRaw = (rawItems(template, fresh) as Array<Record<string, unknown> & { id: string }>).filter(
+        (_row, i) => !isBlocked(freshView[i] ?? { text: '', answer: '' })
+      )
       const composed = composeRegenerated(
         currentRaw as Array<Record<string, unknown> & { id: string }>,
         pinnedIds,
-        rawItems(template, fresh) as Array<Record<string, unknown> & { id: string }>
+        freshRaw
       )
       const merged = withItems(template, fresh, composed.items)
       const c = merged
@@ -819,12 +842,17 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   toggleUsed: (text, answer) => {
     const state = get()
-    const key = normalizeKey(`${text} ${answer ?? ''}`).trim()
+    // v1.2.1: soru VE cevap AYRI normalize anahtarlarla saklanır
+    const qKey = normalizeKey(text).trim()
+    const aKey = normalizeKey(answer ?? '').trim()
+    const key = qKey || normalizeKey(`${text} ${answer ?? ''}`).trim()
     if (!key) return
-    const exists = state.usedHistory.some((e) => e.key === key)
+    const exists = state.usedHistory.some((e) => entryMatchesItem(e, qKey, aKey))
     const usedHistory = exists
-      ? state.usedHistory.filter((e) => e.key !== key)
-      : mergeUsedBatch(state.usedHistory, [{ key, text, template: state.template, topic: state.lastGen?.topic, usedAt: Date.now() }])
+      ? state.usedHistory.filter((e) => !entryMatchesItem(e, qKey, aKey))
+      : mergeUsedBatch(state.usedHistory, [
+          { key, qKey, aKey, text, answer: answer ?? '', template: state.template, topic: state.lastGen?.topic, usedAt: Date.now() }
+        ])
     set({ usedHistory })
     try {
       localStorage.setItem(USED_KEY, JSON.stringify(usedHistory))
@@ -849,8 +877,11 @@ export const useStudio = create<StudioState>((set, get) => ({
     const usedHistory = mergeUsedBatch(
       state.usedHistory,
       items.map((v) => ({
-        key: normalizeKey(`${v.text} ${v.answer ?? ''}`).trim(),
+        key: normalizeKey(v.text).trim() || normalizeKey(`${v.text} ${v.answer ?? ''}`).trim(),
+        qKey: normalizeKey(v.text).trim(),
+        aKey: normalizeKey(v.answer ?? '').trim(),
         text: v.text,
+        answer: v.answer ?? '',
         template: state.template,
         topic: state.lastGen?.topic,
         usedAt: Date.now()

@@ -8,15 +8,34 @@
  */
 
 export interface UsedEntry {
-  /** normalizeKey çıktısı — eşleşme anahtarı */
+  /** Birincil anahtar (soru/ipucu normalize) — sayaç birleştirme anahtarı */
   key: string
+  /** v1.2.1: normalize edilmiş SORU/ipucu anahtarı */
+  qKey: string
+  /** v1.2.1: normalize edilmiş CEVAP anahtarı (boş olabilir) */
+  aKey: string
   /** Görüntülenecek ham metin (ilk kaydedilen hali) */
   text: string
+  /** v1.2.1: ham cevap metni */
+  answer?: string
   template: string
   topic?: string
   usedAt: number
   /** Aynı soru kaç kez kullanıldı */
   count: number
+}
+
+/**
+ * v1.2.1: öğe ↔ geçmiş kaydı eşleşmesi — soru VEYA cevap tarafı ayrı ayrı
+ * karşılaştırılır; böylece "Kullanıldı" işareti yalnızca aynı soruyu değil,
+ * aynı cevabı taşıyan yeni önerileri de bloklar.
+ */
+export function entryMatchesItem(e: UsedEntry, qKey: string, aKey: string, threshold = DUPLICATE_THRESHOLD): boolean {
+  if (qKey && (e.qKey === qKey || similarity(e.qKey, qKey) >= threshold)) return true
+  if (aKey && e.aKey && (e.aKey === aKey || similarity(e.aKey, aKey) >= threshold)) return true
+  // eski kayıtlar (qKey yok): birleşik anahtar üzerinden geriye uyumluluk
+  if (!e.qKey && e.key && qKey && (e.key === qKey || similarity(e.key, qKey) >= threshold)) return true
+  return false
 }
 
 export const USED_HISTORY_CAP = 400
@@ -76,14 +95,25 @@ export function matchesAny(key: string, keys: Iterable<string>, threshold = DUPL
 }
 
 /** Geçmişe ekle: aynı key varsa sayaç artar, yoksa başa eklenir (cap'li). */
-export function mergeUsedEntry(list: UsedEntry[], entry: Omit<UsedEntry, 'count'> & { count?: number }): UsedEntry[] {
-  const existing = list.find((e) => e.key === entry.key)
+export function mergeUsedEntry(
+  list: UsedEntry[],
+  entry: Omit<UsedEntry, 'count' | 'qKey' | 'aKey'> & { qKey?: string; aKey?: string; count?: number }
+): UsedEntry[] {
+  const withKeys: UsedEntry = {
+    ...entry,
+    qKey: entry.qKey ?? entry.key,
+    aKey: entry.aKey ?? '',
+    count: entry.count ?? 1
+  }
+  const existing = list.find((e) => e.key === withKeys.key)
   if (existing) {
     return list.map((e) =>
-      e.key === entry.key ? { ...e, usedAt: entry.usedAt, count: e.count + 1, template: entry.template, topic: entry.topic ?? e.topic } : e
+      e.key === withKeys.key
+        ? { ...e, usedAt: withKeys.usedAt, count: e.count + 1, template: withKeys.template, topic: withKeys.topic ?? e.topic, aKey: e.aKey || withKeys.aKey }
+        : e
     )
   }
-  const next = [{ ...entry, count: entry.count ?? 1 }, ...list]
+  const next = [withKeys, ...list]
   return next.slice(0, USED_HISTORY_CAP)
 }
 

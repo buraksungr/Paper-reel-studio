@@ -15,6 +15,7 @@ import { sanitizeRounds } from './passaparola'
 import { validateDuelItems } from './duelValidation'
 import { normalizeAnswer } from './puzzle'
 import { matchesAny, normalizeKey } from './contentHistory'
+import { findLeak } from './leakCheck'
 import { extractItems, rawItems, withItems } from './contentItems'
 import type { DuelItem } from './types'
 import type { AnyProjectContent, TemplateId } from './types'
@@ -79,6 +80,24 @@ export function runValidationLayer(
       out,
       rows.map((r) => ({ ...r, answer: normalizeAnswer(String(r.answer ?? '')) })) as AnyRec[]
     )
+  }
+
+  /* 3b) v1.2.1: CEVAP SIZINTISI — ipucu/soru kendi cevabını (kök/çekim/alt
+      parça) içeriyorsa öğe REDDEDİLİR (editöre/önizlemeye asla ulaşmaz) */
+  {
+    const rows = rawItems(template, out)
+    const view = extractItems(template, out)
+    const kept: AnyRec[] = []
+    rows.forEach((row, i) => {
+      const v = view[i]
+      const leak = v?.answer ? findLeak(v.text, v.answer) : { leaked: false }
+      if (leak.leaked) {
+        dropped.push(`${v?.text ?? ''} [sızıntı: ${leak.stem ?? ''}]`)
+        return
+      }
+      kept.push(row)
+    })
+    out = withItems(template, out, kept)
   }
 
   /* 4) Dedup — kullanılmış / sabitlenmiş / listelenmiş öğelerle çakışma */

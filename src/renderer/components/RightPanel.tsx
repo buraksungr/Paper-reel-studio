@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { prepareCrossword } from '@shared/puzzle'
 import { buildArrowword } from '@shared/arrowword'
 import { MAX_WHEEL_SIZE, MIN_WHEEL_SIZE, alphabetFor, sanitizeWheelSize } from '@shared/passaparola'
-import { matchesAny, normalizeKey } from '@shared/contentHistory'
+import { entryMatchesItem, normalizeKey } from '@shared/contentHistory'
 import type {
   ArrowDirection,
   ArrowEntry,
@@ -77,8 +77,10 @@ const ItemFlags: React.FC<{ id: string; text: string; answer?: string }> = ({ id
   const usedHistory = useStudio((s) => s.usedHistory)
   const toggleUsed = useStudio((s) => s.toggleUsed)
   const pinned = pins.includes(id)
-  const key = normalizeKey(`${text} ${answer ?? ''}`)
-  const used = key ? matchesAny(key, usedHistory.map((e) => e.key)) : false
+  // v1.2.1: soru VEYA cevap tarafı geçmişle eşleşirse rozet yanar
+  const qKey = normalizeKey(text)
+  const aKey = normalizeKey(answer ?? '')
+  const used = qKey ? usedHistory.some((e) => entryMatchesItem(e, qKey, aKey)) : false
   return (
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 8 }}>
       <button
@@ -735,7 +737,7 @@ const QuizEditor: React.FC = () => {
         <div className="q-item" key={q.id}>
           <div className="head">
             <span className="num">Soru {qi + 1}</span>
-            <ItemFlags id={q.id} text={q.question} />
+            <ItemFlags id={q.id} text={q.question} answer={q.options.find((o) => o.correct)?.text ?? ''} />
             <div style={{ flex: 1 }} />
             <button className="btn small" disabled={quiz.questions.length <= 2} onClick={() => setQuiz({ ...quiz, questions: quiz.questions.filter((x) => x.id !== q.id) })}>
               Sil
