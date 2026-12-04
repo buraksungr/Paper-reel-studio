@@ -103,8 +103,8 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.4.1' && /APP_VERSION = '1\.4\.1'/.test(ver), 'sürüm 1.4.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.4\.1/.test(ver), 'kurulum adı v1.4.1')
+  ok(pkg.version === '1.4.2' && /APP_VERSION = '1\.4\.2'/.test(ver), 'sürüm 1.4.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.4\.2/.test(ver), 'kurulum adı v1.4.2')
 }
 
 /* ---------- 6) v1.0.9: alt şerit / güvenli taban açıklıkları ---------- */
@@ -131,7 +131,10 @@ const num = (src, re) => {
   ok(cy + r + box / 2 + barOff + 34 <= SAFE_FLOOR, `çark: geri sayım çubuğu güvenli tabanda (${cy + r + box / 2 + barOff + 34} ≤ ${SAFE_FLOOR})`)
 
   const clue = read('src/video/ClueVideo.tsx')
-  const ph = num(clue, /const PHOTO_H = (\d+)/)
+  // v1.4.2: kupür ölçüleri shared/clueEffects'te TEK KAYNAK (1:1 canvas paritesi)
+  const fx = read('src/shared/clueEffects.ts')
+  ok(/const PHOTO_H = CLUE_PHOTO_H/.test(clue), 'kupür yüksekliği shared sabitinden (önizleme=MP4 paritesi)')
+  const ph = num(fx, /export const CLUE_PHOTO_H = (\d+)/)
   ok(284 + 84 + ph + 118 + 140 <= SAFE_FLOOR, `kupür: isim plakası güvenli tabanda (${284 + 84 + ph + 118 + 140} ≤ ${SAFE_FLOOR})`)
   ok(!/HintLine/.test(clue), 'kupür: yazılı ipucu kutusu kaldırıldı (ipuçsuz mod)')
 

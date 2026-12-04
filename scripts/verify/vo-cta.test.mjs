@@ -53,7 +53,7 @@ for (const lang of ['tr', 'en']) {
     eq(ctas.length, 1, `${lang}/${tpl}: tek CTA`)
     ok(ctas[0]?.key.endsWith('1-cta'), `${lang}/${tpl}: CTA 1. soruda`, ctas[0]?.key)
     // Pasaparola kendi CTA cümlesini kullanır ("İlk kelimeyi görmeden önce…")
-    // v1.4.1: Ünlü Tanı kısa başlangıç çağrısını kullanır; ipucu KONUŞULMAZ
+    // v1.4.2: Ünlü Tanı kısa başlangıç çağrısını kullanır; ipucu KONUŞULMAZ
     eq(ctas[0]?.text, tpl === 'passaparola' ? H.passCta : tpl === 'clue' ? H.clueCta : H.cta, `${lang}/${tpl}: CTA metni`)
     const qn = items.filter((i) => i.kind === 'question').length
     const an = items.filter((i) => i.kind === 'answer').length
@@ -76,7 +76,7 @@ for (const lang of ['tr', 'en']) {
     eq(outros.length, 1, `${lang}/${tpl}: tek kapanış (outro) satırı`)
     eq(outros[0]?.key, 'outro', `${lang}/${tpl}: outro anahtarı`)
     eq(items[items.length - 1]?.key, 'outro', `${lang}/${tpl}: outro son satır`)
-    // v1.4.1: Ünlü Tanı kapanışı "Sen kaç tanesini bildin?" + yorum yönlendirmesi
+    // v1.4.2: Ünlü Tanı kapanışı "Sen kaç tanesini bildin?" + yorum yönlendirmesi
     eq(outros[0]?.text, tpl === 'clue' ? H.clueOutro : H.outro, `${lang}/${tpl}: outro varsayılan metni`)
   }
 
@@ -110,7 +110,7 @@ for (const lang of ['tr', 'en']) {
   ok(awAns.text.startsWith(H.arrowAnswer) && awAns.text.includes(M.SAMPLE_ARROWWORD.entries[0].answer), `${lang}/arrowword: cevap anonsu`, awAns.text)
   eq(arrowItems.filter((i) => i.kind === 'cta').length, 1, `${lang}/arrowword: tek CTA`)
 
-  // v1.4.1 pasaparola: harf duyurusu KONUŞULMAZ — yalnız tanım + cevap kelimesi
+  // v1.4.2 pasaparola: harf duyurusu KONUŞULMAZ — yalnız tanım + cevap kelimesi
   const passItems = M.voiceItemsFor({ ...baseState(lang), template: 'passaparola' })
   const p1 = passItems.find((i) => i.key === 'p1-question')
   const round1 = M.SAMPLE_PASSAPAROLA.rounds[0]
@@ -448,8 +448,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.4.1', 'sürüm etiketi 1.4.1')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.4.1', 'kurulum dosyası adı 1.4.1')
+eq(M.APP_VERSION, '1.4.2', 'sürüm etiketi 1.4.2')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.4.2', 'kurulum dosyası adı 1.4.2')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {

@@ -33,7 +33,17 @@ const FILE_PREFIX = FILE_STEM
 
 /** Kare dizisi biçimi: JPEG (disk dostu) — kalite yüksek tutulur. */
 const FRAME_FORMAT = 'jpeg' as const
-const FRAME_QUALITY = 96
+/**
+ * v1.4.2: kare kalitesi 100 — portre efektleri (nokta baskı tramı, keskin
+ * piksel blokları) JPEG artefaktıyla çamurlaşmasın. Kareler geçici klasörde
+ * tutulur ve render bitince silinir; disk maliyeti kabul edilebilir.
+ */
+const FRAME_QUALITY = 100
+/**
+ * v1.4.2: H.264 kalite sabiti (kullanıcının istediği 18–20 bandının en
+ * yükseği) — sıkıştırma kaynaklı bloklaşma olmaz, 1080×1920 korunur.
+ */
+const ENCODE_CRF = 18
 import { binariesInfo, resolveFfmpeg, resolveFfprobe } from './binaries'
 import { channelFor } from '@shared/i18n'
 import { FILE_STEM } from '@shared/parts'
@@ -378,10 +388,16 @@ export function registerRenderHandlers(store: SettingsStore, getWindow: () => Br
         'libx264',
         '-pix_fmt',
         'yuv420p',
+        '-profile:v',
+        'high',
+        // v1.4.2: portre/fotoğraf ağırlıklı kareler için x264 'stillimage'
+        // ayarı — bantlama ve bloklaşma azalır, önizleme=MP4 görüntü kalitesi
+        '-tune',
+        'stillimage',
         '-preset',
         'medium',
         '-crf',
-        '18',
+        String(ENCODE_CRF),
         '-movflags',
         '+faststart',
         tmpVideo

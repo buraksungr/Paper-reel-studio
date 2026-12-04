@@ -1,5 +1,5 @@
 /**
- * v1.4.1 doğrulama kapısı:
+ * v1.4.2 doğrulama kapısı:
  *   1) Ünlü Tanı seslendirme akışı: ipucu KONUŞULMAZ (k*-question yok),
  *      başta kısa takip/beğen çağrısı (yalnızca 1. satır), cevapta TAM AD
  *      SOYAD, sonda "Sen kaç tanesini bildin?" + yorum yönlendirmesi (TR/EN).
@@ -177,9 +177,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.4.1' && /APP_VERSION = '1\.4\.1'/.test(ver), 'sürüm 1.4.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.4\.1/.test(ver), 'kurulum adı v1.4.1')
-  ok(M.APP_VERSION === '1.4.1', 'bundle APP_VERSION 1.4.1')
+  ok(pkg.version === '1.4.2' && /APP_VERSION = '1\.4\.2'/.test(ver), 'sürüm 1.4.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.4\.2/.test(ver), 'kurulum adı v1.4.2')
+  ok(M.APP_VERSION === '1.4.2', 'bundle APP_VERSION 1.4.2')
 }
 
 console.log(fail === 0 ? 'V116 OK' : `V116 FAIL (${fail})`)

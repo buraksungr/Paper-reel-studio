@@ -1,5 +1,5 @@
 /**
- * v1.4.1 doğrulama kapısı:
+ * v1.4.2 doğrulama kapısı:
  *   1) Bilgi Çarkı sade seslendirme: harf duyurusu YOK (yalnız tanım), cevap
  *      "Doğru cevap:" kalıbı olmadan ve NORMAL YAZIMLA (sentenceCase TR İ/ı)
  *      okunur; ekran metinleri (ruleLabel) değişmedi; süre kısalır (klip
@@ -168,13 +168,15 @@ for (const lang of ['tr', 'en']) {
 {
   const cv = read('src/video/ClueVideo.tsx')
   const start = cv.indexOf('const EffectLayer')
-  const body = cv.slice(start, start + 2600)
-  const firstReturn = body.indexOf('if (effect ===')
-  const hooks = [...body.matchAll(/\buse(State|Effect|Memo|Ref)\(/g)]
-  ok(hooks.length >= 4, 'EffectLayer hook sayısı ≥ 4')
-  ok(hooks.every((h) => h.index < firstReturn), 'TÜM hooklar ilk koşullu return/JSX dalından ÖNCE (koşulsuz, sabit sıra)')
+  const body = cv.slice(start, cv.indexOf('type AvgFn'))
+  const firstReturn = body.indexOf('if (!canvas) return')
+  const hooks = [...body.matchAll(/\buse(State|Effect|LayoutEffect|Memo|Ref)\(/g)]
+  ok(firstReturn > 0, 'EffectLayer gövdesi bulundu')
+  ok(hooks.length >= 5, 'EffectLayer hook sayısı ≥ 5')
+  ok(hooks.every((h) => h.index < firstReturn), 'TÜM hooklar ilk erken return den ÖNCE (koşulsuz, sabit sıra)')
   ok(/const zoomSeed = useMemo/.test(body), 'zoom seed hook koşulsuz bölgede')
   ok(!/if \(effect === 'zoom'\) \{\s*const seed = useMemo/.test(cv), 'eski koşullu useMemo dalı kaldırıldı')
+  ok(!/if \(effect === 'pixel'\) \{\s*return/.test(body), 'efekt dalında erken return yok (v1.4.2: tek <canvas>)')
   const pp = read('src/renderer/components/PreviewPanel.tsx')
   ok(/details className="pe-details"/.test(pp) && /Yeniden dene|Tekrar dene/.test(pp), 'hata sınırı: katlanabilir ayrıntı + yeniden dene düğmesi')
   ok(/getDerivedStateFromError/.test(pp), 'error boundary çökme durumunda paneli ayakta tutar')
@@ -184,9 +186,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.4.1' && /APP_VERSION = '1\.4\.1'/.test(ver), 'sürüm 1.4.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.4\.1/.test(ver), 'kurulum adı v1.4.1')
-  ok(M.APP_VERSION === '1.4.1', 'bundle APP_VERSION 1.4.1')
+  ok(pkg.version === '1.4.2' && /APP_VERSION = '1\.4\.2'/.test(ver), 'sürüm 1.4.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.4\.2/.test(ver), 'kurulum adı v1.4.2')
+  ok(M.APP_VERSION === '1.4.2', 'bundle APP_VERSION 1.4.2')
   ok(/Paper Reel Studio v\$\{APP_VERSION\}/.test(read('src/main/index.ts')), 'pencere başlığında sürüm')
 }
 

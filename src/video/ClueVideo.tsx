@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence, delayRender, continueRender, Easing } from 'remotion'
 import { channelFor, labels, partBridgeText } from '@shared/i18n'
 import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
@@ -15,6 +15,27 @@ import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { mulberry32 } from '@shared/shell'
+import {
+  CLUE_PHOTO_H,
+  CLUE_PHOTO_W,
+  blurOverscanFor,
+  blurPxFor,
+  blockAverage,
+  contrastFor,
+  coverRect,
+  darknessOf,
+  effectLabelKey,
+  grayscaleFor,
+  halftoneDotRadius,
+  halftoneInkAlpha,
+  halftonePhotoFade,
+  halftoneCellFor,
+  pixelBlockFor,
+  zoomCropRect,
+  zoomScaleFor,
+  type PixelSource,
+  type Rgb
+} from '@shared/clueEffects'
 import { wrapBalanced } from './helpers'
 
 export interface ClueVideoProps {
@@ -30,10 +51,13 @@ export interface ClueVideoProps {
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
-const PHOTO_W = 800
-// v1.0.9: kupür yüksekliği kısaltıldı (800 → 680); ipucu satırı ve isim
-// plakası böylece güvenli alan tabanının (1450) üstünde kalır
-const PHOTO_H = 760
+// v1.4.2: kupür ölçüleri shared/clueEffects ile TEK KAYNAK — canvas tabanı
+// bu ölçülerle 1:1 çizilir (küçült→büyüt yok), önizleme ile MP4 aynı görüntü
+const PHOTO_W = CLUE_PHOTO_W
+const PHOTO_H = CLUE_PHOTO_H
+/** kâğıt zemini ve mürekkep (gazete tramı) */
+const PAPER = '#EDEAE0'
+const INK = '#1C1B19'
 
 export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
   const T = labels(lang)
@@ -217,8 +241,11 @@ const NewspaperFrame: React.FC<{
   const f = useCurrentFrame()
   const { fps } = useVideoConfig()
   const enter = spring({ frame: f, fps, config: { damping: 18, mass: 0.8 } })
-  // v1.1.0: gerçek gauss bulanıklığı katmanı — netleştikçe 22px → 0
-  const blurPx = Math.round((1 - clear) * 22 * 10) / 10
+  // v1.4.2: bulanıklık ORTA seviyede başlar (9 px) — silüet/renk sezilebilir;
+  // blur katmanı hafifçe BÜYÜTÜLÜR ki yumuşak kenarlar çerçeve dışında
+  // kırpılsın → kenarlarda soluk HÂLE oluşmaz, görüntü çerçeveye tam oturur.
+  const blurPx = blurPxFor(clear)
+  const overscan = blurOverscanFor(blurPx)
 
   return (
     <div
@@ -234,12 +261,22 @@ const NewspaperFrame: React.FC<{
       }}
     >
       <div style={{ position: 'relative', width: PHOTO_W, height: PHOTO_H, overflow: 'hidden', backgroundColor: '#EDEAE0', border: `4px solid ${COLORS.ink}` }}>
-        <div style={{ position: 'absolute', inset: 0, filter: `blur(${blurPx}px)` }}>
-          {photo ? (
-            <EffectLayer effect={effect} photo={photo} clear={clear} />
-          ) : (
-            <PlaceholderPhoto T={T} clear={clear} />
-          )}
+        <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              filter: blurPx > 0.05 ? `blur(${blurPx}px)` : undefined,
+              transform: `scale(${overscan})`,
+              transformOrigin: 'center center'
+            }}
+          >
+            {photo ? (
+              <EffectLayer effect={effect} photo={photo} clear={clear} />
+            ) : (
+              <PlaceholderPhoto T={T} clear={clear} />
+            )}
+          </div>
         </div>
         {/* kağıt greni */}
         <div
@@ -255,7 +292,7 @@ const NewspaperFrame: React.FC<{
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, color: COLORS.ink }}>
         <span style={{ ...sans, fontWeight: 800, fontSize: 20, letterSpacing: '0.22em' }}>{T.clipping}</span>
         <span style={{ ...sans, fontWeight: 700, fontSize: 18, letterSpacing: '0.1em', color: COLORS.inkSoft }}>
-          {effect === 'halftone' ? T.halftone : effect === 'pixel' ? T.pixel : T.zoom}
+          {T[effectLabelKey(effect)]}
         </span>
       </div>
     </div>
@@ -264,21 +301,37 @@ const NewspaperFrame: React.FC<{
 
 
 /**
- * Fotoğraf efekt katmanı: halftone / pixel / zoom.
+ * v1.4.2 — PORTRE EFEKT KATMANI (tek canvas, tam çözünürlük).
  *
- * v1.4.1 kök neden fixi (React #300): eski sürümde 'pixel' dalı erken
- * return yaptığı için zoom'un `useMemo` hook'u efekt moduna göre BAZEN
- * çalışıyordu → hook sayısı çizimler arasında değişiyor ve
- * "Rendered fewer hooks than expected" (minified #300) fırlıyordu.
- * Artık TÜM hook'lar koşulsuz, her çizimde aynı sırada çağrılır; efekt
- * farkı yalnızca JSX dallarında ele alınır.
+ * Kök nedenler ve çözümler:
+ *  - "Pikselli": eski kod fotoğrafı ~26×25 px'lik minik canvas'a çizip 800×760'a
+ *    geri büyütüyor, üstüne de yarı saydam net fotoğraf bindiriyordu → buzlu,
+ *    çamurlu, düzensiz bloklar. Yeni: bloklar TAM ÇÖZÜNÜRLÜKLÜ tabandan
+ *    örneklenen ortalama renkle `fillRect` olarak çizilir (48 → 24 → 12 → 6 → net),
+ *    ızgaraya hizalı, keskin kenarlı; `imageSmoothingEnabled = false` YALNIZCA
+ *    bu efektte kullanılır.
+ *  - "Nokta baskı": eski kod yalnızca ağır CSS blur + soluk gradient bindirmesi
+ *    gösteriyordu (etikette NOKTA BASKI yazmasına rağmen nokta yoktu). Yeni:
+ *    gerçek gazete tramı — kâğıt zemin + gri altlık + karanlığa oranlı mürekkep
+ *    noktaları (şaşırtmalı ızgara), hücre 14 px → 5 px küçülür, sonunda
+ *    net fotoğraf üstüne açılır (cross-fade).
+ *  - "Yakın kesit": kaynak fotoğrafın TAM çözünürlüğünden kesit alınır
+ *    (2.6× → 1×), kenarlara taşmaz, netleşince 1:1 keskin kopya.
+ *  - React #300: TÜM hook'lar bileşenin en üstünde, koşulsuz ve her çizimde aynı
+ *    sırada; efekt farkı yalnızca çizim fonksiyonlarında (JSX tek `<canvas>`).
+ *  - Çizim `useLayoutEffect` içinde (boya öncesi) yapılır → Remotion kareyi
+ *    yakaladığında canvas her zaman güncel: önizleme ile MP4 birebir aynı.
  */
 const EffectLayer: React.FC<{ effect: ClueItem['effect']; photo: string; clear: number }> = ({ effect, photo, clear }) => {
   const src = assetUrl(photo)
   const [handle] = useState(() => delayRender('fotoğraf yükleniyor'))
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  // v1.4.1: KOŞULSUZ hook — erken return'den ÖNCE (eski kodda pixel dalı bunu atlıyordu)
+  /** Tam çözünürlüklü taban + piksel verisi (fotoğraf başına BİR kez hesaplanır) */
+  const baseRef = useRef<{ key: string; canvas: HTMLCanvasElement; pixels: PixelSource | null } | null>(null)
+  /** 1×1 ortalama probu (ImageData okunamazsa yedek örnekleme) */
+  const probeRef = useRef<HTMLCanvasElement | null>(null)
+  // KOŞULSUZ hook (erken return yok) — efekt değişiminde hook sırası sabit
   const zoomSeed = useMemo(() => mulberry32(photo.length * 977 + 13)(), [photo])
 
   useEffect(() => {
@@ -293,97 +346,222 @@ const EffectLayer: React.FC<{ effect: ClueItem['effect']; photo: string; clear: 
     return () => continueRender(handle)
   }, [src, handle])
 
-  // pixel efekti: kare bazlı canvas çizimi
+  // Fotoğraf/efekt değişince taban önbelleği geçersizleşir (bozuk kare kalmaz)
   useEffect(() => {
-    if (effect !== 'pixel' || !img || !canvasRef.current) return
+    baseRef.current = null
+  }, [src])
+
+  useLayoutEffect(() => {
     const canvas = canvasRef.current
+    if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const pixel = Math.max(2, Math.round(interpolate(clear, [0, 1], [30, 2])))
-    const w = PHOTO_W
-    const h = PHOTO_H
-    canvas.width = w
-    canvas.height = h
-    const small = document.createElement('canvas')
-    const sw = Math.max(4, Math.round(w / pixel))
-    const sh = Math.max(4, Math.round(h / pixel))
-    small.width = sw
-    small.height = sh
-    const sctx = small.getContext('2d')
-    if (!sctx) return
-    sctx.imageSmoothingEnabled = true
-    // kare kırpma (cover)
-    const scale = Math.max(sw / img.width, sh / img.height)
-    const dw = img.width * scale
-    const dh = img.height * scale
-    sctx.drawImage(img, (sw - dw) / 2, (sh - dh) / 2, dw, dh)
-    ctx.imageSmoothingEnabled = false
-    ctx.clearRect(0, 0, w, h)
-    ctx.drawImage(small, 0, 0, sw, sh, 0, 0, w, h)
-    if (clear > 0.02) {
-      ctx.globalAlpha = clear
-      ctx.imageSmoothingEnabled = true
-      const scale2 = Math.max(w / img.width, h / img.height)
-      ctx.drawImage(img, (w - img.width * scale2) / 2, (h - img.height * scale2) / 2, img.width * scale2, img.height * scale2)
-      ctx.globalAlpha = 1
+    if (canvas.width !== CLUE_PHOTO_W || canvas.height !== CLUE_PHOTO_H) {
+      canvas.width = CLUE_PHOTO_W
+      canvas.height = CLUE_PHOTO_H
     }
-  }, [effect, img, clear])
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.filter = 'none'
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.clearRect(0, 0, CLUE_PHOTO_W, CLUE_PHOTO_H)
+    // kâğıt zemini: hiçbir efekt kenarlarda şeffaf/soluk bırakmaz
+    ctx.fillStyle = PAPER
+    ctx.fillRect(0, 0, CLUE_PHOTO_W, CLUE_PHOTO_H)
+    if (!img) return
 
-  const gray = interpolate(clear, [0, 1], [1, 0])
+    // --- TAM ÇÖZÜNÜRLÜKLÜ TABAN (cover-fit, 1:1; küçült→büyüt zinciri YOK) ---
+    const natW = img.naturalWidth || img.width
+    const natH = img.naturalHeight || img.height
+    const key = `${src}|${natW}x${natH}`
+    if (!baseRef.current || baseRef.current.key !== key) {
+      const base = document.createElement('canvas')
+      base.width = CLUE_PHOTO_W
+      base.height = CLUE_PHOTO_H
+      const bctx = base.getContext('2d', { willReadFrequently: true })
+      let pixels: PixelSource | null = null
+      if (bctx) {
+        bctx.imageSmoothingEnabled = true
+        bctx.imageSmoothingQuality = 'high'
+        const r = coverRect(natW, natH, CLUE_PHOTO_W, CLUE_PHOTO_H)
+        bctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, CLUE_PHOTO_W, CLUE_PHOTO_H)
+        try {
+          const d = bctx.getImageData(0, 0, CLUE_PHOTO_W, CLUE_PHOTO_H)
+          pixels = { data: d.data, width: d.width, height: d.height }
+        } catch {
+          pixels = null // canvas tainted → 1×1 prob yedeği kullanılır
+        }
+      }
+      baseRef.current = { key, canvas: base, pixels }
+    }
+    const baseCanvas = baseRef.current.canvas
+    const pixels = baseRef.current.pixels
 
-  if (effect === 'pixel') {
-    return <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
-  }
+    // --- ortalama renk fonksiyonu: önce tam çözünürlüklü piksel verisi ---
+    let avg: AvgFn
+    if (pixels) {
+      avg = (bx, by, bw, bh) => blockAverage(pixels as PixelSource, bx, by, bw, bh)
+    } else {
+      if (!probeRef.current) {
+        const probe = document.createElement('canvas')
+        probe.width = 1
+        probe.height = 1
+        probeRef.current = probe
+      }
+      const probe = probeRef.current
+      const pctx = probe.getContext('2d', { willReadFrequently: true })
+      avg = (bx, by, bw, bh) => {
+        if (!pctx) return { r: 237, g: 234, b: 224 }
+        pctx.clearRect(0, 0, 1, 1)
+        pctx.imageSmoothingEnabled = true
+        pctx.imageSmoothingQuality = 'high'
+        pctx.drawImage(baseCanvas, bx, by, Math.max(1, bw), Math.max(1, bh), 0, 0, 1, 1)
+        const d = pctx.getImageData(0, 0, 1, 1).data
+        return { r: d[0], g: d[1], b: d[2] }
+      }
+    }
 
-  if (effect === 'zoom') {
-    const seed = zoomSeed
-    const ox = (seed - 0.5) * 30
-    const oy = ((seed * 7) % 1 - 0.5) * 30
-    const scale = interpolate(clear, [0, 1], [2.7, 1])
-    return (
-      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-        <Img
-          src={src}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            transform: `scale(${scale}) translate(${ox * (1 - clear)}%, ${oy * (1 - clear)}%)`,
-            filter: `grayscale(${gray * 0.75}) contrast(${1 + gray * 0.25})`
-          }}
-        />
-      </div>
-    )
-  }
+    const c = Math.min(1, Math.max(0, clear))
+    if (effect === 'pixel') drawPixelEffect(ctx, baseCanvas, avg, c)
+    else if (effect === 'zoom') drawZoomEffect(ctx, img, natW, natH, c, zoomSeed)
+    else drawHalftoneEffect(ctx, baseCanvas, avg, c)
+  }, [img, src, effect, clear, zoomSeed])
 
-  // halftone: gri tonlu fotoğraf + nokta ızgarası
-  const dot = interpolate(clear, [0, 1], [9, 0.5])
+  const gray = grayscaleFor(clear)
+  const contrast = contrastFor(clear)
   return (
-    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-      <Img
-        src={src}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          filter: `grayscale(${0.35 + gray * 0.65}) contrast(${1 + gray * 0.3}) brightness(1.02)`
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: `radial-gradient(circle, rgba(30,30,30,${0.85 * (1 - clear * 0.9)}) ${Math.max(0.4, dot * 0.42)}px, rgba(245,243,232,${0.9 * (1 - clear)}) ${Math.max(0.5, dot * 0.5)}px)`,
-          backgroundSize: `${dot}px ${dot}px`,
-          mixBlendMode: 'normal'
-        }}
-      />
-    </div>
+    <canvas
+      ref={canvasRef}
+      width={CLUE_PHOTO_W}
+      height={CLUE_PHOTO_H}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        display: 'block',
+        // cevap anında gray=0, contrast=1 → görüntüye HİÇ dokunulmaz (keskin, tam çözünürlük)
+        filter: gray > 0 || contrast !== 1 ? `grayscale(${gray}) contrast(${contrast})` : undefined
+      }}
+    />
   )
+}
+
+/* ------------------------------------------------------------------ */
+/* Efekt çizimleri (modül kapsamında — bileşen hook sırasını etkilemez) */
+/* ------------------------------------------------------------------ */
+
+type AvgFn = (bx: number, by: number, bw: number, bh: number) => Rgb
+
+/** Tabanı 1:1 keskin kopyala (yeniden örnekleme YOK → net, yumuşatmasız) */
+function drawSharp(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement): void {
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.globalAlpha = 1
+  ctx.drawImage(base, 0, 0)
+}
+
+/** PİKSELLİ: 48 → 24 → 12 → 6 → net; keskin kare bloklar, ızgaraya hizalı */
+function drawPixelEffect(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, avg: AvgFn, clear: number): void {
+  const block = pixelBlockFor(clear)
+  if (block <= 0) {
+    drawSharp(ctx, base)
+    return
+  }
+  // YALNIZCA bu efekt: yumuşatma kapalı (kare bloklar keskin kalsın)
+  ctx.imageSmoothingEnabled = false
+  for (let y = 0; y < CLUE_PHOTO_H; y += block) {
+    const bh = Math.min(block, CLUE_PHOTO_H - y)
+    for (let x = 0; x < CLUE_PHOTO_W; x += block) {
+      const bw = Math.min(block, CLUE_PHOTO_W - x)
+      const c = avg(x, y, bw, bh)
+      ctx.fillStyle = `rgb(${c.r},${c.g},${c.b})`
+      ctx.fillRect(x, y, bw, bh) // kenara taşmaz: son blok kırpılır
+    }
+  }
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+}
+
+const TAU = Math.PI * 2
+const HALFTONE_LEVELS = 12
+
+/** NOKTA BASKI: gerçek gazete tramı (şaşırtmalı ızgara, karanlığa oranlı nokta) */
+function drawHalftoneEffect(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, avg: AvgFn, clear: number): void {
+  // 1) kâğıt üstüne gri tonlamalı hafif altlık (gazete baskısı hissi)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.filter = 'grayscale(1) contrast(1.05)'
+  ctx.globalAlpha = 0.34
+  ctx.drawImage(base, 0, 0)
+  ctx.filter = 'none'
+  ctx.globalAlpha = 1
+
+  // 2) tram: hücre 14 → 5 px; noktalar küçülür, mürekkep seviyeleri kovalanır
+  const cell = halftoneCellFor(clear)
+  const alpha = halftoneInkAlpha(clear)
+  const paths: Path2D[] = []
+  for (let i = 0; i < HALFTONE_LEVELS; i++) paths.push(new Path2D())
+  const radiusFor: number[] = []
+  for (let i = 0; i < HALFTONE_LEVELS; i++) {
+    const darkness = (i + 0.5) / HALFTONE_LEVELS
+    radiusFor.push(halftoneDotRadius(cell, darkness, clear))
+  }
+  const win = Math.max(1, cell * 0.6)
+  let row = 0
+  for (let y = 0; y < CLUE_PHOTO_H; y += cell, row++) {
+    // şaşırtmalı ızgara: tek satırlar yarım hücre kayar (gerçek tram deseni)
+    const shift = row % 2 === 0 ? 0 : cell / 2
+    for (let x = -cell; x < CLUE_PHOTO_W + cell; x += cell) {
+      const cx = x + cell / 2 + shift
+      const cy = y + cell / 2
+      if (cx < -cell || cx > CLUE_PHOTO_W + cell) continue
+      const sx = Math.min(CLUE_PHOTO_W - win, Math.max(0, cx - win / 2))
+      const sy = Math.min(CLUE_PHOTO_H - win, Math.max(0, cy - win / 2))
+      const d = darknessOf(avg(sx, sy, win, win))
+      const level = Math.min(HALFTONE_LEVELS - 1, Math.max(0, Math.floor(d * HALFTONE_LEVELS)))
+      paths[level].moveTo(cx + radiusFor[level], cy)
+      paths[level].arc(cx, cy, radiusFor[level], 0, TAU)
+    }
+  }
+  ctx.fillStyle = INK
+  ctx.globalAlpha = alpha
+  for (let i = 0; i < HALFTONE_LEVELS; i++) ctx.fill(paths[i])
+  ctx.globalAlpha = 1
+
+  // 3) netleşme: fotoğraf tramın üstüne açılır (cross-fade) → cevapta tam net
+  const fade = halftonePhotoFade(clear)
+  if (fade > 0) {
+    ctx.globalAlpha = fade
+    drawSharp(ctx, base)
+    ctx.globalAlpha = 1
+  }
+}
+
+/** YAKIN KESİT: tam çözünürlükten kesit (2.6× → 1×), kenarlara taşmaz */
+function drawZoomEffect(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  natW: number,
+  natH: number,
+  clear: number,
+  seed: number
+): void {
+  const zoom = zoomScaleFor(clear)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  if (zoom <= 1.001) {
+    // tam görüntü: cover-fit 1:1 keskin kopya (taban üzerinden)
+    const r = coverRect(natW, natH, CLUE_PHOTO_W, CLUE_PHOTO_H)
+    ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, CLUE_PHOTO_W, CLUE_PHOTO_H)
+    return
+  }
+  // kesit merkezi fotoğrafa özgü ama deterministik (aynı kare = aynı görüntü)
+  const cx = 0.5 + (seed - 0.5) * 0.46
+  const cy = 0.44 + (((seed * 7) % 1) - 0.5) * 0.38
+  const r = zoomCropRect(natW, natH, zoom, cx, cy)
+  ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, CLUE_PHOTO_W, CLUE_PHOTO_H)
 }
 
 const PlaceholderPhoto: React.FC<{ T: Record<string, string>; clear: number }> = ({ T, clear }) => (

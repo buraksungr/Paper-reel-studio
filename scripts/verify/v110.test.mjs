@@ -81,7 +81,10 @@ const num = (src, re) => {
   ok(!/HintLine/.test(clue), 'yazılı ipucu kutusu tamamen kaldırıldı')
   ok(/const unblurSeconds = Math\.max\(2, Math\.min\(10, render\.unblurSeconds \?\? 5\)\)/.test(clue), 'süre ayarı 2..10 sn')
   ok(/\(frame - unblurStart\) \/ Math\.max\(1, Math\.round\(unblurSeconds \* fps\)\)/.test(clue), 'netleşme kare matematiği (önizleme = render)')
-  ok(/filter: `blur\(\$\{blurPx\}px\)`/.test(clue), 'gauss blur katmanı')
+  // v1.4.2: blur ORTA seviye (≤9 px) + overscan ile kenar hâlesi kırpılır
+  ok(/blur\(\$\{blurPx\}px\)/.test(clue), 'gauss blur katmanı')
+  ok(/const blurPx = blurPxFor\(clear\)/.test(clue) && /const overscan = blurOverscanFor\(blurPx\)/.test(clue), 'blur + overscan shared matematikten')
+  ok(/transform: `scale\(\$\{overscan\}\)`/.test(clue), 'blur katmanı büyütülür → soluk kenar hâlesi çerçeve dışında kırpılır')
   ok(/const photoClear = Math\.max\(unblur, revealEase\)/.test(clue), 'reveal ease ile birleşim')
   const safe = read('src/shared/safe.ts')
   ok(/unblurSeconds: Math\.max\(2, Math\.min\(10, asNumber\(r\.unblurSeconds, 5\)\)\)/.test(safe), 'sanitize 2..10 kıskacı')
@@ -124,8 +127,8 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.4.1' && /APP_VERSION = '1\.4\.1'/.test(ver), 'sürüm 1.4.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.4\.1/.test(ver), 'kurulum adı v1.4.1')
+  ok(pkg.version === '1.4.2' && /APP_VERSION = '1\.4\.2'/.test(ver), 'sürüm 1.4.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.4\.2/.test(ver), 'kurulum adı v1.4.2')
 }
 
 console.log(fail === 0 ? 'V110 OK — tüm kapılar yeşil' : `V110 FAIL (${fail})`)
