@@ -17,6 +17,7 @@ import { generateTextRouted } from './providerAdapters'
 import { normalizeAnswer } from '@shared/puzzle'
 import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
 import { normalizeContent } from '@shared/normalize'
+import { TEMPLATE_META } from '@shared/templateMeta'
 
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -78,6 +79,36 @@ function difficultyBlock(template: string, difficulty: string): string {
 - medium: Biraz düşündüren ama bilinen kelimeler.
 - hard: Daha az bilinen kelimeler, dolaylı tanımlar.
 - ultra: Niş/uzman seviye kelimeler, tanım ince bir ipucu versin.`
+    case 'proverb':
+      return `${head}
+- easy: Herkesin bildiği atasözleri; eksik kelime somut ve tahmini kolay.
+- medium: Bilinen atasözleri; eksik kelime biraz düşündürsün.
+- hard: Daha az tekrar edilen atasözleri/deyimler; eksik kelime soyut olabilir.
+- ultra: Nadir ama gerçek atasözleri/deyimler; eksik kelime ince anlam taşısın.`
+    case 'myth':
+      return `${head}
+- easy: Çok bilinen yaygın inanışlar; karar neredeyse bariz.
+- medium: Dengeli; yarısı şaşırtıcı olsun.
+- hard: Az bilinen ama doğrulanabilir olgular; karar sezgiyle bulunamasın.
+- ultra: Uzman seviye, şaşırtıcı ve doğrulanabilir olgular.`
+    case 'odd':
+      return `${head}
+- easy: Grup bariz (örn. meyveler arasında bir sebze).
+- medium: Grup biraz düşündürsün (meslekler, ülkeler…).
+- hard: İki olası grup gibi görünsün ama TEK doğru cevap olsun.
+- ultra: İnce ayrıma dayanan gruplar (dönemler, akımlar, alt türler).`
+    case 'anagram':
+      return `${head}
+- easy: 4-5 harfli çok bilinen kelimeler; kategori doğrudan.
+- medium: 5-6 harf; kategori biraz düşündürsün.
+- hard: 6-7 harfli daha az akla gelen kelimeler.
+- ultra: 7-8 harfli niş kelimeler; kategori ince bir ipucu versin.`
+    case 'match':
+      return `${head}
+- easy: Çok bilinen eşler (ülke-başkent gibi).
+- medium: Dengeli; bir-iki eş düşündürsün.
+- hard: Daha az bilinen eşler (eser-sanatçı, buluş-mucit).
+- ultra: Niş/uzman seviye eşler (element-sembol, terim-tanım).`
     case 'clue':
       return `${head}
 - easy: Neredeyse doğrudan, tek hamlede tanınan ipucu.
@@ -297,6 +328,160 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
   "photo": "",
   "entries": [
     { "id": "a1", "clue": "Kısa çengel ipucu", "answer": "CEVAP", "direction": "right" }
+  ]
+}`
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.5.0 — yedi yeni şablondan BEŞİNİN istemi                          */
+/* (Hızlı İşlem ve Bayrak Tanı TAMAMEN YERELDİR: prompt'u YOKTUR)       */
+/* ------------------------------------------------------------------ */
+
+function proverbPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe dil ve halk kültürü editörüsün. Instagram Reels için "ATASÖZÜ / DEYİM TAMAMLA" yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}" (boşsa genel atasözleri/deyimler)
+Atasözü sayısı: ${count}
+${difficultyBlock('proverb', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI atasözleri seç.` : ''}
+
+Kurallar:
+- YALNIZCA GERÇEK, yaygın bilinen Türk atasözleri veya deyimleri kullan. YENİ ATASÖZÜ UYDURMA, kalıpları değiştirme, karıştırma.
+- "prompt": atasözünün yarısı; eksik kelimenin yerine TAM OLARAK üç alt çizgi ("___") yaz.
+  Örnek: "Damlaya damlaya ___ olur"
+- "answer": eksik TEK kelime (büyük harfle, boşluksuz). Birden fazla kelimelik boşluk YASAK.
+- Eksik kelime atasözünün içinde YALNIZCA BİR KEZ geçmeli; aynı kelime başka yerde tekrar ediyorsa o atasözünü seçme.
+- "prompt" metninde cevap kelimesi HİÇBİR biçimde (kök/çekim olarak da) geçmemeli.
+- Atasözü kısa olsun: "prompt" en fazla 60 karakter.
+- Mümkünse daha önce kullanılmamış kalıpları tercih et; aynı atasözünü tekrar etme.
+- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "ATASÖZÜ TAMAMLA").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "prompt": "Damlaya damlaya ___ olur", "answer": "GÖL" }
+  ]
+}`
+}
+
+function mythPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  const half = Math.max(1, Math.round(count / 2))
+  return `Sen bir Türkçe doğruluk kontrolü (fact-check) editörüsün. Instagram Reels için "MİT Mİ, GERÇEK Mİ?" yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+İddia sayısı: ${count} (yaklaşık ${half} tanesi GERÇEK, kalanı MİT olsun — denge zorunlu)
+${difficultyBlock('myth', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI iddialar kur.` : ''}
+
+Kurallar:
+- "claim": KISA iddia cümlesi, en fazla 70 karakter, en fazla 10 kelime. Reels ekranına sığmalı.
+- "verdict": "true" (gerçek) veya "myth" (mit). Başka değer YASAK.
+- "note": ZORUNLU, EN FAZLA BİR CÜMLE (en fazla 90 karakter). Kararla ÇELİŞMEMELİ;
+  iddiayı tekrar etmek yerine nedenini/kaynağını kısa belirt.
+- YALNIZCA doğrulanabilir, ana akım ve tartışmasız bilgiler kullan.
+  YASAK: siyasi, dini, etnik, güncel polemik konuları; tıbbi tavsiye/doz/tedavi iddiaları;
+  "bazen", "genelde" gibi muğlak yargılar; kaynak gösterilemeyen şehir efsaneleri.
+- "claim" içinde "gerçek", "mit", "doğru", "yanlış" kelimelerini KULLANMA (cevabı sızdırmasın).
+- Aynı iddiayı tekrar etme; konular çeşitli olsun.
+- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "MİT Mİ GERÇEK Mİ?").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "claim": "Kısa iddia cümlesi.", "verdict": "true", "note": "Tek cümlelik açıklama." }
+  ]
+}`
+}
+
+function oddPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe bulmaca editörüsün. Instagram Reels için "FARKLI OLANI BUL" yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Set sayısı: ${count}
+${difficultyBlock('odd', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI kelimeler seç.` : ''}
+
+Kurallar:
+- Her sette TAM 4 kelime olur: ÜÇÜ aynı gruba aittir, DÖRDÜNCÜSÜ açıkça farklı gruptandır.
+- TEK bir doğru cevap olmalı; set ASLA belirsiz olmamalı (iki kelime de farklı sayılabiliyorsa o seti kullanma).
+  Örnek doğru set: Mozart, Bach, Chopin / Picasso (grup: Besteciler).
+- "words": 4 kısa kelime (her biri en fazla 14 karakter). Ekrana sığmalı, taşma olmamalı.
+- "oddIndex": farklı olanın 0 tabanlı sırası (0-3). Konum setler arasında DEĞİŞSİN (hepsi aynı sırada olmasın).
+- "group": üç ortak kelimenin grup adı, en fazla 20 karakter (örn. "Besteciler").
+  Grup adı farklı olan kelimeyi İÇERMEMELİ ve cevabı doğrudan söylememeli.
+- Kelimeler Türkçe karakterleri doğru kullanmalı (ç, ğ, ı, İ, ö, ş, ü).
+- Aynı seti/kelimeleri tekrar etme.
+- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "FARKLI OLANI BUL").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "words": ["Mozart", "Bach", "Chopin", "Picasso"], "oddIndex": 3, "group": "Besteciler" }
+  ]
+}`
+}
+
+function anagramPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe kelime oyunu editörüsün. Instagram Reels için "KARIŞIK HARFLER" (anagram) yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Kelime sayısı: ${count}
+${difficultyBlock('anagram', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI kelimeler seç.` : ''}
+
+Kurallar:
+- "word": TEK kelime, 4 ile 8 HARF arasında (Türkçe harfler Ç, Ğ, İ, I, Ö, Ş, Ü ayrı harftir ve doğru yazılmalı).
+  Boşluk, tire, rakam, yabancı karakter YASAK. Büyük harfle yaz (örn. "KİTAP").
+- "category": kısa kategori ipucu, en fazla 20 karakter (örn. "Meyve", "Meslek").
+  Kategori ipucu CEVAP KELİMESİNİ İÇEREMEZ (ne tam ne kök olarak).
+- Karışık harfleri SEN ÜRETME: uygulama karıştırmayı kendisi yapar ("scrambled" alanını boş bırak).
+- Kelimeler konuya uygun ve tek anlamlı olsun; aynı kelimeyi tekrar etme.
+- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "KARIŞIK HARFLER").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "word": "KİTAP", "category": "Okunan nesne", "scrambled": "" }
+  ]
+}`
+}
+
+function matchPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe bilgi yarışması editörüsün. Instagram Reels için "EŞLEŞTİR" yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}"
+Set sayısı: ${count} (her set TEK sorudur)
+${difficultyBlock('match', difficulty)}
+${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI eşler seç.` : ''}
+
+Kurallar:
+- Her sette TAM 4 çift olur ("pairs": 4 öğe). Sol öğe ile sağ öğe birbirinin TEK doğru eşidir.
+- Eşleştirme türü konuya uygun olsun: ülke-başkent, eser-sanatçı, bilim insanı-buluş, element-sembol, terim-tanım…
+- "category": setin eşleştirme türü, en fazla 24 karakter (örn. "Ülke — Başkent").
+- "left" ve "right" metinleri KISA olmalı (her biri en fazla 22 karakter); sütunlardan taşmamalı,
+  mobil ekranda (360-430 px) tek satırda okunabilmeli.
+- Set içinde aynı öğe iki kez kullanılamaz; hiçbir öğe birden fazla eşe uymamalı (belirsizlik YASAK).
+- Sağ sütunun karışık sırasını SEN ÜRETME: uygulama karıştırır ("rightOrder" alanını yazma).
+- Aynı seti/eşleri tekrar etme.
+- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "EŞLEŞTİR").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    {
+      "category": "Ülke — Başkent",
+      "pairs": [
+        { "left": "Fransa", "right": "Paris" },
+        { "left": "Japonya", "right": "Tokyo" },
+        { "left": "Mısır", "right": "Kahire" },
+        { "left": "Kanada", "right": "Ottawa" }
+      ]
+    }
   ]
 }`
 }
@@ -886,7 +1071,8 @@ export function registerContentHandlers(store: SettingsStore) {
     if (configuredProviders(creds).length === 0) {
       return { ok: false, error: 'Yapılandırılmış sağlayıcı yok. Ayarlar → Sağlayıcılar bölümünden en az bir ücretsiz API anahtarı ekleyin (Gemini / Groq / OpenRouter / Cloudflare).' }
     }
-    const countMax = req.template === 'passaparola' ? 28 : req.template === 'shell' ? 3 : 12
+    // v1.5.0: üst sınır şablon kayıt defterinden (yeni şablonlar dahil)
+    const countMax = TEMPLATE_META[req.template]?.maxCount ?? (req.template === 'passaparola' ? 28 : req.template === 'shell' ? 3 : 12)
     const count = Math.max(1, Math.min(countMax, Math.round(req.count || 5)))
     const topic = (req.topic || '').trim() || 'genel kültür'
     const prompts: Record<string, (t: string, c: number, d?: string, n?: number) => string> = {
@@ -897,7 +1083,14 @@ export function registerContentHandlers(store: SettingsStore) {
       shell: shellPrompt,
       clue: cluePrompt,
       arrowword: arrowwordPrompt,
-      passaparola: passaparolaPrompt
+      passaparola: passaparolaPrompt,
+      // v1.5.0: yapay zekâ ile üretilen beş yeni şablon
+      // (math + flag YERELDİR: store.generateLocal, 0 API çağrısı)
+      proverb: proverbPrompt,
+      myth: mythPrompt,
+      odd: oddPrompt,
+      anagram: anagramPrompt,
+      match: matchPrompt
     }
     const difficulty = req.difficulty ?? 'medium'
     const lang = req.language ?? settings.language ?? 'tr'
@@ -964,7 +1157,13 @@ export function registerContentHandlers(store: SettingsStore) {
         shell: normalizeShell,
         clue: normalizeClue,
         arrowword: normalizeArrowword,
-        passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr')
+        passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr'),
+        // v1.5.0: yeni şablonlar ortak normalizeContent üzerinden geçer
+        proverb: (o: unknown) => normalizeContent('proverb', o) as AnyProjectContent,
+        myth: (o: unknown) => normalizeContent('myth', o) as AnyProjectContent,
+        odd: (o: unknown) => normalizeContent('odd', o) as AnyProjectContent,
+        anagram: (o: unknown) => normalizeContent('anagram', o) as AnyProjectContent,
+        match: (o: unknown) => normalizeContent('match', o) as AnyProjectContent
       }
       const normalized = (normalizers[req.template] ?? normalizeQuiz)(effectiveParsed)
       // v1.2.0: ORTAK DOĞRULAMA KATMANI — hangi sağlayıcı yanıtlarsa yanıtlasın
@@ -1051,7 +1250,13 @@ export function registerContentHandlers(store: SettingsStore) {
         shell: ['rounds', 1],
         clue: ['items', 1],
         arrowword: ['entries', 3],
-        passaparola: ['rounds', 3]
+        passaparola: ['rounds', 3],
+        // v1.5.0: yeni şablonlar (en az 1 öğe; eksikler store'da tamamlanır)
+        proverb: ['items', 1],
+        myth: ['items', 1],
+        odd: ['items', 1],
+        anagram: ['items', 1],
+        match: ['items', 1]
       }
       const [key, min] = minLen[req.template] ?? ['questions', 1]
       if (len(key) < min) {

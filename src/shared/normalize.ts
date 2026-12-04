@@ -8,6 +8,12 @@ import { sfxChoiceFor, type SfxCategory } from './sfx'
 import { balanceDuelSides } from './duelBalance'
 import { validateDuelItems } from './duelValidation'
 import { PROVIDER_IDS } from './providers'
+import { normalizeAnagramItem, trUpperWord } from './anagram'
+import { normalizeMatchItem, MATCH_PAIRS } from './matching'
+import { canonicalExpression, evaluateExpression, isValidMathResult, spokenForExpression } from './mathGen'
+import { resolveCountry, COUNTRY_BY_CODE } from './flags'
+import { effectLabelKey } from './clueEffects'
+import { TEMPLATE_META } from './templateMeta'
 import type { ProviderId, RoutingMode } from './providers'
 import type {
   AppSettings,
@@ -27,7 +33,20 @@ import type {
   RenderSettings,
   ShellProjectContent,
   SyncedAudio,
-  TemplateId
+  TemplateId,
+  MythVerdict,
+  ProverbProjectContent,
+  MythProjectContent,
+  OddProjectContent,
+  MathProjectContent,
+  AnagramProjectContent,
+  MatchProjectContent,
+  FlagProjectContent,
+  OddItem,
+  ProverbItem,
+  MathItem,
+  MythItem,
+  FlagItem
 } from './types'
 
 const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
@@ -377,6 +396,225 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
   return out
 }
 
+/* ------------------------------------------------------------------ */
+/* v1.5.0 — yedi yeni şablonun normalizasyonu                           */
+/* ------------------------------------------------------------------ */
+
+/** Türkçe-duyarsız küçük harf anahtar (boşluk/noktalama korunur) */
+const trLower = (v: string): string => String(v || '').toLocaleLowerCase('tr-TR')
+
+/** Atasözü / Deyim Tamamla: eksik kelime tek kelimedir, "___" bir kez geçer */
+export function normalizeProverbContent(raw: unknown): ProverbProjectContent {
+  const c = asRecord(raw)
+  const items: ProverbItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.proverb.maxCount)) {
+    let prompt = String(r.prompt ?? r.text ?? '').replace(/\s+/g, ' ').trim()
+    let answer = trUpperWord(String(r.answer ?? '').replace(/\s+/g, ''))
+    if (!prompt) continue
+    // "___" eksikse cevap kelimesinin geçtiği yeri boşluğa çevir
+    if (!prompt.includes('___')) {
+      if (answer) {
+        const lower = trLower(prompt)
+        const needle = trLower(answer)
+        const at = lower.indexOf(needle)
+        if (at >= 0) prompt = `${prompt.slice(0, at)}___${prompt.slice(at + answer.length)}`
+      }
+      if (!prompt.includes('___')) {
+        // cevap metnin sonunda: "... kelime" → "... ___"
+        const words = prompt.split(' ')
+        answer = answer || trUpperWord(words[words.length - 1] ?? '')
+        words[words.length - 1] = '___'
+        prompt = words.join(' ')
+      }
+    }
+    if (!answer) continue
+    // eksik kelime TEK kelime olmalı ve boşluk YALNIZCA bir kez geçmeli
+    if (/\s/.test(answer)) continue
+    if (prompt.split('___').length - 1 !== 1) continue
+    if (prompt.length > 110) prompt = prompt.slice(0, 110)
+    // cevap başka yerde sızdırılmasın: kelime tekrar geçiyorsa öğe geçersizdir
+    if (trLower(prompt).includes(trLower(answer))) continue
+    items.push({ id: asString(r.id, `pv-${items.length + 1}-${answer.length}`), prompt, answer, note: asString(r.note, '') || undefined })
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.proverb.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Mit mi Gerçek mi — karar + zorunlu tek cümle açıklama */
+export function normalizeMythContent(raw: unknown): MythProjectContent {
+  const c = asRecord(raw)
+  const items: MythItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.myth.maxCount)) {
+    const claim = String(r.claim ?? r.text ?? r.prompt ?? '').replace(/\s+/g, ' ').trim()
+    if (!claim) continue
+    const verdict = verdictOf(r.verdict ?? r.answer ?? r.result)
+    if (!verdict) continue
+    let note = String(r.note ?? r.explanation ?? r.aciklama ?? '').replace(/\s+/g, ' ').trim()
+    // açıklama ZORUNLU; en fazla bir cümle (ikinci cümle atılır)
+    const sentences = note.split(/(?<=[.!?])\s+/).filter(Boolean)
+    if (sentences.length > 1) note = sentences[0]
+    if (note.length > 150) note = note.slice(0, 150)
+    if (!note) continue
+    // açıklama kararla çelişmesin (basit tutarlılık denetimi)
+    if (contradicts(note, verdict)) continue
+    items.push({ id: asString(r.id, `my-${items.length + 1}-${claim.length}`), claim: claim.slice(0, 120), verdict, note })
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.myth.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+function verdictOf(value: unknown): MythVerdict | null {
+  const v = trLower(String(value ?? '').trim())
+  if (!v) return null
+  if (['gerçek', 'gercek', 'doğru', 'dogru', 'true', 'fact', 'gerçek mi', '1', 'evet'].includes(v)) return 'true'
+  if (['mit', 'yanlış', 'yanlis', 'false', 'myth', '0', 'hayır', 'hayir'].includes(v)) return 'myth'
+  return null
+}
+
+function contradicts(note: string, verdict: MythVerdict): boolean {
+  const n = trLower(note)
+  const mythWords = ['yanlıştır', 'yanlistir', 'doğru değildir', 'dogru degildir', 'gerçek değildir', 'gercek degildir', 'mit']
+  const factWords = ['doğrudur', 'dogrudur', 'gerçektir', 'gercektir', 'kanıtlanmıştır', 'kanitlanmistir']
+  const hasMyth = mythWords.some((w) => n.includes(w))
+  const hasFact = factWords.some((w) => n.includes(w))
+  if (verdict === 'true') return hasMyth && !hasFact
+  return hasFact && !hasMyth
+}
+
+/** Farklı Olanı Bul — tam 4 kelime, tek doğru cevap, grup adı */
+export function normalizeOddContent(raw: unknown): OddProjectContent {
+  const c = asRecord(raw)
+  const items: OddItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.odd.maxCount)) {
+    const rawWords = Array.isArray(r.words)
+      ? r.words.map((w) => String(w ?? '').trim()).filter(Boolean)
+      : [r.word1, r.word2, r.word3, r.word4, r.kelime1, r.kelime2, r.kelime3, r.kelime4]
+          .map((w) => String(w ?? '').trim())
+          .filter(Boolean)
+    if (rawWords.length !== 4) continue
+    const words = rawWords.map((w) => w.replace(/\s+/g, ' ').slice(0, 22))
+    // kelimeler birbirinden farklı olmalı (belirsizlik yaratmasın)
+    if (new Set(words.map((w) => trLower(w))).size !== 4) continue
+    // "Farklı Olan" sütunu kelime ya da 1–4 numarası olabilir
+    const oddRaw = r.oddIndex ?? r.odd ?? r.farkli ?? r.farklı ?? r.answer
+    let oddIndex = Number(oddRaw)
+    if (!Number.isInteger(oddIndex) || oddIndex < 0) {
+      const byName = words.findIndex((w) => trLower(w) === trLower(String(oddRaw ?? '')))
+      const byOneBased = Number(oddRaw)
+      oddIndex = byName >= 0 ? byName : Number.isInteger(byOneBased) && byOneBased >= 1 && byOneBased <= 4 ? byOneBased - 1 : -1
+    } else if (oddIndex === 4) {
+      oddIndex = 3
+    }
+    if (oddIndex < 0 || oddIndex > 3) continue
+    const group = String(r.group ?? r.grup ?? r.groupName ?? '').trim().slice(0, 24)
+    if (!group) continue
+    items.push({
+      id: asString(r.id, `od-${items.length + 1}-${group.length}`),
+      words: words as [string, string, string, string],
+      oddIndex,
+      group
+    })
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.odd.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Hızlı İşlem — sonuç her zaman kodda YENİDEN hesaplanır ve doğrulanır */
+export function normalizeMathContent(raw: unknown): MathProjectContent {
+  const c = asRecord(raw)
+  const items: MathItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.math.maxCount)) {
+    const expression = String(r.expression ?? r.text ?? r.islem ?? r.işlem ?? '')
+    const computed = evaluateExpression(expression)
+    if (!isValidMathResult(computed)) continue
+    const canon = canonicalExpression(expression)
+    items.push({
+      id: asString(r.id, `mt-${items.length + 1}-${computed}`),
+      expression: `${canon} = ?`,
+      answer: computed,
+      // okunuş her zaman koddan üretilir (TTS doğru Türkçe sayı okur)
+      spoken: spokenForExpression(canon)
+    })
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.math.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Karışık Harfler — 4–8 harf, karışık dizilim asla kelimenin kendisi değil */
+export function normalizeAnagramContent(raw: unknown): AnagramProjectContent {
+  const c = asRecord(raw)
+  const items = asArray<Record<string, unknown>>(c.items)
+    .slice(0, TEMPLATE_META.anagram.maxCount)
+    .map((r, i) => normalizeAnagramItem(r, i))
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+  return {
+    title: asString(c.title, TEMPLATE_META.anagram.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Eşleştir — 4 çift (1 set = 1 soru), sağ sütun sabit noktasız karışık */
+export function normalizeMatchContent(raw: unknown): MatchProjectContent {
+  const c = asRecord(raw)
+  const items = asArray<Record<string, unknown>>(c.items)
+    .slice(0, TEMPLATE_META.match.maxCount)
+    .map((r, i) => normalizeMatchItem(r, i))
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+  return {
+    title: asString(c.title, TEMPLATE_META.match.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Bayrak Tanı — ülke adı/kodu katalogdan doğrulanır (resmî ülke bayrakları) */
+export function normalizeFlagContent(raw: unknown): FlagProjectContent {
+  const c = asRecord(raw)
+  const items: FlagItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.flag.maxCount)) {
+    const codeRaw = trLower(String(r.code ?? r.kod ?? r.countryCode ?? '').trim()).replace(/[^a-z-]/g, '')
+    const nameRaw = String(r.country ?? r.ulke ?? r.ülke ?? r.name ?? '').trim()
+    const entry = (codeRaw && COUNTRY_BY_CODE[codeRaw]) || resolveCountry(nameRaw) || resolveCountry(codeRaw)
+    if (!entry) continue
+    const effect = effectLabelKey(r.effect)
+    items.push({
+      id: asString(r.id, `fl-${items.length + 1}-${entry.code}`),
+      code: entry.code,
+      country: entry.country,
+      countryEn: entry.countryEn,
+      effect
+    })
+  }
+  // aynı ülke bir içerikte iki kez çıkamaz
+  const seen = new Set<string>()
+  const unique = items.filter((it) => (seen.has(it.code) ? false : (seen.add(it.code), true)))
+  return {
+    title: asString(c.title, TEMPLATE_META.flag.titleTr).toLocaleUpperCase('tr-TR'),
+    items: unique,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
 /** Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır. */
 export function normalizeContent(template: TemplateId, raw: unknown): never {
   switch (template) {
@@ -394,6 +632,23 @@ export function normalizeContent(template: TemplateId, raw: unknown): never {
       return normalizeArrowwordContent(raw) as never
     case 'passaparola':
       return normalizePassaparolaContent(raw) as never
+    case 'clue':
+      return normalizeClueContent(raw) as never
+    // v1.5.0: yedi yeni şablon
+    case 'proverb':
+      return normalizeProverbContent(raw) as never
+    case 'myth':
+      return normalizeMythContent(raw) as never
+    case 'odd':
+      return normalizeOddContent(raw) as never
+    case 'math':
+      return normalizeMathContent(raw) as never
+    case 'anagram':
+      return normalizeAnagramContent(raw) as never
+    case 'match':
+      return normalizeMatchContent(raw) as never
+    case 'flag':
+      return normalizeFlagContent(raw) as never
     default:
       return normalizeClueContent(raw) as never
   }

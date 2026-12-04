@@ -12,10 +12,16 @@ import type {
   QuizQuestion,
   ShellSpeed
 } from '@shared/types'
-import { audioMapFor, useStudio, voiceItemsFor } from '../store'
+import { audioMapFor, contentFor, useStudio, voiceItemsFor } from '../store'
+import { TEMPLATE_META, NEW_TEMPLATE_IDS, defaultCountFor } from '@shared/templateMeta'
+import { evaluateExpression, spokenForExpression, verifyMathPair } from '@shared/mathGen'
+import { COUNTRIES, resolveCountry } from '@shared/flags'
+import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } from '@shared/anagram'
+import { derangement, isValidRightOrder } from '@shared/matching'
+import { offlineProverbItems } from '@shared/proverbs'
 import { SPREADSHEET_ACCEPT, readSpreadsheetRows } from '../importSpreadsheet'
 import { scriptLineLabel } from '../scriptLabels'
-import type { Difficulty, TempoMode } from '@shared/types'
+import type { Difficulty, TemplateId, TempoMode, ProverbItem, MythItem, OddItem, MathItem, AnagramItem, MatchItem, FlagItem } from '@shared/types'
 import { SFX_CATALOG, SFX_DEFAULTS, type SfxCategory } from '@shared/sfx'
 
 const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
@@ -26,6 +32,9 @@ const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
 ]
 
 const uid = () => Math.random().toString(36).slice(2, 9)
+
+/** v1.5.0: yeni şablonlar (sayı sınırları/etiketleri kayıt defterinden) */
+const NEW_TEMPLATES = NEW_TEMPLATE_IDS as TemplateId[]
 
 /** v1.0.6: Tempo seçenekleri (Dengeli varsayılan; Hızlı ~-%20, Yavaş ~+%25) */
 const TEMPOS: Array<{ id: TempoMode; tr: string; en: string }> = [
@@ -127,7 +136,7 @@ const ContentTools: React.FC = () => {
 }
 
 export const RightPanel: React.FC = () => {
-  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate, partCount, setPartCount, exportCover, cover, cancelSynth } =
+  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, generateLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate, partCount, setPartCount, exportCover, cover, cancelSynth } =
     useStudio()
   const applyImportMatrix = useStudio((s) => s.applyImportMatrix)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -138,14 +147,16 @@ export const RightPanel: React.FC = () => {
   const en = settings.language === 'en'
 
   // Şablon başına öğe sayısı sınırları (başka şablondan kalan değer kırpılır)
+  // v1.5.0: sınırlar + varsayılanlar TEMPLATE_META kayıt defterinden gelir
   useEffect(() => {
-    if (template === 'shell') setCount((c) => Math.min(3, Math.max(1, c)))
+    if (template === 'passaparola') setCount((c) => Math.min(MAX_WHEEL_SIZE, Math.max(MIN_WHEEL_SIZE, c)))
     else if (template === 'arrowword') setCount((c) => Math.min(10, Math.max(3, c)))
-    else if (template === 'passaparola') setCount((c) => Math.min(MAX_WHEEL_SIZE, Math.max(MIN_WHEEL_SIZE, c)))
+    else if (NEW_TEMPLATES.includes(template)) setCount(defaultCountFor(template))
     else setCount((c) => Math.min(12, Math.max(1, c)))
   }, [template])
 
-  const countLabel =
+  const meta = TEMPLATE_META[template]
+  const countLabel = NEW_TEMPLATES.includes(template) ? (en ? meta.countLabelEn : meta.countLabelTr) :
     template === 'crossword' || template === 'arrowword'
       ? 'Kelime sayısı'
       : template === 'passaparola'
@@ -153,8 +164,10 @@ export const RightPanel: React.FC = () => {
         : template === 'clue'
           ? 'Kupür sayısı'
           : 'Öğe sayısı'
-  const countMax = template === 'shell' ? 3 : template === 'arrowword' ? 10 : template === 'passaparola' ? MAX_WHEEL_SIZE : 12
-  const countMin = template === 'passaparola' ? MIN_WHEEL_SIZE : 1
+  const countMax = NEW_TEMPLATES.includes(template) ? meta.maxCount : template === 'shell' ? 3 : template === 'arrowword' ? 10 : template === 'passaparola' ? MAX_WHEEL_SIZE : 12
+  const countMin = NEW_TEMPLATES.includes(template) ? meta.minCount : template === 'passaparola' ? MIN_WHEEL_SIZE : 1
+  /** v1.5.0: Hızlı İşlem + Bayrak Tanı yereldir (API/internet yok, ₺0) */
+  const localTemplate = template === 'math' || template === 'flag'
 
   const difficultySegmented = (
     <div className="segmented" style={{ width: '100%' }}>
@@ -175,7 +188,81 @@ export const RightPanel: React.FC = () => {
   return (
     <div className="col">
       <div className="card">
-        {template === 'shell' ? (
+        {localTemplate ? (
+          /* v1.5.0: HIZLI İŞLEM + BAYRAK TANI — TAMAMEN YEREL ÜRETİM (₺0) */
+          <>
+            <h2>{en ? 'Local Generation (no API)' : 'Yerel Üretim (API çağrısı yok)'}</h2>
+            <p className="hint">
+              {template === 'math'
+                ? en
+                  ? 'Quick Math is generated LOCALLY: no internet, no API call, zero cost. Difficulty sets the operation type and number range; every result is computed and verified in code (positive whole numbers, exact division, no repeated problem).'
+                  : 'Hızlı İşlem TAMAMEN YEREL üretilir: internet ve API çağrısı yok, maliyet ₺0. Zorluk; işlem türünü ve sayı aralığını belirler. Her sonuç kodda hesaplanır ve doğrulanır (pozitif tam sayı, tam bölünme, tekrar eden işlem yok).'
+                : en
+                  ? 'Guess the Flag uses flags BUNDLED with the app (MIT-licensed flag-icons, rasterized at 1200×900): no internet, no API call, zero cost. Difficulty selects the country pool (Hard/Ultra = lesser-known and look-alike flags); no country repeats.'
+                  : 'Bayrak Tanı, uygulamayla BİRLİKTE PAKETLENEN bayrakları kullanır (MIT lisanslı flag-icons, 1200×900 raster): internet ve API çağrısı yok, maliyet ₺0. Zorluk ülke havuzunu seçer (Zor/Ultra = az bilinen + birbirine benzeyen bayraklar); ülke tekrar etmez.'}
+            </p>
+            <label className="label">{countLabel}</label>
+            <input
+              type="number"
+              min={countMin}
+              max={countMax}
+              value={count}
+              onChange={(e) => setCount(Math.min(countMax, Math.max(countMin, Number(e.target.value) || countMin)))}
+            />
+            <label className="label">{en ? 'Difficulty' : 'Zorluk Seviyesi'}</label>
+            {difficultySegmented}
+            <p className="hint">
+              {template === 'math'
+                ? en
+                  ? 'Easy: 2-digit add/subtract · Medium: multiply + exact divide · Hard: 3-digit + two operations · Ultra: parenthesized mixed operations.'
+                  : 'Kolay: 2 basamaklı toplama/çıkarma · Orta: çarpma + tam bölme · Zor: 3 basamaklı + iki işlemli · Ultra Zor: parantezli karışık işlemler.'
+                : en
+                  ? 'Easy: very well-known countries · Medium: known · Hard: lesser-known + look-alikes · Ultra: rare and confusable flags.'
+                  : 'Kolay: çok bilinen ülkeler · Orta: bilinen · Zor: az bilinen + benzer bayraklar · Ultra Zor: nadir ve karıştırılabilir bayraklar.'}
+            </p>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn primary block" onClick={() => generateLocal(count, difficulty)}>
+                {en ? '⚡ Generate locally' : '⚡ Yerel Olarak Üret'}
+              </button>
+            </div>
+            {/* Template Yükle: yerel şablonlarda da çalışır (xlsx/xls/csv) */}
+            <button
+              className="btn block"
+              style={{ marginTop: 6 }}
+              onClick={() => fileRef.current?.click()}
+              title={en ? 'Build content from xlsx / xls / csv rows' : 'xlsx / xls / csv satırlarından şablon içeriği kur'}
+            >
+              {en ? '⤒ Load Template (xlsx / xls / csv)' : '⤒ Template Yükle (xlsx / xls / csv)'}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={SPREADSHEET_ACCEPT}
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                void (async () => {
+                  try {
+                    const rows = await readSpreadsheetRows(f)
+                    // v1.4.1: dosya adı başlık/konu olarak KULLANILMAZ
+                    await applyImportMatrix(rows)
+                  } catch (err) {
+                    useStudio.setState({ toast: `Dosya okunamadı: ${err instanceof Error ? err.message : String(err)}` })
+                  }
+                })()
+              }}
+            />
+            {lastGen ? (
+              <button className="btn block" style={{ marginTop: 6 }} onClick={() => generateLocal(count, difficulty)}>
+                {en ? '↻ Generate again (different items)' : '↻ Yeniden Üret (farklı öğeler)'}
+              </button>
+            ) : null}
+            {genNotice ? <div className="ok-line">{genNotice}</div> : null}
+            {generateError ? <div className="err">{generateError}</div> : null}
+          </>
+        ) : template === 'shell' ? (
           <>
             <h2>Koreografi Üret (Yerel)</h2>
             <p className="hint">
@@ -200,7 +287,7 @@ export const RightPanel: React.FC = () => {
           </>
         ) : (
           <>
-            <h2>Gemini ile İçerik Üret</h2>
+            <h2>{NEW_TEMPLATES.includes(template) ? (en ? 'Generate with AI (provider pool + auto-failover)' : 'Yapay Zekâ ile Üret (sağlayıcı havuzu + otomatik devir)') : 'Gemini ile İçerik Üret'}</h2>
             <label className="label">Konu / Kategori</label>
             <input type="text" value={topic} placeholder="örn. Türk Kahvesi Kültürü" onChange={(e) => setTopic(e.target.value)} />
             <label className="label">{countLabel}</label>
@@ -252,6 +339,17 @@ export const RightPanel: React.FC = () => {
             {lastGen ? (
               <button className="btn block" style={{ marginTop: 6 }} disabled={generating} onClick={regenerate}>
                 {en ? '↻ Regenerate (different questions)' : '↻ Yeniden Üret (farklı sorular)'}
+              </button>
+            ) : null}
+            {/* v1.5.0: Atasözü Tamamla — ÇEVRIMDIŞI 100+ atasözü listesi (₺0, internetsiz) */}
+            {template === 'proverb' ? (
+              <button
+                className="btn block"
+                style={{ marginTop: 6 }}
+                title={en ? `Fill from the bundled offline list (${offlineProverbItems().length} proverbs, no API call)` : `Paket içindeki çevrimdışı listeden doldur (${offlineProverbItems().length} atasözü, API çağrısı yok)`}
+                onClick={() => generateLocal(count, difficulty)}
+              >
+                {en ? '⚡ Fill from offline proverb list' : '⚡ Çevrimdışı Atasözü Listesinden Doldur'}
               </button>
             ) : null}
             {!settings.apiKey ? <p className="hint">Gemini üretimi için soldaki Ayarlar bölümüne API anahtarı ekleyin.</p> : null}
@@ -339,8 +437,9 @@ export const RightPanel: React.FC = () => {
             : 'Ses klibi olmayan ekranların otomatik beklemelerini yönetir: soru 1,1-2,2 sn, cevap 1,7-2,2 sn, giriş 1,6-1,9 sn, CTA 2,3-2,6 sn (Dengeli).'}
         </p>
 
-        {/* v1.1.0: Ünlüyü Tanı — kademeli netleşme süresi (önizleme = MP4) */}
-        {template === 'clue' ? (
+        {/* v1.1.0: Ünlüyü Tanı — kademeli netleşme süresi (önizleme = MP4)
+            v1.5.0: Bayrak Tanı aynı efekt altyapısını kullanır → aynı seçici */}
+        {template === 'clue' || template === 'flag' ? (
           <>
             <label className="label" style={{ marginTop: 12 }}>{en ? 'Unblur duration (s)' : 'Netleşme süresi (sn)'}</label>
             <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Unblur duration' : 'Netleşme süresi'}>
@@ -423,6 +522,14 @@ export const RightPanel: React.FC = () => {
         {template === 'clue' ? <ClueEditor /> : null}
         {template === 'arrowword' ? <ArrowwordEditor /> : null}
         {template === 'passaparola' ? <PassaparolaEditor /> : null}
+        {/* v1.5.0: yedi yeni şablonun editörleri */}
+        {template === 'proverb' ? <ProverbEditor /> : null}
+        {template === 'myth' ? <MythEditor /> : null}
+        {template === 'odd' ? <OddEditor /> : null}
+        {template === 'math' ? <MathEditor /> : null}
+        {template === 'anagram' ? <AnagramEditor /> : null}
+        {template === 'match' ? <MatchEditor /> : null}
+        {template === 'flag' ? <FlagEditor /> : null}
       </div>
 
       <div className="card">
@@ -667,56 +774,13 @@ const ScriptPanel: React.FC = () => {
  * güvenle başlığa / Orta seviyeye düşer.
  */
 const IntroFields: React.FC = () => {
-  const {
-    template,
-    settings,
-    quiz,
-    setQuiz,
-    crossword,
-    setCrossword,
-    duel,
-    setDuel,
-    order,
-    setOrder,
-    shell,
-    setShell,
-    clue,
-    setClue,
-    arrowword,
-    setArrowword,
-    passaparola,
-    setPassaparola
-  } = useStudio()
+  // v1.5.0: GENEL intro alanları — her şablonun kendi yuvasına patchContent ile yazar
+  const template = useStudio((s) => s.template)
+  const settings = useStudio((s) => s.settings)
+  const cur = useStudio((s) => contentFor(s as never) as unknown as { title?: string; introTopic?: string; introDifficulty?: Difficulty })
+  const patch = useStudio((s) => s.patchContent)
+  void template
   const en = settings.language === 'en'
-  const cur = ({ quiz, crossword, duel, order, shell, clue, arrowword, passaparola } as Record<string, { title?: string; introTopic?: string; introDifficulty?: Difficulty }>)[template]
-  const patch = (p: { introTopic?: string; introDifficulty?: Difficulty }) => {
-    switch (template) {
-      case 'quiz':
-        setQuiz({ ...quiz, ...p })
-        break
-      case 'crossword':
-        setCrossword({ ...crossword, ...p })
-        break
-      case 'duel':
-        setDuel({ ...duel, ...p })
-        break
-      case 'order':
-        setOrder({ ...order, ...p })
-        break
-      case 'shell':
-        setShell({ ...shell, ...p })
-        break
-      case 'clue':
-        setClue({ ...clue, ...p })
-        break
-      case 'arrowword':
-        setArrowword({ ...arrowword, ...p })
-        break
-      case 'passaparola':
-        setPassaparola({ ...passaparola, ...p })
-        break
-    }
-  }
   const difficulty = cur?.introDifficulty ?? 'medium'
   return (
     <>
@@ -1309,6 +1373,459 @@ const PassaparolaEditor: React.FC = () => {
         }
       >
         + Tur Ekle (max {MAX_WHEEL_SIZE})
+      </button>
+    </>
+  )
+}
+
+/* ========================================================================== */
+/* v1.5.0 — YEDİ YENİ ŞABLONUN İÇERİK EDITÖRLERİ                              */
+/* ========================================================================== */
+
+/** Ortak şablon: başlık + öğe listesi + ekle/sil; üst sınır TEMPLATE_META'dan. */
+function useItemEditor<T extends { title: string; items: I[] }, I extends { id: string }>(
+  key: 'proverb' | 'myth' | 'odd' | 'math' | 'anagram' | 'match' | 'flag'
+) {
+  const content = useStudio((s) => s[key]) as unknown as T
+  const setter = useStudio((s) => s[`set${key[0].toUpperCase()}${key.slice(1)}` as 'setProverb' | 'setMyth' | 'setOdd' | 'setMath' | 'setAnagram' | 'setMatch' | 'setFlag']) as unknown as (c: T) => void
+  const max = TEMPLATE_META[key].maxCount
+  const patchTitle = (title: string) => setter({ ...content, title })
+  const patchItems = (items: I[]) => setter({ ...content, items })
+  const patchItem = (id: string, patch: Partial<I>) => patchItems(content.items.map((x) => (x.id === id ? { ...x, ...patch } : x)))
+  const removeItem = (id: string) => patchItems(content.items.filter((x) => x.id !== id))
+  const addItem = (item: I) => {
+    if (content.items.length >= max) return
+    patchItems([...content.items, item])
+  }
+  return { content, items: content.items, max, patchTitle, patchItems, patchItem, removeItem, addItem }
+}
+
+const ProverbEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, ProverbItem>('proverb')
+  const items = (content as unknown as { items: ProverbItem[] }).items
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      {items.map((k, ki) => {
+        const bad = !k.answer.trim() || !k.prompt.includes('___')
+        return (
+          <div className="q-item" key={k.id}>
+            <div className="head">
+              <span className="num">Atasözü {ki + 1}</span>
+              <ItemFlags id={k.id} text={k.prompt} answer={k.answer} />
+              <div style={{ flex: 1 }} />
+              <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+                Sil
+              </button>
+            </div>
+            <input
+              type="text"
+              placeholder={'Yarım atasözü — eksik kelime yerine ___ (örn. "Damlaya damlaya ___ olur")'}
+              value={k.prompt}
+              onChange={(e) => patchItem(k.id, { prompt: e.target.value })}
+            />
+            {bad ? <p className="hint" style={{ color: '#E6392E' }}>Boşluk için tam olarak üç alt çizgi (___) kullanın.</p> : null}
+            <div style={{ height: 6 }} />
+            <input
+              type="text"
+              placeholder="EKSİK KELİME (tek kelime)"
+              style={{ textTransform: 'uppercase', fontWeight: 700 }}
+              value={k.answer}
+              onChange={(e) => patchItem(k.id, { answer: e.target.value })}
+            />
+          </div>
+        )
+      })}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() => addItem({ id: uid(), prompt: 'Yeni atasözü ___ burada', answer: 'KELİME' } as unknown as ProverbItem)}
+      >
+        + Atasözü Ekle (max {max})
+      </button>
+    </>
+  )
+}
+
+const MythEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, MythItem>('myth')
+  const items = (content as unknown as { items: MythItem[] }).items
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      {items.map((k, ki) => (
+        <div className="q-item" key={k.id}>
+          <div className="head">
+            <span className="num">İddia {ki + 1}</span>
+            <ItemFlags id={k.id} text={k.claim} answer={k.verdict === 'true' ? 'Gerçek' : 'Mit'} />
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+              Sil
+            </button>
+          </div>
+          <input type="text" placeholder="Kısa iddia cümlesi (en fazla ~10 kelime)" value={k.claim} onChange={(e) => patchItem(k.id, { claim: e.target.value })} />
+          <div className="row" style={{ marginTop: 6, gap: 6 }}>
+            <div className="segmented" style={{ flex: 1 }}>
+              <button className={k.verdict === 'true' ? 'on' : ''} style={{ flex: 1, justifyContent: 'center' }} onClick={() => patchItem(k.id, { verdict: 'true' })}>
+                Gerçek
+              </button>
+              <button className={k.verdict === 'myth' ? 'on' : ''} style={{ flex: 1, justifyContent: 'center' }} onClick={() => patchItem(k.id, { verdict: 'myth' })}>
+                Mit
+              </button>
+            </div>
+          </div>
+          <div style={{ height: 6 }} />
+          <input
+            type="text"
+            placeholder="Tek cümlelik açıklama (yalnızca ekranda; seslendirilmez)"
+            value={k.note}
+            onChange={(e) => patchItem(k.id, { note: e.target.value })}
+          />
+          {k.note.trim().length > 90 ? <p className="hint" style={{ color: '#E6392E' }}>Açıklama 90 karakteri aşıyor — ekrana sığmayabilir.</p> : null}
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() => addItem({ id: uid(), claim: 'Yeni iddia cümlesi.', verdict: 'true', note: 'Tek cümlelik açıklama.' } as unknown as MythItem)}
+      >
+        + İddia Ekle (max {max})
+      </button>
+    </>
+  )
+}
+
+const OddEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, OddItem>('odd')
+  const items = (content as unknown as { items: OddItem[] }).items
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      {items.map((k, ki) => (
+        <div className="q-item" key={k.id}>
+          <div className="head">
+            <span className="num">Set {ki + 1}</span>
+            <ItemFlags id={k.id} text={k.words.join(' ')} answer={k.words[k.oddIndex]} />
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+              Sil
+            </button>
+          </div>
+          {k.words.map((w, wi) => (
+            <div className="row" key={wi} style={{ gap: 6, marginTop: 4 }}>
+              <input
+                type="text"
+                placeholder={`Kelime ${wi + 1}`}
+                style={{ flex: 1 }}
+                value={w}
+                onChange={(e) => {
+                  const words = k.words.slice() as [string, string, string, string]
+                  words[wi] = e.target.value
+                  patchItem(k.id, { words })
+                }}
+              />
+              <button
+                className={`btn tiny ${k.oddIndex === wi ? 'primary' : 'ghost'}`}
+                title="Bu kelime farklı olan"
+                onClick={() => patchItem(k.id, { oddIndex: wi })}
+              >
+                {k.oddIndex === wi ? '✗ Farklı' : 'Farklı'}
+              </button>
+            </div>
+          ))}
+          <div style={{ height: 6 }} />
+          <input type="text" placeholder="Grup adı (üç ortak kelime)" value={k.group} onChange={(e) => patchItem(k.id, { group: e.target.value })} />
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() => addItem({ id: uid(), words: ['Kelime', 'Kelime', 'Kelime', 'Farklı'], oddIndex: 3, group: 'Grup adı' } as unknown as OddItem)}
+      >
+        + Set Ekle (max {max})
+      </button>
+    </>
+  )
+}
+
+const MathEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItems, removeItem, addItem } = useItemEditor<never, MathItem>('math')
+  const items = (content as unknown as { items: MathItem[] }).items
+  /** İşlem metni değişince sonucu YEREL olarak hesapla + doğrula. */
+  const recompute = (it: MathItem, expression: string): MathItem => {
+    const value = evaluateExpression(expression)
+    const spoken = spokenForExpression(expression)
+    if (value === null || !verifyMathPair(expression, value)) {
+      return { ...it, expression, spoken: spoken || it.spoken }
+    }
+    return { ...it, expression, answer: value, spoken }
+  }
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      <p className="hint">
+        Sonuç KODDA hesaplanır ve doğrulanır: elle yanlış değer yazılamaz. İşlem metnini yazın; cevap ve seslendirme otomatik dolar.
+      </p>
+      {items.map((k, ki) => {
+        const valid = verifyMathPair(k.expression, k.answer)
+        return (
+          <div className="q-item" key={k.id}>
+            <div className="head">
+              <span className="num">İşlem {ki + 1}</span>
+              <ItemFlags id={k.id} text={k.expression} answer={String(k.answer)} />
+              <div style={{ flex: 1 }} />
+              <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+                Sil
+              </button>
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              <input
+                type="text"
+                placeholder={'İşlem (örn. "17 × 6 = ?" — + − × ÷ parantez serbest)'}
+                style={{ flex: 1 }}
+                value={k.expression}
+                onChange={(e) => patchItems(items.map((x) => (x.id === k.id ? recompute(x, e.target.value) : x)))}
+              />
+              <span className="key-count" style={{ minWidth: 64, textAlign: 'right' }}>
+                = {valid ? k.answer : '?'}
+              </span>
+            </div>
+            {!valid ? <p className="hint" style={{ color: '#E6392E' }}>Geçerli işlem değil: pozitif tam sayı sonuç üreten + − × ÷ ifadesi yazın.</p> : null}
+          </div>
+        )
+      })}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() => addItem({ id: uid(), expression: '12 + 9 = ?', answer: 21, spoken: 'on iki artı dokuz' } as unknown as MathItem)}
+      >
+        + İşlem Ekle (max {max})
+      </button>
+    </>
+  )
+}
+
+const AnagramEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, AnagramItem>('anagram')
+  const items = (content as unknown as { items: AnagramItem[] }).items
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      {items.map((k, ki) => {
+        const upper = trUpperWord(k.word)
+        const validWord = isValidAnagramWord(k.word)
+        const leak = k.category.trim() ? categoryLeaksAnswer(k.category, upper) : false
+        const validScramble = k.scrambled ? k.scrambled !== upper : true
+        return (
+          <div className="q-item" key={k.id}>
+            <div className="head">
+              <span className="num">Kelime {ki + 1}</span>
+              <ItemFlags id={k.id} text={upper} answer={k.category} />
+              <div style={{ flex: 1 }} />
+              <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+                Sil
+              </button>
+            </div>
+            <input
+              type="text"
+              placeholder="CEVAP KELİME (4–8 harf)"
+              style={{ textTransform: 'uppercase', fontWeight: 700 }}
+              value={k.word}
+              onChange={(e) => {
+                // kelime değişince karışım GEÇERSİZLEŞİR → yeniden karıştır
+                const word = e.target.value
+                patchItem(k.id, { word, scrambled: isValidAnagramWord(word) ? scrambleWord(word, Date.now() % 100000) : '' })
+              }}
+            />
+            {!validWord ? <p className="hint" style={{ color: '#E6392E' }}>4–8 arası Türkçe harf kullanılmalı (boşluk/rakam/yabancı karakter yok).</p> : null}
+            <div style={{ height: 6 }} />
+            <input type="text" placeholder="Kategori ipucu (cevabı içermemeli)" value={k.category} onChange={(e) => patchItem(k.id, { category: e.target.value })} />
+            {leak ? <p className="hint" style={{ color: '#E6392E' }}>Kategori ipucu cevabı sızdırıyor.</p> : null}
+            <div className="row" style={{ marginTop: 6, gap: 6 }}>
+              <span className="key-count" style={{ flex: 1, letterSpacing: 4 }}>
+                {k.scrambled || '— karışım otomatik —'}
+              </span>
+              <button
+                className="btn tiny"
+                disabled={!validWord}
+                onClick={() => patchItem(k.id, { scrambled: scrambleWord(upper, Date.now() % 100000) })}
+              >
+                ↻ Yeniden Karıştır
+              </button>
+            </div>
+            {!validScramble ? <p className="hint" style={{ color: '#E6392E' }}>Karışım kelimenin kendisi olamaz.</p> : null}
+          </div>
+        )
+      })}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() => addItem({ id: uid(), word: 'KİTAP', category: 'Okunan nesne', scrambled: scrambleWord('KİTAP', Date.now() % 100000) } as unknown as AnagramItem)}
+      >
+        + Kelime Ekle (max {max})
+      </button>
+    </>
+  )
+}
+
+const MatchEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, MatchItem>('match')
+  const items = (content as unknown as { items: MatchItem[] }).items
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      {items.map((k, ki) => (
+        <div className="q-item" key={k.id}>
+          <div className="head">
+            <span className="num">Set {ki + 1}</span>
+            <ItemFlags id={k.id} text={k.category} answer={k.pairs.map((pp) => `${pp.left}-${pp.right}`).join(' ')} />
+            <div style={{ flex: 1 }} />
+            <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+              Sil
+            </button>
+          </div>
+          <input type="text" placeholder="Set kategorisi (örn. Ülke — Başkent)" value={k.category} onChange={(e) => patchItem(k.id, { category: e.target.value })} />
+          {k.pairs.map((pp, pi) => (
+            <div className="row" key={pi} style={{ gap: 6, marginTop: 4 }}>
+              <input
+                type="text"
+                placeholder={`Sol ${pi + 1}`}
+                style={{ flex: 1 }}
+                value={pp.left}
+                onChange={(e) => {
+                  const pairs = k.pairs.map((x, xi) => (xi === pi ? { ...x, left: e.target.value } : x)) as MatchItem['pairs']
+                  patchItem(k.id, { pairs })
+                }}
+              />
+              <span className="hint" style={{ margin: 0 }}>↔</span>
+              <input
+                type="text"
+                placeholder={`Sağ ${pi + 1}`}
+                style={{ flex: 1 }}
+                value={pp.right}
+                onChange={(e) => {
+                  const pairs = k.pairs.map((x, xi) => (xi === pi ? { ...x, right: e.target.value } : x)) as MatchItem['pairs']
+                  patchItem(k.id, { pairs })
+                }}
+              />
+            </div>
+          ))}
+          <div className="row" style={{ marginTop: 6 }}>
+            <button
+              className="btn tiny"
+              onClick={() => patchItem(k.id, { rightOrder: derangement(4, Date.now() % 100000) })}
+              title="Sağ sütunu yeniden karıştır (hiçbir eş kendi karşısında başlamaz)"
+            >
+              ↻ Sağ Sütunu Karıştır
+            </button>
+            <span className="hint" style={{ margin: 0, flex: 1 }}>
+              {isValidRightOrder(k.rightOrder, 4) ? `Karışım: ${k.rightOrder.map((i) => i + 1).join(' · ')}` : 'Karışım geçersiz — yeniden karıştırın.'}
+            </span>
+          </div>
+        </div>
+      ))}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() =>
+          addItem({
+            id: uid(),
+            category: 'Ülke — Başkent',
+            pairs: [
+              { left: 'Fransa', right: 'Paris' },
+              { left: 'Japonya', right: 'Tokyo' },
+              { left: 'Mısır', right: 'Kahire' },
+              { left: 'Kanada', right: 'Ottawa' }
+            ],
+            rightOrder: derangement(4, Date.now() % 100000)
+          } as unknown as MatchItem)
+        }
+      >
+        + Set Ekle (max {max})
+      </button>
+    </>
+  )
+}
+
+const FlagEditor: React.FC = () => {
+  const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, FlagItem>('flag')
+  const items = (content as unknown as { items: FlagItem[] }).items
+  const en = useStudio((s) => s.settings.language) === 'en'
+  return (
+    <>
+      <IntroFields />
+      <label className="label">Başlık</label>
+      <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
+      {items.map((k, ki) => {
+        const resolved = resolveCountry(k.code)
+        const name = en ? k.countryEn || resolved?.countryEn || '' : k.country || resolved?.country || ''
+        return (
+          <div className="q-item" key={k.id}>
+            <div className="head">
+              <span className="num">Bayrak {ki + 1}</span>
+              <ItemFlags id={k.id} text={k.code} answer={name} />
+              <select
+                style={{ width: 130 }}
+                value={k.effect}
+                onChange={(e) => patchItem(k.id, { effect: e.target.value as FlagItem['effect'] })}
+              >
+                <option value="halftone">Nokta baskı</option>
+                <option value="pixel">Pikselli</option>
+                <option value="zoom">Yakın kesit</option>
+              </select>
+              <div style={{ flex: 1 }} />
+              <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
+                Sil
+              </button>
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              <input
+                type="text"
+                placeholder="KOD (tr, jp…)"
+                style={{ width: 90, textTransform: 'lowercase' }}
+                value={k.code}
+                onChange={(e) => {
+                  const code = e.target.value.trim().toLowerCase().slice(0, 2)
+                  const hit = resolveCountry(code)
+                  patchItem(k.id, { code, country: hit?.country ?? k.country, countryEn: hit?.countryEn ?? k.countryEn })
+                }}
+              />
+              <input type="text" placeholder="Ülke adı (TR)" style={{ flex: 1 }} value={k.country} onChange={(e) => patchItem(k.id, { country: e.target.value })} />
+              <input type="text" placeholder="Country (EN)" style={{ flex: 1 }} value={k.countryEn} onChange={(e) => patchItem(k.id, { countryEn: e.target.value })} />
+            </div>
+            <div className="row" style={{ marginTop: 6 }}>
+              {resolved ? (
+                <img className="photo-thumb" style={{ width: 72, height: 44, objectFit: 'cover' }} src={`${window.__ASSET_BASE__ ?? './'}flags/${k.code}.png`} alt={k.code} />
+              ) : (
+                <p className="hint" style={{ color: '#E6392E', margin: 0 }}>
+                  "{k.code}" paket bayrak listesinde yok — geçerli ISO kodu girin.
+                </p>
+              )}
+            </div>
+          </div>
+        )
+      })}
+      <button
+        className="btn block"
+        disabled={items.length >= max}
+        onClick={() => {
+          const pick = COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)]
+          addItem({ id: uid(), code: pick.code, country: pick.country, countryEn: pick.countryEn, effect: 'halftone', photo: `flags/${pick.code}.png` } as unknown as FlagItem)
+        }}
+      >
+        + Bayrak Ekle (max {max})
       </button>
     </>
   )

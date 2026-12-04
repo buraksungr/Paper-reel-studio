@@ -110,6 +110,92 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
         <i style={{ width: 16, height: 7, background: '#22C55E' }} />
       </span>
     )
+  },
+  /* ---------------- v1.5.0: yedi yeni şablon ---------------- */
+  {
+    id: 'proverb',
+    name: 'Atasözü Tamamla',
+    desc: 'Yarım atasözü, eksik harfler tek tek açılır, kelime tamamlanır.',
+    glyph: (
+      <span className="glyph g-col">
+        <i style={{ width: '88%' }} />
+        <i style={{ width: '58%' }} />
+        <i style={{ width: 12, height: 12, background: '#DCFCE7' }} />
+        <i className="dot" style={{ background: '#E6392E', alignSelf: 'flex-end' }} />
+      </span>
+    )
+  },
+  {
+    id: 'myth',
+    name: 'Mit mi Gerçek mi',
+    desc: 'Kısa iddia, geri sayım, büyük GERÇEK/MİT damgası, tek cümle açıklama.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 18, height: 18, borderRadius: '50%', background: '#E6392E' }} />
+        <i style={{ width: 18, height: 18, borderRadius: '50%', background: '#22C55E' }} />
+      </span>
+    )
+  },
+  {
+    id: 'odd',
+    name: 'Farklı Olanı Bul',
+    desc: '2×2 dört kart, üçü aynı grupta; farklı olan kırmızı çarpı alır.',
+    glyph: (
+      <span className="glyph" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
+        <i style={{ width: 12, height: 12 }} />
+        <i style={{ width: 12, height: 12 }} />
+        <i style={{ width: 12, height: 12 }} />
+        <i style={{ width: 12, height: 12, background: '#E6392E' }} />
+      </span>
+    )
+  },
+  {
+    id: 'math',
+    name: 'Hızlı İşlem',
+    desc: 'Matematik işlemi, geri sayım, yeşil sonuç. Tamamen yerel üretim.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 20, height: 4 }} />
+        <i style={{ width: 4, height: 20 }} />
+        <i style={{ width: 14, height: 14, background: '#22C55E', borderRadius: 3 }} />
+      </span>
+    )
+  },
+  {
+    id: 'anagram',
+    name: 'Karışık Harfler',
+    desc: 'Kategori ipucu + karışık harf karoları, doğru sıraya kayar.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 12, height: 14, background: '#F4D35E' }} />
+        <i style={{ width: 12, height: 14 }} />
+        <i style={{ width: 12, height: 14, background: '#DCFCE7' }} />
+        <i className="dot" style={{ background: '#E6392E', width: 8, height: 8 }} />
+      </span>
+    )
+  },
+  {
+    id: 'match',
+    name: 'Eşleştir',
+    desc: 'Sol 4 öğe, sağ karışık 4 eş; çizgiler sırayla çizilir (1 set = 1 soru).',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 11, height: 11 }} />
+        <i style={{ width: 14, height: 3, background: '#22C55E' }} />
+        <i style={{ width: 11, height: 11 }} />
+      </span>
+    )
+  },
+  {
+    id: 'flag',
+    name: 'Bayrak Tanı',
+    desc: 'Bayrak bulanık/pikselli/yakın kesit başlar, netleşir, ülke adı açılır.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 24, height: 16, background: 'linear-gradient(180deg,#E6392E 0 50%,#fff 50% 100%)' }} />
+        <i className="dot" style={{ background: '#22C55E', width: 8, height: 8 }} />
+      </span>
+    )
   }
 ]
 

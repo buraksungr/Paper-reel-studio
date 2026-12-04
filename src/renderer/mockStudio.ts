@@ -9,6 +9,13 @@ import {
   SAMPLE_DUEL,
   SAMPLE_ORDER,
   SAMPLE_PASSAPAROLA,
+  SAMPLE_PROVERB,
+  SAMPLE_MYTH,
+  SAMPLE_ODD,
+  SAMPLE_MATH,
+  SAMPLE_ANAGRAM,
+  SAMPLE_MATCH,
+  SAMPLE_FLAG,
   SAMPLE_QUIZ,
   SAMPLE_SHELL
 } from '@shared/demo'
@@ -87,6 +94,21 @@ export function installMockStudio(): void {
             return { ok: true, content: { ...SAMPLE_ARROWWORD, title } }
           case 'passaparola':
             return { ok: true, content: { ...SAMPLE_PASSAPAROLA, title } }
+          /* v1.5.0: yedi yeni şablon */
+          case 'proverb':
+            return { ok: true, content: { ...SAMPLE_PROVERB, title } }
+          case 'myth':
+            return { ok: true, content: { ...SAMPLE_MYTH, title } }
+          case 'odd':
+            return { ok: true, content: { ...SAMPLE_ODD, title } }
+          case 'math':
+            return { ok: true, content: { ...SAMPLE_MATH, title } }
+          case 'anagram':
+            return { ok: true, content: { ...SAMPLE_ANAGRAM, title } }
+          case 'match':
+            return { ok: true, content: { ...SAMPLE_MATCH, title } }
+          case 'flag':
+            return { ok: true, content: { ...SAMPLE_FLAG, title } }
           default:
             return { ok: true, content: { ...SAMPLE_QUIZ, title } }
         }

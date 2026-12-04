@@ -7,6 +7,13 @@
  */
 import type { AnyProjectContent, TemplateId } from './types'
 import { foldTr } from './leakCheck'
+// v1.5.0: yeni şablonların yerel doğrulama/üretim yardımcıları
+import { evaluateExpression, spokenForExpression, verifyMathPair } from './mathGen'
+import { isValidAnagramWord, scrambleWord, trUpperWord } from './anagram'
+import { derangement } from './matching'
+import { flagAssetPath, resolveCountry } from './flags'
+import { effectLabelKey } from './clueEffects'
+import { TEMPLATE_META } from './templateMeta'
 
 export type RowsMatrix = string[][]
 
@@ -31,7 +38,37 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   name: ['unlu', 'ad soyad', 'name', 'kisi', 'isim'],
   prompt: ['komut', 'prompt', 'gorev', 'siralama komutu', 'sort prompt'],
   valueA: ['a deger', 'a_deger', 'deger a', 'value a', 'a'],
-  valueB: ['b deger', 'b_deger', 'deger b', 'value b', 'b']
+  valueB: ['b deger', 'b_deger', 'deger b', 'value b', 'b'],
+  /* ---- v1.5.0: yedi yeni şablonun sütun adları ---- */
+  // Atasözü Tamamla: "prompt" (yarım atasözü) + "answer" sütunları yeterli
+  proverb: ['atasozu', 'atasözü', 'deyim', 'proverb', 'yarim atasozu'],
+  // Mit mi Gerçek mi: iddia + karar + not
+  claim: ['iddia', 'claim', 'cumle', 'onerme'],
+  verdict: ['karar', 'verdict', 'sonuc', 'gercek mi', 'dogru mu'],
+  note: ['aciklama', 'note', 'not', 'ek bilgi', 'explanation'],
+  // Farklı Olanı Bul: 4 kelime (pipe ile) + farklı indeks + grup adı
+  words: ['kelimeler', 'words', 'dort kelime', 'secenekler kelimeler'],
+  oddIndex: ['farkli', 'farkli olan', 'odd', 'oddindex', 'tek kelime'],
+  group: ['grup', 'group', 'grup adi'],
+  // Hızlı İşlem: işlem metni (cevap KODDA hesaplanır; sütun varsa denetlenir)
+  expression: ['islem', 'expression', 'matematik', 'hesap', 'islem metni'],
+  // Karışık Harfler: kelime + kategori (karışım uygulama üretir)
+  word: ['kelime', 'word', 'cevap kelime', 'gizli kelime'],
+  category: ['kategori', 'category', 'tur', 'cesit'],
+  // Eşleştir: düz left1..4 / right1..4 sütunları
+  left1: ['sol1', 'sol 1', 'left1', 'left 1'],
+  left2: ['sol2', 'sol 2', 'left2', 'left 2'],
+  left3: ['sol3', 'sol 3', 'left3', 'left 3'],
+  left4: ['sol4', 'sol 4', 'left4', 'left 4'],
+  right1: ['sag1', 'sag 1', 'right1', 'right 1'],
+  right2: ['sag2', 'sag 2', 'right2', 'right 2'],
+  right3: ['sag3', 'sag 3', 'right3', 'right 3'],
+  right4: ['sag4', 'sag 4', 'right4', 'right 4'],
+  // Bayrak Tanı: kod VEYA ülke adı (ikisi de resolveCountry ile çözülür)
+  code: ['kod', 'code', 'ulke kodu', 'iso', 'iso kodu'],
+  country: ['ulke', 'country', 'ulke adi'],
+  countryEn: ['ulke en', 'country en', 'ingilizce ulke', 'ulkeler en'],
+  effect: ['efekt', 'effect', 'efekt turu']
 }
 
 /** Başlık satırını kanonik alanlara eşler (bulunamayan alanlar yok sayılır). */
@@ -118,16 +155,10 @@ export interface BuildOutcome {
  * v1.4.1: şablon varsayılan başlıkları — içe aktarımda dosya adı yerine
  * bunlar kullanılır (SAMPLE_* içerikleriyle aynı başlıklar).
  */
-export const DEFAULT_TITLE: Partial<Record<TemplateId, string>> = {
-  quiz: 'KAHVE BİLGİSİ',
-  crossword: 'KAHVE KÖŞESİ',
-  duel: 'HANGİSİ DAHA FAZLA?',
-  order: 'ESKİDEN YENİYE SIRALA',
-  shell: 'TOP HANGİ BARDAKTA?',
-  clue: 'ÜNLÜYÜ TANI',
-  arrowword: 'ÇENGEL BULMACA',
-  passaparola: 'BİLGİ ÇARKI'
-}
+export const DEFAULT_TITLE: Partial<Record<TemplateId, string>> = Object.fromEntries(
+  // v1.5.0: başlıklar artık TEK KAYNAKTAN (TEMPLATE_META.titleTr) gelir
+  Object.values(TEMPLATE_META).map((m) => [m.id, m.titleTr])
+) as Partial<Record<TemplateId, string>>
 
 /** Sütun haritası + mevcut şablondan hedef şablonu seçer. */
 export function detectTemplate(cols: Record<string, number>, current: TemplateId): TemplateId | null {
@@ -136,6 +167,14 @@ export function detectTemplate(cols: Record<string, number>, current: TemplateId
     ['order', has('prompt', 'label', 'year')],
     ['duel', has('question', 'valueA', 'valueB')],
     ['quiz', has('question', 'options')],
+    // v1.5.0: yeni şablonlar — AYIRT EDİCİ sütunları olanlar önce denenir
+    ['math', has('expression')],
+    ['match', has('left1', 'right1')],
+    ['myth', has('claim')],
+    ['odd', has('words')],
+    ['flag', has('code') || (current === 'flag' && has('country'))],
+    ['anagram', has('word') && (current === 'anagram' || !has('clue', 'answer'))],
+    ['proverb', has('proverb') || (has('prompt', 'answer') && !has('label'))],
     ['clue', has('name') && (has('clue') || has('question'))],
     ['passaparola', has('letter', 'answer') && (has('clue') || has('question'))],
     ['arrowword', current === 'arrowword' && has('answer') && (has('clue') || has('question'))],
@@ -316,6 +355,144 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
             }))
           })
         }
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      /* ---------------- v1.5.0: yedi yeni şablon ---------------- */
+      case 'proverb': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const raw = cell(r, cols, 'proverb') || cell(r, cols, 'prompt') || cell(r, cols, 'clue') || cell(r, cols, 'question')
+          const answer = cell(r, cols, 'answer')
+          if (!raw || !answer) {
+            skipped++
+            return
+          }
+          // boşluk yoksa cevap kelimesini "___" ile değiştir (bulunamazsa satır atlanır)
+          let prompt = raw
+          if (!/_{2,}/.test(prompt)) {
+            const esc = answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            const re = new RegExp(`\\b${esc}\\b`, 'iu')
+            if (!re.test(prompt)) {
+              skipped++
+              return
+            }
+            prompt = prompt.replace(re, '___')
+          }
+          items.push({ id: `pv${i + 1}`, prompt, answer: answer.toLocaleUpperCase('tr-TR') })
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'myth': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const claim = cell(r, cols, 'claim') || cell(r, cols, 'question') || cell(r, cols, 'clue')
+          const verdictRaw = foldTr(cell(r, cols, 'verdict') || cell(r, cols, 'answer'))
+          if (!claim || !verdictRaw) {
+            skipped++
+            return
+          }
+          const isTrue = ['gercek', 'true', 'dogru', 'evet', '1', 'fact'].includes(verdictRaw)
+          const isMyth = ['mit', 'myth', 'yanlis', 'false', 'hayir', '0'].includes(verdictRaw)
+          if (!isTrue && !isMyth) {
+            skipped++
+            return
+          }
+          items.push({ id: `my${i + 1}`, claim, verdict: isTrue ? 'true' : 'myth', note: cell(r, cols, 'note') })
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'odd': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const words = splitOptions(cell(r, cols, 'words'))
+          const oddRaw = cell(r, cols, 'oddIndex')
+          const oddIdx = Number(oddRaw)
+          if (words.length !== 4 || !Number.isFinite(oddIdx) || oddIdx < 0 || oddIdx > 3) {
+            skipped++
+            return
+          }
+          items.push({ id: `od${i + 1}`, words, oddIndex: Math.trunc(oddIdx), group: cell(r, cols, 'group') || cell(r, cols, 'title') })
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'math': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const expression = cell(r, cols, 'expression') || cell(r, cols, 'question')
+          if (!expression) {
+            skipped++
+            return
+          }
+          // cevap KODDA hesaplanır; dosyadaki "Cevap" sütunu yalnızca DENETLENİR
+          const value = evaluateExpression(expression)
+          if (value === null || !verifyMathPair(expression, value)) {
+            skipped++
+            return
+          }
+          const stated = cell(r, cols, 'answer')
+          if (stated && Number(stated) !== value) {
+            skipped++
+            return
+          }
+          items.push({ id: `mt${i + 1}`, expression, answer: value, spoken: spokenForExpression(expression) })
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'anagram': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const word = trUpperWord(cell(r, cols, 'word') || cell(r, cols, 'answer'))
+          const category = cell(r, cols, 'category') || cell(r, cols, 'title')
+          if (!isValidAnagramWord(word)) {
+            skipped++
+            return
+          }
+          // karışımı UYGULAMA üretir: satır başına deterministik tohum
+          items.push({ id: `an${i + 1}`, word, category, scrambled: scrambleWord(word, i + 1) })
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'match': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const pairs: Array<{ left: string; right: string }> = []
+          for (const n of [1, 2, 3, 4] as const) {
+            const left = cell(r, cols, `left${n}`)
+            const right = cell(r, cols, `right${n}`)
+            if (left && right) pairs.push({ left, right })
+          }
+          if (pairs.length !== 4) {
+            skipped++
+            return
+          }
+          items.push({
+            id: `ma${i + 1}`,
+            category: cell(r, cols, 'category') || title,
+            pairs,
+            rightOrder: derangement(4, i + 1)
+          })
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'flag': {
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          // kod VEYA ülke adı: ikisi de resolveCountry ile çözülür
+          const hit = resolveCountry(cell(r, cols, 'code')) ?? resolveCountry(cell(r, cols, 'country')) ?? resolveCountry(cell(r, cols, 'countryEn'))
+          if (!hit) {
+            skipped++
+            return
+          }
+          const effectRaw = foldTr(cell(r, cols, 'effect'))
+          items.push({
+            id: `fl${i + 1}`,
+            code: hit.code,
+            country: cell(r, cols, 'country') || hit.country,
+            countryEn: cell(r, cols, 'countryEn') || hit.countryEn,
+            effect: effectLabelKey(effectRaw),
+            photo: flagAssetPath(hit.code)
+          })
+        })
         return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
       }
       default:

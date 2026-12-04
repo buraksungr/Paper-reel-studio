@@ -17,6 +17,9 @@ import { normalizeAnswer } from './puzzle'
 import { matchesAny, normalizeKey } from './contentHistory'
 import { findLeak } from './leakCheck'
 import { extractItems, rawItems, withItems } from './contentItems'
+import { isValidAnagramWord, isValidScramble, normalizeAnagramItem, sameMultiset, scrambleWord, trUpperWord, categoryLeaksAnswer } from './anagram'
+import { derangement, isValidRightOrder, normalizeMatchItem, MATCH_PAIRS } from './matching'
+import { canonicalExpression, evaluateExpression, isValidMathResult } from './mathGen'
 import type { DuelItem } from './types'
 import type { AnyProjectContent, TemplateId } from './types'
 
@@ -82,9 +85,149 @@ export function runValidationLayer(
     )
   }
 
+  /* 3a) v1.5.0: yeni şablonlara özgü tutarlılık denetimleri + onarımlar */
+  if (template === 'proverb') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r) => {
+      const prompt = String(r.prompt ?? '')
+      const answer = String(r.answer ?? '').trim()
+      const blanks = prompt.split('___').length - 1
+      if (blanks !== 1 || !answer || /\s/.test(answer)) {
+        dropped.push(`${prompt} [boşluk/kelime kuralı]`)
+        return
+      }
+      if (prompt.toLocaleLowerCase('tr-TR').includes(answer.toLocaleLowerCase('tr-TR'))) {
+        dropped.push(`${prompt} [cevap sızıyor]`)
+        return
+      }
+      kept.push(r)
+    })
+    out = withItems(template, out, dedupeByKey(kept, (r) => String(r.prompt ?? ''), dropped, 'tekrar'))
+  }
+
+  if (template === 'myth') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const valid = rows.filter((r) => {
+      const ok = r.verdict === 'true' || r.verdict === 'myth'
+      if (!ok) dropped.push(String(r.claim ?? '') + ' [karar geçersiz]')
+      else if (!String(r.note ?? '').trim()) dropped.push(String(r.claim ?? '') + ' [açıklama yok]')
+      return ok && Boolean(String(r.note ?? '').trim())
+    })
+    const unique = dedupeByKey(valid, (r) => String(r.claim ?? ''), dropped, 'tekrar')
+    // ~50/50 denge: kararları ardışık diz (içerik DEĞİŞMEZ, yalnızca sıra)
+    const balanced = interleaveVerdicts(unique)
+    if (balanced.some((r, i) => r !== unique[i])) repaired.push('verdict order balanced')
+    const truthy = balanced.filter((r) => r.verdict === 'true').length
+    const mythy = balanced.length - truthy
+    if (balanced.length > 1 && Math.abs(truthy - mythy) > Math.ceil(balanced.length / 2)) {
+      repaired.push(`verdict balance ${truthy}/${mythy}`)
+    }
+    out = withItems(template, out, balanced)
+  }
+
+  if (template === 'odd') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r) => {
+      const words = Array.isArray(r.words) ? r.words.map((w) => String(w ?? '').trim()).filter(Boolean) : []
+      const idx = Number(r.oddIndex)
+      const uniq = new Set(words.map((w) => w.toLocaleLowerCase('tr-TR'))).size === words.length
+      if (words.length !== 4 || !uniq || !Number.isInteger(idx) || idx < 0 || idx > 3 || !String(r.group ?? '').trim()) {
+        dropped.push(`${words.join(' / ')} [4 kelime + tek farklı kuralı]`)
+        return
+      }
+      kept.push(r)
+    })
+    out = withItems(template, out, dedupeByKey(kept, (r) => (Array.isArray(r.words) ? r.words.map((w) => String(w).toLocaleLowerCase('tr-TR')).sort().join('|') : ''), dropped, 'tekrar'))
+  }
+
+  if (template === 'math') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r) => {
+      const expression = String(r.expression ?? '')
+      const computed = evaluateExpression(expression)
+      // sonuç her zaman KODDA doğrulanır; pozitif tam sayı değilse düşer
+      if (!isValidMathResult(computed)) {
+        dropped.push(`${expression} [sonuç doğrulanamadı]`)
+        return
+      }
+      if (Number(r.answer) !== computed) repaired.push(`math ${String(r.answer ?? '?')}→${computed}`)
+      kept.push({ ...r, answer: computed, expression: `${canonicalExpression(expression)} = ?` })
+    })
+    out = withItems(template, out, dedupeByKey(kept, (r) => canonicalExpression(String(r.expression ?? '')).replace(/\s+/g, ''), dropped, 'tekrar işlem'))
+  }
+
+  if (template === 'anagram') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r, i) => {
+      const word = trUpperWord(String(r.word ?? ''))
+      if (!isValidAnagramWord(word)) {
+        dropped.push(`${String(r.word ?? '')} [4–8 harf kuralı]`)
+        return
+      }
+      if (sameMultiset(word, String(r.scrambled ?? '')) && isValidScramble(word, String(r.scrambled ?? ''))) {
+        // geçerli: karışık dizilim korunur (önizleme ile MP4 aynı oynatır)
+        kept.push(normalizeAnagramItem(r, i) as unknown as AnyRec)
+        return
+      }
+      repaired.push(`scramble ${word}`)
+      kept.push({ ...r, word, scrambled: scrambleWord(word, i * 7919 + word.length * 31 + 13) })
+    })
+    // kategori cevabı sızdırıyorsa ipucu temizlenir (öğe düşmez)
+    const cleaned = kept.map((r) => {
+      const category = String(r.category ?? '')
+      if (categoryLeaksAnswer(category, String(r.word ?? ''))) {
+        repaired.push(`category leak ${category}`)
+        return { ...r, category: 'Kelime' }
+      }
+      return r
+    })
+    out = withItems(template, out, dedupeByKey(cleaned, (r) => trUpperWord(String(r.word ?? '')), dropped, 'tekrar kelime'))
+  }
+
+  if (template === 'match') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r, i) => {
+      const fixed = normalizeMatchItem(r, i)
+      if (!fixed) {
+        dropped.push(`${String(r.category ?? '')} [4 benzersiz çift gerekli]`)
+        return
+      }
+      if (!isValidRightOrder(r.rightOrder, MATCH_PAIRS)) repaired.push(`right order ${String(r.category ?? '')}`)
+      else if (String(r.rightOrder) !== String(fixed.rightOrder)) repaired.push(`right order ${String(r.category ?? '')}`)
+      kept.push(fixed as unknown as AnyRec)
+    })
+    out = withItems(template, out, dedupeByKey(kept, (r) => Array.isArray(r.pairs) ? (r.pairs as Array<{ left?: unknown }>).map((pp) => String(pp.left ?? '').toLocaleLowerCase('tr-TR')).sort().join('|') : '', dropped, 'tekrar set'))
+  }
+
+  if (template === 'flag') {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r) => {
+      const code = String(r.code ?? '').toLocaleLowerCase('en-US')
+      const country = String(r.country ?? '').trim()
+      if (!code || !country) {
+        dropped.push(`${country || code} [ülke çözümlenemedi]`)
+        return
+      }
+      kept.push({ ...r, code, effect: r.effect === 'pixel' || r.effect === 'zoom' ? r.effect : 'halftone' })
+    })
+    // aynı ülke iki kez gelemez (Kullanıldı filtresiyle birlikte çalışır)
+    out = withItems(template, out, dedupeByKey(kept, (r) => String(r.code ?? ''), dropped, 'tekrar ülke'))
+  }
+
   /* 3b) v1.2.1: CEVAP SIZINTISI — ipucu/soru kendi cevabını (kök/çekim/alt
-      parça) içeriyorsa öğe REDDEDİLİR (editöre/önizlemeye asla ulaşmaz) */
-  {
+      parça) içeriyorsa öğe REDDEDİLİR (editöre/önizlemeye asla ulaşmaz).
+      v1.5.0: bazı şablonlarda cevap ZATEN ekranda olmak zorundadır
+      (Farklı Olanı Bul: dört kelime görünür; Eşleştir: sol sütun görünür;
+      Bayrak Tanı: cevap ülke adıdır; Hızlı İşlem: cevap sayıdır). Bu
+      şablonlarda sızıntı denetimi uygulanmaz — kendi kuralları yukarıdadır. */
+  const LEAK_EXEMPT: TemplateId[] = ['odd', 'match', 'flag', 'math']
+  if (!LEAK_EXEMPT.includes(template as TemplateId)) {
     const rows = rawItems(template, out)
     const view = extractItems(template, out)
     const kept: AnyRec[] = []
@@ -121,3 +264,52 @@ export function runValidationLayer(
 
   return { content: out, dropped, repaired }
 }
+
+/* ------------------------------------------------------------------ */
+/* v1.5.0 yardımcıları                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Aynı anahtarı taşıyan öğeleri düşürür (rapor + liste) */
+function dedupeByKey(rows: AnyRec[], keyOf: (row: AnyRec) => string, dropped: string[], reason: string): AnyRec[] {
+  const seen = new Set<string>()
+  const out: AnyRec[] = []
+  rows.forEach((row) => {
+    const key = String(keyOf(row) ?? '').trim().toLocaleLowerCase('tr-TR')
+    if (!key) {
+      out.push(row)
+      return
+    }
+    if (seen.has(key)) {
+      dropped.push(`${String(row.text ?? row.prompt ?? row.claim ?? row.word ?? row.country ?? key)} [${reason}]`)
+      return
+    }
+    seen.add(key)
+    out.push(row)
+  })
+  return out
+}
+
+/**
+ * Mit/Gerçek kararlarını dengeli sıraya dizer: gerçek ve mitler ardışık
+ * dizilir (içerik değişmez, yalnızca sunum sırası). Böylece video boyunca
+ * aynı karar üst üste yığılmaz.
+ */
+function interleaveVerdicts(rows: AnyRec[]): AnyRec[] {
+  const truthy = rows.filter((r) => r.verdict === 'true')
+  const mythy = rows.filter((r) => r.verdict === 'myth')
+  const out: AnyRec[] = []
+  let i = 0
+  let j = 0
+  // uzun listeye önce başla ki denge bozulmasın
+  let useTruth = truthy.length >= mythy.length
+  while (i < truthy.length || j < mythy.length) {
+    if (useTruth && i < truthy.length) out.push(truthy[i++])
+    else if (!useTruth && j < mythy.length) out.push(mythy[j++])
+    else if (i < truthy.length) out.push(truthy[i++])
+    else out.push(mythy[j++])
+    useTruth = !useTruth
+  }
+  return out
+}
+
+void derangement

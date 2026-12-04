@@ -5,12 +5,19 @@ import { SAFE_ZONE, VIDEO } from '@shared/theme'
 import { channelFor } from '@shared/i18n'
 import type { TemplateId } from '@shared/types'
 import {
+  buildAnagramTimeline,
   buildArrowwordTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
+  buildFlagTimeline,
+  buildMatchTimeline,
+  buildMathTimeline,
+  buildMythTimeline,
+  buildOddTimeline,
   buildOrderTimeline,
   buildPassaparolaTimeline,
+  buildProverbTimeline,
   buildQuizTimeline,
   buildShellTimeline
 } from '@shared/timeline'
@@ -23,6 +30,14 @@ import { ShellVideo } from '@video/ShellVideo'
 import { ClueVideo } from '@video/ClueVideo'
 import { ArrowwordVideo } from '@video/ArrowwordVideo'
 import { PassaparolaVideo } from '@video/PassaparolaVideo'
+// v1.5.0 — yedi yeni şablon
+import { ProverbVideo } from '@video/ProverbVideo'
+import { MythVideo } from '@video/MythVideo'
+import { OddVideo } from '@video/OddVideo'
+import { MathVideo } from '@video/MathVideo'
+import { AnagramVideo } from '@video/AnagramVideo'
+import { MatchVideo } from '@video/MatchVideo'
+import { FlagVideo } from '@video/FlagVideo'
 import { contentFor, useStudio } from '../store'
 import { stopAllPreviewAudio } from '../audioGuard'
 
@@ -36,7 +51,15 @@ const COMPOSITIONS: Record<TemplateId, AnyComp> = {
   shell: ShellVideo as unknown as AnyComp,
   clue: ClueVideo as unknown as AnyComp,
   arrowword: ArrowwordVideo as unknown as AnyComp,
-  passaparola: PassaparolaVideo as unknown as AnyComp
+  passaparola: PassaparolaVideo as unknown as AnyComp,
+  // v1.5.0 — yedi yeni şablon
+  proverb: ProverbVideo as unknown as AnyComp,
+  myth: MythVideo as unknown as AnyComp,
+  odd: OddVideo as unknown as AnyComp,
+  math: MathVideo as unknown as AnyComp,
+  anagram: AnagramVideo as unknown as AnyComp,
+  match: MatchVideo as unknown as AnyComp,
+  flag: FlagVideo as unknown as AnyComp
 }
 
 /* ------------------------------------------------------------------ */
@@ -137,6 +160,14 @@ export const PreviewPanel: React.FC = () => {
     if (template === 'arrowword') return buildArrowwordTimeline(state.arrowword, opts)
     // v1.0.7: Bilgi Çarkı bölünmüş modda seçili PART'ın kendi zaman çizelgesi
     if (template === 'passaparola') return buildPassaparolaTimeline(content as never, opts)
+    // v1.5.0: yedi yeni şablon — bölünmüş modda seçili PART'ın çizelgesi
+    if (template === 'proverb') return buildProverbTimeline(content as never, opts)
+    if (template === 'myth') return buildMythTimeline(content as never, opts)
+    if (template === 'odd') return buildOddTimeline(content as never, opts)
+    if (template === 'math') return buildMathTimeline(content as never, opts)
+    if (template === 'anagram') return buildAnagramTimeline(content as never, opts)
+    if (template === 'match') return buildMatchTimeline(content as never, opts)
+    if (template === 'flag') return buildFlagTimeline(content as never, opts)
     return buildClueTimeline(state.clue, opts)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [

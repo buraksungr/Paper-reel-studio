@@ -5,18 +5,27 @@
 
 import { normalizeAnswer } from './puzzle'
 import type {
+  AnagramContent,
   AppSettings,
   ArrowwordContent,
   ClueContent,
   CrosswordClue,
   CrosswordContent,
   DuelContent,
+  FlagContent,
+  MatchContent,
+  MathContent,
+  MythContent,
+  OddContent,
   OrderContent,
   PassaparolaContent,
+  ProverbContent,
   QuizContent,
   ShellContent,
   ThemeSettings
 } from './types'
+import { scrambleWord } from './anagram'
+import { spokenForExpression } from './mathGen'
 import { COLORS, VIDEO } from './theme'
 import { DEFAULT_RENDER } from './timeline'
 
@@ -180,6 +189,139 @@ export const SAMPLE_PASSAPAROLA: PassaparolaContent = {
     { id: 'p5', letter: 'F', rule: 'starts', clue: 'Kahve telvesinden bakılan gelecek yorumu', answer: 'FAL' },
     { id: 'p6', letter: 'Ş', rule: 'starts', clue: 'Kahveye katılan tatlandırıcı', answer: 'ŞEKER' },
     { id: 'p7', letter: 'D', rule: 'starts', clue: 'Kahve çekirdeğini öğüten araç', answer: 'DEĞİRMEN' }
+  ]
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.5.0 — yedi yeni şablonun örnek içerikleri                        */
+/* ------------------------------------------------------------------ */
+
+/** Atasözü / Deyim Tamamla (geleneksel, kamusal mal atasözleri) */
+export const SAMPLE_PROVERB: ProverbContent = {
+  title: 'ATASÖZÜ TAMAMLA',
+  items: [
+    { id: 'pv1', prompt: 'Damlaya damlaya ___ olur', answer: 'GÖL' },
+    { id: 'pv2', prompt: 'Ateş olmayan yerden ___ çıkmaz', answer: 'DUMAN' },
+    { id: 'pv3', prompt: 'Tatlı dil yılanı deliğinden ___', answer: 'ÇIKARIR' },
+    { id: 'pv4', prompt: 'Sakla samanı, gelir ___', answer: 'ZAMANI' },
+    { id: 'pv5', prompt: 'Üzüm üzüme baka baka ___', answer: 'KARARIR' }
+  ]
+}
+
+/** Mit mi Gerçek mi — dengeli (2 gerçek / 2 mit), açıklamalar tek cümle */
+export const SAMPLE_MYTH: MythContent = {
+  title: 'MİT Mİ GERÇEK Mİ?',
+  items: [
+    {
+      id: 'my1',
+      claim: 'Kahve çekirdeği aslında bir meyvenin tohumudur.',
+      verdict: 'true',
+      note: 'Çekirdek, kahve kirazı denen meyvenin içinden çıkar.'
+    },
+    {
+      id: 'my2',
+      claim: 'Espresso, filtre kahveden daha uzun sürede demlenir.',
+      verdict: 'myth',
+      note: 'Espresso yüksek basınçla yaklaşık yarım dakikada hazırlanır.'
+    },
+    {
+      id: 'my3',
+      claim: 'Çay yaprakları da doğal olarak kafein içerir.',
+      verdict: 'true',
+      note: 'Kafein kahvenin yanı sıra çay bitkisinde de bulunur.'
+    },
+    {
+      id: 'my4',
+      claim: 'Kavrulmuş kahve çekirdeği buzdolabında daha uzun taze kalır.',
+      verdict: 'myth',
+      note: 'Nem ve koku çekirdeği bozar; serin ve kuru kap yeterlidir.'
+    }
+  ]
+}
+
+/** Farklı Olanı Bul — üç aynı gruptan, biri başka gruptan */
+export const SAMPLE_ODD: OddContent = {
+  title: 'FARKLI OLANI BUL',
+  items: [
+    { id: 'od1', words: ['Cezve', 'Fincan', 'Değirmen', 'Çaydanlık'], oddIndex: 3, group: 'Kahve araçları' },
+    { id: 'od2', words: ['Mozart', 'Bach', 'Chopin', 'Picasso'], oddIndex: 3, group: 'Besteciler' },
+    { id: 'od3', words: ['Elma', 'Armut', 'Havuç', 'Kiraz'], oddIndex: 2, group: 'Meyveler' }
+  ]
+}
+
+/** Hızlı İşlem — sonuçlar spokenForExpression ile okunuşa çevrilir */
+export const SAMPLE_MATH: MathContent = {
+  title: 'HIZLI İŞLEM',
+  items: ['17 × 6', '48 + 27', '96 ÷ 8', '(7 + 5) × 4'].map((expression, i) => {
+    const answer = [102, 75, 12, 48][i]
+    return { id: `mt${i + 1}`, expression: `${expression} = ?`, answer, spoken: spokenForExpression(expression) }
+  })
+}
+
+/** Karışık Harfler — karışık dizilimler deterministik seed ile üretilir */
+export const SAMPLE_ANAGRAM: AnagramContent = {
+  title: 'KARIŞIK HARFLER',
+  items: [
+    { word: 'CEZVE', category: 'Kahve aracı', seed: 11 },
+    { word: 'FİNCAN', category: 'Kahve kabı', seed: 23 },
+    { word: 'TELVE', category: 'Fincanın dibi', seed: 37 },
+    { word: 'ŞEKER', category: 'Tatlandırıcı', seed: 51 }
+  ].map((row, i) => ({
+    id: `an${i + 1}`,
+    word: row.word,
+    category: row.category,
+    scrambled: scrambleWord(row.word, row.seed)
+  }))
+}
+
+/** Eşleştir — 1 set = 1 soru; sağ sütun sabit noktasız karışık */
+export const SAMPLE_MATCH: MatchContent = {
+  title: 'EŞLEŞTİR',
+  items: [
+    {
+      id: 'ma1',
+      category: 'Ülke — Başkent',
+      pairs: [
+        { left: 'Türkiye', right: 'Ankara' },
+        { left: 'Fransa', right: 'Paris' },
+        { left: 'Japonya', right: 'Tokyo' },
+        { left: 'Mısır', right: 'Kahire' }
+      ],
+      rightOrder: [2, 3, 0, 1]
+    },
+    {
+      id: 'ma2',
+      category: 'Eser — Sanatçı',
+      pairs: [
+        { left: 'Mona Lisa', right: 'Leonardo da Vinci' },
+        { left: 'Yıldızlı Gece', right: 'Van Gogh' },
+        { left: 'Don Kişot', right: 'Cervantes' },
+        { left: 'Suç ve Ceza', right: 'Dostoyevski' }
+      ],
+      rightOrder: [1, 0, 3, 2]
+    },
+    {
+      id: 'ma3',
+      category: 'Buluş — Mucit',
+      pairs: [
+        { left: 'Telefon', right: 'Graham Bell' },
+        { left: 'Ampul', right: 'Edison' },
+        { left: 'Radyo', right: 'Marconi' },
+        { left: 'Matbaa', right: 'Gutenberg' }
+      ],
+      rightOrder: [2, 0, 3, 1]
+    }
+  ]
+}
+
+/** Bayrak Tanı — görseller pakete gömülü (assets/flags/*.png), internetsiz */
+export const SAMPLE_FLAG: FlagContent = {
+  title: 'BAYRAK TANI',
+  items: [
+    { id: 'fl1', code: 'tr', country: 'Türkiye', countryEn: 'Turkey', effect: 'halftone' },
+    { id: 'fl2', code: 'jp', country: 'Japonya', countryEn: 'Japan', effect: 'pixel' },
+    { id: 'fl3', code: 'br', country: 'Brezilya', countryEn: 'Brazil', effect: 'zoom' },
+    { id: 'fl4', code: 'no', country: 'Norveç', countryEn: 'Norway', effect: 'halftone' }
   ]
 }
 

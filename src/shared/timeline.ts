@@ -760,3 +760,202 @@ export function buildPassaparolaTimeline(
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
   return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
 }
+
+/* ------------------------------------------------------------------ */
+/* v1.5.0 — YEDİ YENİ ŞABLON: ORTAK ZAMAN ÇİZELGESİ ÇEKİRDEĞİ           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Yeni şablonların hepsi AYNA akışı paylaşır:
+ *   giriş kartı → ifade/soru okunur → geri sayım → (yalnız 1. öğede CTA) →
+ *   cevap/sonuç açılır → kapanış.
+ *
+ * Süreler ses kliplerinin GERÇEK uzunluğundan gelir; klip yoksa (Sadece SFX)
+ * metin uzunluğundan tahmin edilir ve tempo çarpanıyla ölçeklenir. Böylece
+ * sabit dolgu/bekeleme süresi EKLENMEZ ve önizleme ile MP4 birebir aynıdır.
+ */
+export interface SimpleTimelineConfig {
+  /** audio anahtarı öneki (TEMPLATE_META.audioPrefix ile aynı) */
+  prefix: string
+  /** Ekranda okunan ifade (soru süresini belirler) */
+  promptText: (item: Record<string, unknown>, index: number) => string
+  /** Cevap anında söylenen/gösterilen metin (cevap süresini belirler) */
+  answerText: (item: Record<string, unknown>, index: number) => string
+  /**
+   * Cevap ekranının animasyon zemini (sn): damga basma, harf karolarının
+   * kayması, çizgilerin çizilmesi gibi. Süre = max(zemin, klip + nefes).
+   */
+  revealFloorSeconds?: number
+  /** Kapanış ekranı temel süresi (sn) — outro klibi varsa klip kazanır */
+  outroBaseSeconds?: number
+}
+
+export function buildSimpleTimeline(
+  content: { items?: unknown; audio?: Record<string, SyncedAudio> } | null | undefined,
+  options: TimelineOptions,
+  cfg: SimpleTimelineConfig
+): Timeline {
+  const rs = sanitizeRender(options?.render)
+  const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
+  const introFrames = Math.round(rs.introSeconds * fps)
+  const outroBase = Math.round((cfg.outroBaseSeconds ?? 2.6) * fps)
+  const revealBase = Math.round(rs.revealSeconds * fps)
+  const revealFloor = Math.round((cfg.revealFloorSeconds ?? 1.8) * fps)
+  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs)
+  const prefix = cfg.prefix
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  asArray<unknown>(content?.items).forEach((rawItem, index) => {
+    const rec = asRecord(rawItem)
+    const n = index + 1
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `${prefix}${n}-question`), fps)
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `${prefix}${n}-answer`), fps)
+    const promptText = asString(cfg.promptText(rec, index))
+    const answerText = asString(cfg.answerText(rec, index))
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.5 * fps), Math.round(1.2 * fps), Math.round(22 * fps))
+        : clampFrames(
+            autoReadFrames(promptText, fps, AUTO_PROMPT_SECONDS.min, AUTO_PROMPT_SECONDS.max, tf),
+            Math.round(0.9 * fps),
+            Math.round(3.2 * fps)
+          )
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(revealBase, revealFloor, aAudio + Math.round(0.8 * fps)), Math.round(1.6 * fps), Math.round(24 * fps))
+        : clampFrames(
+            Math.max(revealFloor, autoReadFrames(answerText, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf)),
+            Math.round(1.6 * fps),
+            Math.round(3 * fps)
+          )
+    const start = cursor
+    const countdownStart = start + prompt
+    // Tek seferlik beğen/takip çağrısı: YALNIZCA 1. öğede (parça bölmede
+    // her parçanın ilk öğesine remap edilir — shared/parts)
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
+    cursor = end
+  })
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+}
+
+/** Atasözü / Deyim Tamamla — eksik kelimenin harfleri geri sayımda açılır */
+export function buildProverbTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'pv',
+    promptText: (it) => asString(it.prompt),
+    answerText: (it) => asString(it.answer),
+    revealFloorSeconds: 2
+  })
+}
+
+/** Mit mi Gerçek mi — damga animasyonu için ~0.5 sn ek zemin */
+export function buildMythTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'my',
+    promptText: (it) => asString(it.claim),
+    // açıklama SESLENDİRİLMEZ; süre yalnızca damga + cevaptan
+    answerText: (it) => (asString(it.verdict) === 'myth' ? 'Mit' : 'Gerçek'),
+    revealFloorSeconds: 2.4
+  })
+}
+
+/** Farklı Olanı Bul — dört kelime sırayla okunur, farklı olan işaretlenir */
+export function buildOddTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'od',
+    promptText: (it) => asArray<unknown>(it.words).map((w) => asString(w)).join(' '),
+    answerText: (it) => {
+      const words = asArray<unknown>(it.words).map((w) => asString(w))
+      return words[Math.max(0, Math.min(words.length - 1, asNumber(it.oddIndex, 0)))] ?? ''
+    },
+    revealFloorSeconds: 2.2
+  })
+}
+
+/** Hızlı İşlem — işlem okunur, sonuç sayı olarak söylenir */
+export function buildMathTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'mt',
+    promptText: (it) => asString(it.spoken) || asString(it.expression),
+    answerText: (it) => String(asNumber(it.answer, 0)),
+    revealFloorSeconds: 1.8
+  })
+}
+
+/** Karışık Harfler — kategori okunur, karolar doğru sıraya kayar */
+export function buildAnagramTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'an',
+    promptText: (it) => asString(it.category),
+    answerText: (it) => asString(it.word),
+    // karo kayma animasyonu (8 karoya kadar ~0.9 sn)
+    revealFloorSeconds: 2.3
+  })
+}
+
+/** Eşleştir — kategori + sol sütun okunur, çizgiler sırayla çizilir */
+export function buildMatchTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'ma',
+    promptText: (it) => {
+      const pairs = asArray<Record<string, unknown>>(it.pairs)
+      return `${asString(it.category)} ${pairs.map((p) => asString(p.left)).join(' ')}`
+    },
+    answerText: (it) => asArray<Record<string, unknown>>(it.pairs).map((p) => `${asString(p.left)}, ${asString(p.right)}`).join('. '),
+    // 4 çizgi sırayla çizilir → daha uzun sonuç zemini
+    revealFloorSeconds: 3.4
+  })
+}
+
+/** Bayrak Tanı — soru KONUŞULMAZ; süre otomatik okuma + netleşme + cevap */
+export function buildFlagTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  const rs = sanitizeRender(options?.render)
+  const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
+  const introFrames = Math.round(rs.introSeconds * fps)
+  const outroBase = Math.round(2.6 * fps)
+  const revealBase = Math.round(rs.revealSeconds * fps)
+  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs)
+  // Ünlü Tanı ile aynı netleşme modeli: unblurSeconds × fps kare matematiği
+  const unblurFrames = Math.max(1, Math.round(Math.max(2, Math.min(10, rs.unblurSeconds ?? 5)) * fps))
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  asArray<unknown>(content?.items).forEach((rawItem, index) => {
+    const rec = asRecord(rawItem)
+    const n = index + 1
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `fl${n}-answer`), fps)
+    // soru okunmaz → bekleme, netleşme penceresiyle aynı (dolgusuz)
+    const prompt = clampFrames(Math.max(unblurFrames, countdown + Math.round(0.4 * fps)), Math.round(1.6 * fps), Math.round(22 * fps))
+    const answerText = `${asString(rec.country)} ${asString(rec.countryEn)}`
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(revealBase, aAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
+        : clampFrames(autoReadFrames(answerText, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf), Math.round(1.7 * fps), Math.round(2.8 * fps))
+    const start = cursor
+    const countdownStart = start + prompt
+    const cta = index === 0 ? ctaFrames(content, 'fl', fps, tf) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
+    cursor = end
+  })
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+}

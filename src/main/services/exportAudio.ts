@@ -26,13 +26,22 @@ import type {
   TemplateId,
   VoiceSettings
 } from '@shared/types'
+import { TEMPLATE_IDS } from '@shared/types'
+import { TEMPLATE_META } from '@shared/templateMeta'
 import {
+  buildAnagramTimeline,
   buildArrowwordTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
+  buildFlagTimeline,
+  buildMatchTimeline,
+  buildMathTimeline,
+  buildMythTimeline,
+  buildOddTimeline,
   buildOrderTimeline,
   buildPassaparolaTimeline,
+  buildProverbTimeline,
   buildQuizTimeline,
   buildShellTimeline,
   type Timeline
@@ -40,17 +49,11 @@ import {
 import { prepareCrossword } from '@shared/puzzle'
 import { runFfmpeg } from './mediaTools'
 
-/** Şablon → ses anahtarı öneki (store.ts voiceItemsFor ile aynı). */
-export const AUDIO_PREFIX: Record<TemplateId, string> = {
-  quiz: 'q',
-  crossword: 'c',
-  duel: 'd',
-  order: 'o',
-  shell: 's',
-  clue: 'k',
-  arrowword: 'a',
-  passaparola: 'p'
-}
+/** Şablon → ses anahtarı öneki (store.ts voiceItemsFor ile aynı; TEK kaynak). */
+export const AUDIO_PREFIX: Record<TemplateId, string> = TEMPLATE_IDS.reduce((acc, id) => {
+  acc[id] = TEMPLATE_META[id].audioPrefix
+  return acc
+}, {} as Record<TemplateId, string>)
 
 /** Şablon için zaman çizelgesini üretir (önizlemeyle aynı fonksiyonlar). */
 export function timelineFor(template: TemplateId, content: AnyProjectContent, render: RenderSettings): Timeline {
@@ -74,6 +77,21 @@ export function timelineFor(template: TemplateId, content: AnyProjectContent, re
       return buildPassaparolaTimeline(content as never, opts)
     case 'clue':
       return buildClueTimeline(content as never, opts)
+    // v1.5.0: yedi yeni şablon
+    case 'proverb':
+      return buildProverbTimeline(content as never, opts)
+    case 'myth':
+      return buildMythTimeline(content as never, opts)
+    case 'odd':
+      return buildOddTimeline(content as never, opts)
+    case 'math':
+      return buildMathTimeline(content as never, opts)
+    case 'anagram':
+      return buildAnagramTimeline(content as never, opts)
+    case 'match':
+      return buildMatchTimeline(content as never, opts)
+    case 'flag':
+      return buildFlagTimeline(content as never, opts)
     default:
       return buildQuizTimeline(content as never, opts)
   }

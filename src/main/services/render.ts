@@ -16,16 +16,12 @@ import type {
 } from '@shared/types'
 import { timelineFor, collectExportClips, buildExportAudio } from './exportAudio'
 
-export const COMPOSITION_IDS: Record<TemplateId, string> = {
-  quiz: 'QuizReel',
-  crossword: 'CrosswordReel',
-  duel: 'DuelReel',
-  order: 'OrderReel',
-  shell: 'ShellReel',
-  clue: 'ClueReel',
-  arrowword: 'ArrowwordReel',
-  passaparola: 'PassaparolaReel'
-}
+// v1.5.0: kompozisyon kimlikleri + dosya adı gövdeleri shared/templateMeta
+// kayıt defterinden gelir (TEK kaynak; 15 şablonun hepsi otomatik kapsanır)
+export const COMPOSITION_IDS: Record<TemplateId, string> = TEMPLATE_IDS.reduce((acc, id) => {
+  acc[id] = TEMPLATE_META[id].compositionId
+  return acc
+}, {} as Record<TemplateId, string>)
 
 // v1.4.0: dosya adı gövdeleri shared/parts FILE_STEM'den gelir (TEK kaynak;
 // parçalı dışa aktarmada renderer ile aynı adı kullanmak zorundayız)
@@ -47,6 +43,8 @@ const ENCODE_CRF = 18
 import { binariesInfo, resolveFfmpeg, resolveFfprobe } from './binaries'
 import { channelFor } from '@shared/i18n'
 import { FILE_STEM } from '@shared/parts'
+import { TEMPLATE_META } from '@shared/templateMeta'
+import { TEMPLATE_IDS } from '@shared/types'
 import { ffmpegStderrTail, killActiveFfmpeg, meaningfulErrorTail, muxFaststart, probeMediaRetry, runFfmpeg } from './mediaTools'
 
 export interface RenderJob {

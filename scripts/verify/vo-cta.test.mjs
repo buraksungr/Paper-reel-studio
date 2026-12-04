@@ -448,8 +448,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.4.2', 'sürüm etiketi 1.4.2')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.4.2', 'kurulum dosyası adı 1.4.2')
+eq(M.APP_VERSION, '1.5.0', 'sürüm etiketi 1.5.0')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.5.0', 'kurulum dosyası adı 1.5.0')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {
@@ -497,7 +497,8 @@ eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.4.2', 'kurulum dosyası ad�
   ok(/missingVoiceKeysFor/.test(store) && /synthBusyKey/.test(store), 'store: eksik klip listesi + satır meşguliyeti')
   ok(/onlyKeys: items\.map/.test(store), 'store: yalnızca gereken klipler istenir')
   ok(/from '@shared\/script'/.test(store) && /answerLine\(\{/.test(store), 'store: cevap cümlesi tekilleştirme kuralından geçer')
-  ok(/push\('outro', 'outro', state\.template === 'clue' \? H\.clueOutro : H\.outro\)/.test(store), 'store: kapanış satırı her şablonda üretilir (Ünlü Tanı kendi cümlesi)')
+  // v1.5.0: Bayrak Tanı da kupür kapanışını paylaşır (fotoğraf açılışlı akış)
+  ok(/push\('outro', 'outro', state\.template === 'clue' \|\| state\.template === 'flag' \? H\.clueOutro : H\.outro\)/.test(store), 'store: kapanış satırı her şablonda üretilir (Ünlü Tanı + Bayrak Tanı kendi cümlesi)')
 
   // f) Gemini istemi cevabı tekrar eden explanation üretmemeyi tembihler
   const gemini = read('src/main/services/gemini.ts')

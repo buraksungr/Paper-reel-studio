@@ -20,58 +20,37 @@
  * Deterministik ve saftır: girdi içeriği değiştirmez, yeni nesne döndürür.
  */
 import type { AnyProjectContent, SyncedAudio, TemplateId } from './types'
+import { TEMPLATE_IDS } from './types'
+import { TEMPLATE_META } from './templateMeta'
 import { splitPassaparola } from './passaparolaParts'
 
 /** Seçilebilir en yüksek parça sayısı */
 export const MAX_PARTS = 10
 
 /** Şablon → öğe dizisi anahtarı (bölünecek liste) */
+/**
+ * Şablon → öğe dizisi anahtarı (bölünecek liste).
+ * v1.5.0: TEMPLATE_META kayıt defterinden gelir (15 şablonun hepsi).
+ */
 export function itemsKeyFor(template: TemplateId): string | null {
-  switch (template) {
-    case 'quiz':
-      return 'questions'
-    case 'crossword':
-      return 'clues'
-    case 'duel':
-      return 'items'
-    case 'order':
-      return 'items'
-    case 'shell':
-      return 'rounds'
-    case 'clue':
-      return 'items'
-    case 'arrowword':
-      return 'entries'
-    case 'passaparola':
-      return 'rounds'
-    default:
-      return null
-  }
+  const key = TEMPLATE_META[template]?.itemsKey
+  return key ?? null
 }
 
-/** v1.4.0: dışa aktarma dosya adı gövdeleri (render.ts ile TEK kaynak) */
-export const FILE_STEM: Record<TemplateId, string> = {
-  quiz: 'Yarisma',
-  crossword: 'Bulmaca',
-  duel: 'Duello',
-  order: 'Siralama',
-  shell: 'Bardakta-Top',
-  clue: 'Unluyu-Tani',
-  arrowword: 'Cengel-Bulmaca',
-  passaparola: 'Bilgi-Carki'
-}
+/**
+ * v1.4.0: dışa aktarma dosya adı gövdeleri (render.ts ile TEK kaynak).
+ * v1.5.0: TEMPLATE_META'dan türetilir.
+ */
+export const FILE_STEM: Record<TemplateId, string> = TEMPLATE_IDS.reduce((acc, id) => {
+  acc[id] = TEMPLATE_META[id].fileStem
+  return acc
+}, {} as Record<TemplateId, string>)
 
-/** Şablon → audio anahtarı öneki (`q1-question`, `k3-answer`, …) */
-export const AUDIO_PREFIX: Partial<Record<TemplateId, string>> = {
-  quiz: 'q',
-  crossword: 'c',
-  duel: 'd',
-  order: 'o',
-  shell: 's',
-  clue: 'k',
-  arrowword: 'a',
-  passaparola: 'p'
-}
+/** Şablon → audio anahtarı öneki (`q1-question`, `pv3-answer`, …) */
+export const AUDIO_PREFIX: Partial<Record<TemplateId, string>> = TEMPLATE_IDS.reduce((acc, id) => {
+  acc[id] = TEMPLATE_META[id].audioPrefix
+  return acc
+}, {} as Record<TemplateId, string>)
 
 /** total öğe → parça boyutları (fazlalık ilk parçalara birer birer dağıtılır) */
 export function chunkSizes(total: number, parts: number): number[] {

@@ -26,6 +26,20 @@ import type {
   ClueItem,
   ArrowEntry,
   PassaparolaRound,
+  ProverbProjectContent,
+  MythProjectContent,
+  OddProjectContent,
+  MathProjectContent,
+  AnagramProjectContent,
+  MatchProjectContent,
+  FlagProjectContent,
+  ProverbItem,
+  MythItem,
+  OddItem,
+  MathItem,
+  AnagramItem,
+  MatchItem,
+  FlagItem,
   SyncedAudio,
   VoiceClipKind,
   ElementOffsets
@@ -33,12 +47,19 @@ import type {
 import { TEMPLATE_IDS } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
+  SAMPLE_ANAGRAM,
   SAMPLE_ARROWWORD,
   SAMPLE_CLUE,
+  SAMPLE_FLAG,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
+  SAMPLE_MATCH,
+  SAMPLE_MATH,
+  SAMPLE_MYTH,
+  SAMPLE_ODD,
   SAMPLE_ORDER,
   SAMPLE_PASSAPAROLA,
+  SAMPLE_PROVERB,
   SAMPLE_QUIZ,
   SAMPLE_SHELL
 } from '@shared/demo'
@@ -46,6 +67,10 @@ import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellRoundChain } from '@shared/shell'
+import { generateMathItems, numberToEnglish, numberToTurkish, spokenForExpression } from '@shared/mathGen'
+import { generateFlagItems, resolveCountry } from '@shared/flags'
+import { fallbackProverbItems } from '@shared/proverbs'
+import { TEMPLATE_META, defaultCountFor, isLocalTemplate } from '@shared/templateMeta'
 import { answerLine, pairPhrase, sentenceCase } from '@shared/script'
 import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
@@ -114,6 +139,14 @@ export interface ContentSlots {
   clue: ClueProjectContent
   arrowword: ArrowwordProjectContent
   passaparola: PassaparolaProjectContent
+  /* v1.5.0 — yedi yeni şablon (kendi yuvasında izole) */
+  proverb: ProverbProjectContent
+  myth: MythProjectContent
+  odd: OddProjectContent
+  math: MathProjectContent
+  anagram: AnagramProjectContent
+  match: MatchProjectContent
+  flag: FlagProjectContent
 }
 
 interface StudioState extends ContentSlots {
@@ -179,6 +212,21 @@ interface StudioState extends ContentSlots {
   setClue: (c: ClueProjectContent) => void
   setArrowword: (a: ArrowwordProjectContent) => void
   setPassaparola: (p: PassaparolaProjectContent) => void
+  /* v1.5.0: yeni şablon editörleri */
+  /** v1.5.0: aktif şablonun içerik yuvasını genel olarak yamalar (intro alanları). */
+  patchContent: (patch: { title?: string; introTopic?: string; introDifficulty?: Difficulty }) => void
+  setProverb: (c: ProverbProjectContent) => void
+  setMyth: (c: MythProjectContent) => void
+  setOdd: (c: OddProjectContent) => void
+  setMath: (c: MathProjectContent) => void
+  setAnagram: (c: AnagramProjectContent) => void
+  setMatch: (c: MatchProjectContent) => void
+  setFlag: (c: FlagProjectContent) => void
+  /**
+   * v1.5.0: YEREL üretim (API/internet yok) — Hızlı İşlem ve Bayrak Tanı.
+   * Atasözü için de yerel YEDEK liste bu yoldan doldurulur (AI hata verirse).
+   */
+  generateLocal: (count: number, difficulty: Difficulty) => void
   setScriptLine: (key: string, text: string) => void
   resetScript: () => void
   setSafeZone: (v: boolean) => void
@@ -226,6 +274,42 @@ interface StudioState extends ContentSlots {
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
+/**
+ * v1.5.0 — Atasözü seslendirmesi: yarım atasözü OKUNUR, "___" yerine kısa
+ * duraklama gelir (TTS üç alt çizgiyi hecelemesin). Cevap kelimesi metinde
+ * ZATEN geçmez (normalizer + doğrulama katmanı bunu garanti eder).
+ */
+function proverbSpoken(prompt: unknown): string {
+  const text = String(prompt ?? '').replace(/\s+/g, ' ').trim()
+  if (!text) return ''
+  return `${text.replace(/_{2,}/g, '…').replace(/\s+([.,;!?…])/g, '$1').trim()}?`
+}
+
+/** Kısa ekran metnini tek noktalı ses cümlesine çevirir (dolgu EKLENMEZ). */
+function endClaim(text: unknown): string {
+  const clean = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  return /[.!?…]$/.test(clean) ? clean : `${clean}.`
+}
+
+/**
+ * v1.5.0: Difficulty → yerel üretim havuzu etiketi.
+ * Hızlı İşlem ve Bayrak Tanı zorluk metnini (Kolay/Orta/Zor/Ultra Zor)
+ * kendi havuz seçicilerinde kullanır.
+ */
+function difficultyLabelTr(difficulty: Difficulty | string): string {
+  switch (difficulty) {
+    case 'easy':
+      return 'kolay'
+    case 'hard':
+      return 'zor'
+    case 'ultra':
+      return 'ultra zor'
+    default:
+      return 'orta'
+  }
+}
+
 const THEME_KEY = 'prs:theme-mode'
 
 function readThemeMode(): ThemeMode {
@@ -243,7 +327,23 @@ type SlotsOnly = Pick<StudioState, keyof ContentSlots | 'template'> &
 
 /** İçerik yuvalarını state'ten ayıklar (contentFor/setPartCount ortak kullanımı) */
 function slotPick(s: StudioState): ContentSlots {
-  return { quiz: s.quiz, crossword: s.crossword, duel: s.duel, order: s.order, shell: s.shell, clue: s.clue, arrowword: s.arrowword, passaparola: s.passaparola }
+  return {
+    quiz: s.quiz,
+    crossword: s.crossword,
+    duel: s.duel,
+    order: s.order,
+    shell: s.shell,
+    clue: s.clue,
+    arrowword: s.arrowword,
+    passaparola: s.passaparola,
+    proverb: s.proverb,
+    myth: s.myth,
+    odd: s.odd,
+    math: s.math,
+    anagram: s.anagram,
+    match: s.match,
+    flag: s.flag
+  }
 }
 
 export function contentFor(state: SlotsOnly): AnyProjectContent {
@@ -265,6 +365,21 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
         return state.passaparola
       case 'clue':
         return state.clue
+      // v1.5.0 — yedi yeni şablon
+      case 'proverb':
+        return state.proverb
+      case 'myth':
+        return state.myth
+      case 'odd':
+        return state.odd
+      case 'math':
+        return state.math
+      case 'anagram':
+        return state.anagram
+      case 'match':
+        return state.match
+      case 'flag':
+        return state.flag
       default:
         return state.quiz
     }
@@ -423,6 +538,81 @@ export function voiceItemsFor(
       if (i === 0) push(`${base}-cta`, 'cta', H.passCta)
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.answer ?? '', lang), lang }))
     })
+  } else if (state.template === 'proverb') {
+    // v1.5.0 ATASÖZÜ TAMAMLA: yarım atasözü okunur ("___" yerine kısa duraklama);
+    // süre bitince YALNIZCA eksik kelime NORMAL YAZIMLA söylenir.
+    // "Soru:", "Doğru cevap:" kalıbı YOKTUR; sabit dolgu/ek cümle yoktur.
+    asArray<ProverbItem>(state.proverb?.items).forEach((r, i) => {
+      const base = `pv${i + 1}`
+      push(`${base}-question`, 'question', proverbSpoken(r?.prompt ?? ''))
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.answer ?? '', lang), lang }))
+    })
+  } else if (state.template === 'myth') {
+    // v1.5.0 MİT Mİ GERÇEK Mİ: yalnızca iddia okunur; cevap SADECE
+    // "Gerçek" ya da "Mit"tir. AÇIKLAMA SESLENDİRİLMEZ (yalnızca ekranda).
+    asArray<MythItem>(state.myth?.items).forEach((r, i) => {
+      const base = `my${i + 1}`
+      push(`${base}-question`, 'question', endClaim(r?.claim ?? ''))
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const verdict = r?.verdict === 'myth' ? (en ? 'Myth' : 'Mit') : en ? 'Fact' : 'Gerçek'
+      push(`${base}-answer`, 'answer', `${verdict}.`)
+    })
+  } else if (state.template === 'odd') {
+    // v1.5.0 FARKLI OLANI BUL: dört kelime sırayla KISA okunur; cevap
+    // YALNIZCA farklı olan kelimedir (grup adı seslendirilmez).
+    asArray<OddItem>(state.odd?.items).forEach((r, i) => {
+      const base = `od${i + 1}`
+      const words = asArray<string>(r?.words as unknown).map((w) => String(w ?? '').trim()).filter(Boolean)
+      push(`${base}-question`, 'question', words.map((w) => `${w}.`).join(' '))
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const oddIndex = Math.max(0, Math.min(words.length - 1, Number(r?.oddIndex ?? 0)))
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(words[oddIndex] ?? '', lang), lang }))
+    })
+  } else if (state.template === 'math') {
+    // v1.5.0 HIZLI İŞLEM: işlem OKUNUŞUYLA söylenir ("on yedi çarpı altı");
+    // cevap YALNIZCA sonuç sayısıdır (doğru Türkçe/İngilizce sayı okunuşu).
+    asArray<MathItem>(state.math?.items).forEach((r, i) => {
+      const base = `mt${i + 1}`
+      const spoken = String(r?.spoken ?? '').trim() || spokenForExpression(String(r?.expression ?? ''), lang)
+      push(`${base}-question`, 'question', `${spoken}?`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const answer = Number(r?.answer ?? 0)
+      push(`${base}-answer`, 'answer', `${en ? numberToEnglish(answer) : numberToTurkish(answer)}.`)
+    })
+  } else if (state.template === 'anagram') {
+    // v1.5.0 KARIŞIK HARFLER: YALNIZCA kategori okunur; cevap SADECE kelimedir.
+    asArray<AnagramItem>(state.anagram?.items).forEach((r, i) => {
+      const base = `an${i + 1}`
+      push(`${base}-question`, 'question', endClaim(r?.category ?? ''))
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.word ?? '', lang), lang }))
+    })
+  } else if (state.template === 'match') {
+    // v1.5.0 EŞLEŞTİR: başta kategori + sol sütun okunur; cevap anında her
+    // çift KISA biçimde söylenir ("Fransa, Paris."). Sağ sütun okunmaz.
+    asArray<MatchItem>(state.match?.items).forEach((r, i) => {
+      const base = `ma${i + 1}`
+      const pairs = asArray<{ left?: string; right?: string }>(r?.pairs as unknown)
+      const lefts = pairs.map((pp) => String(pp?.left ?? '').trim()).filter(Boolean)
+      push(`${base}-question`, 'question', `${String(r?.category ?? '').trim()}. ${lefts.map((w) => `${w}.`).join(' ')}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const said = pairs
+        .map((pp) => pairPhrase(String(pp?.left ?? ''), String(pp?.right ?? '')))
+        .filter(Boolean)
+        .map((line) => `${line}.`)
+        .join(' ')
+      push(`${base}-answer`, 'answer', said)
+    })
+  } else if (state.template === 'flag') {
+    // v1.5.0 BAYRAK TANI: soru KONUŞULMAZ (Ünlü Tanı akışı) — video başında
+    // yalnızca kısa beğen/takip çağrısı; cevap anında SADECE ülke adı.
+    asArray<FlagItem>(state.flag?.items).forEach((r, i) => {
+      const base = `fl${i + 1}`
+      if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
+      const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(country, lang), lang }))
+    })
   } else {
     // v1.4.0 ÜNLÜ TANI SESLENDİRME AKIŞI:
     //  - ipucu KONUŞULMAZ (k*-question klibi yok; görsel akış aynı kalır,
@@ -440,7 +630,7 @@ export function voiceItemsFor(
   // Kapanış ekranı ("NE KADAR BİLDİN?") artık sessiz değil; süre bu klibin
   // gerçek uzunluğuna (+0.4 sn) senkronlanır (shared/timeline outroFramesFor).
   // v1.4.0: Ünlü Tanı kapanışı kendi cümlesini kullanır ("Sen kaç tanesini bildin?")
-  if (items.length > 0) push('outro', 'outro', state.template === 'clue' ? H.clueOutro : H.outro)
+  if (items.length > 0) push('outro', 'outro', state.template === 'clue' || state.template === 'flag' ? H.clueOutro : H.outro)
 
   // v1.4.1: PARÇA SONU GEÇİŞ KONUŞMALARI — video 2+ parçaya bölünüyorsa
   // ara parçaların kapanışı kendi klibinden konuşulur ('outro-part2',
@@ -600,6 +790,14 @@ export const useStudio = create<StudioState>((set, get) => ({
   clue: { ...clone(SAMPLE_CLUE), audio: {} },
   arrowword: { ...clone(SAMPLE_ARROWWORD), audio: {} },
   passaparola: { ...clone(SAMPLE_PASSAPAROLA), audio: {} },
+  // v1.5.0: yeni şablonlar örnek içerikle açılır (kullanıcı hiç ayar yapmadan önizleyebilir)
+  proverb: { ...clone(SAMPLE_PROVERB), audio: {} },
+  myth: { ...clone(SAMPLE_MYTH), audio: {} },
+  odd: { ...clone(SAMPLE_ODD), audio: {} },
+  math: { ...clone(SAMPLE_MATH), audio: {} },
+  anagram: { ...clone(SAMPLE_ANAGRAM), audio: {} },
+  match: { ...clone(SAMPLE_MATCH), audio: {} },
+  flag: { ...clone(SAMPLE_FLAG), audio: {} },
   synthByTemplate: emptySynthMap(),
   revisionByTemplate: emptyRevisionMap(),
   audioEpoch: 0,
@@ -704,6 +902,70 @@ export const useStudio = create<StudioState>((set, get) => ({
   setArrowword: (arrowword) => set(bumpPatch('arrowword', { arrowword })),
   setPassaparola: (passaparola) => set(bumpPatch('passaparola', { passaparola })),
   /**
+   * v1.5.0: aktif şablonun içerik yuvasına genel yama (başlık + intro kartı).
+   * Her yuva KENDİ setter'ı üzerinden yazılır; başka şablonun verisi değişmez.
+   */
+  patchContent: (patch) => {
+    const s = get() as SlotsOnly
+    const cur = contentFor(s) as unknown as Record<string, unknown>
+    const next = { ...cur }
+    if (patch.title !== undefined) next.title = patch.title
+    if (patch.introTopic !== undefined) next.introTopic = patch.introTopic
+    if (patch.introDifficulty !== undefined) next.introDifficulty = patch.introDifficulty
+    switch (s.template) {
+      case 'quiz':
+        get().setQuiz(next as unknown as QuizProjectContent)
+        break
+      case 'crossword':
+        get().setCrossword(next as unknown as CrosswordProjectContent)
+        break
+      case 'duel':
+        get().setDuel(next as unknown as DuelProjectContent)
+        break
+      case 'order':
+        get().setOrder(next as unknown as OrderProjectContent)
+        break
+      case 'clue':
+        get().setClue(next as unknown as ClueProjectContent)
+        break
+      case 'arrowword':
+        get().setArrowword(next as unknown as ArrowwordProjectContent)
+        break
+      case 'passaparola':
+        get().setPassaparola(next as unknown as PassaparolaProjectContent)
+        break
+      case 'proverb':
+        get().setProverb(next as unknown as ProverbProjectContent)
+        break
+      case 'myth':
+        get().setMyth(next as unknown as MythProjectContent)
+        break
+      case 'odd':
+        get().setOdd(next as unknown as OddProjectContent)
+        break
+      case 'math':
+        get().setMath(next as unknown as MathProjectContent)
+        break
+      case 'anagram':
+        get().setAnagram(next as unknown as AnagramProjectContent)
+        break
+      case 'match':
+        get().setMatch(next as unknown as MatchProjectContent)
+        break
+      case 'flag':
+        get().setFlag(next as unknown as FlagProjectContent)
+        break
+    }
+  },
+  /* v1.5.0 — yeni şablon setter'ları (yalnızca kendi yuvasına yazar) */
+  setProverb: (proverb) => set(bumpPatch('proverb', { proverb })),
+  setMyth: (myth) => set(bumpPatch('myth', { myth })),
+  setOdd: (odd) => set(bumpPatch('odd', { odd })),
+  setMath: (math) => set(bumpPatch('math', { math })),
+  setAnagram: (anagram) => set(bumpPatch('anagram', { anagram })),
+  setMatch: (match) => set(bumpPatch('match', { match })),
+  setFlag: (flag) => set(bumpPatch('flag', { flag })),
+  /**
    * Sunucu scripti satırını düzenler (yalnızca aktif şablon). Boş metin
    * satırı otomatik üretime geri döndürür.
    */
@@ -759,6 +1021,101 @@ export const useStudio = create<StudioState>((set, get) => ({
       })
     )
   },
+  /**
+   * v1.5.0 — YEREL ÜRETİM (API/internet YOK, ₺0):
+   *   • Hızlı İşlem  : işlemler kodda üretilir, sonuçlar kodda DOĞRULANIR
+   *   • Bayrak Tanı  : paket içi telifsiz bayrak kataloğundan seçilir
+   *   • Atasözü      : AI zinciri tükenirse çevrimdışı 100+ atasözü listesi
+   * Pin'ler yerinde korunur; seçilen sayı kadar öğe üretilir (eksik bırakılmaz).
+   */
+  generateLocal: (count, difficulty) => {
+    const { template } = get()
+    const lang = get().settings.language ?? 'tr'
+    const en = lang === 'en'
+    const current = contentFor(get() as SlotsOnly)
+    const currentView = extractItems(template, current)
+    const pinnedIds = prunePins(get().pins[template] ?? [], currentView.map((v) => v.id))
+    const pinnedSet = new Set(pinnedIds)
+    const pinnedRaw = (rawItems(template, current) as Array<Record<string, unknown> & { id: string }>).filter((row) =>
+      pinnedSet.has(String(row.id ?? ''))
+    )
+    const pinnedView = currentView.filter((v) => pinnedSet.has(v.id))
+    const want = Math.max(0, count - pinnedRaw.length)
+    // tekrar önleme: Kullanıldı geçmişi + mevcut öğeler + oturum listesi
+    const usedEntries = get().usedHistory
+    const usedKeys = usedEntries.map((e) => e.key)
+    const avoidCodes =
+      template === 'flag'
+        ? [
+            ...usedEntries.map((e) => e.key),
+            ...usedEntries.map((e) => e.qKey),
+            ...currentView.map((v) => v.text),
+            ...(get().recentTexts[template] ?? [])
+          ]
+            .map((v) => resolveCountry(String(v))?.code ?? '')
+            .filter(Boolean)
+        : []
+    const seed = Date.now() % 99991
+
+    let freshRows: Array<Record<string, unknown> & { id: string }> = []
+    let notice = ''
+    if (template === 'math') {
+      // zorluk → işlem türü/aralığı (kolay/orta/zor/ultra)
+      const label = difficultyLabelTr(difficulty)
+      const items: MathItem[] = generateMathItems(want, label, lang)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice = `Yerel üretim: ${items.length} işlem (API çağrısı yok).`
+    } else if (template === 'flag') {
+      const items: FlagItem[] = generateFlagItems(want, difficultyLabelTr(difficulty), avoidCodes, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Katalog tükendi: ${items.length} benzersiz bayrak üretildi (tekrar eden ülke eklenmedi).`
+          : `Yerel üretim: ${items.length} bayrak (paket içi görseller, API çağrısı yok).`
+    } else if (template === 'proverb') {
+      const usedProverbs = new Set(
+        [...usedKeys, ...currentView.map((v) => v.text), ...(get().recentTexts[template] ?? [])].map((v) =>
+          normalizeKey(v)
+        )
+      )
+      const items: ProverbItem[] = fallbackProverbItems(want, seed, usedProverbs)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice = `Çevrimdışı atasözü listesi kullanıldı: ${items.length} atasözü (API çağrısı yok).`
+    } else {
+      set({ toast: 'Bu şablon yerel üretim desteklemiyor — yapay zekâ ile üretin.' })
+      return
+    }
+
+    // pinli öğeler konum/nesne olarak korunur; kalan yuvalar yerel üretimle dolar
+    const composed = composeRegenerated(
+      rawItems(template, current) as Array<Record<string, unknown> & { id: string }>,
+      pinnedIds,
+      freshRows,
+      { targetCount: count }
+    )
+    const merged = withItems(template, current, composed.items)
+    const c = normalizeContent(template, merged) as AnyProjectContent
+    const topicRaw = (current as { introTopic?: string }).introTopic || ''
+    set(
+      bumpPatch(template, {
+        [slotFor(template)]: {
+          ...(c as object),
+          // dosya adı/kullanıcı metni başlığa SIZMAZ: varsayılan başlık korunur
+          title: (c as { title?: string }).title || TEMPLATE_META[template][en ? 'titleEn' : 'titleTr'],
+          introTopic: topicRaw,
+          introDifficulty: difficulty,
+          audio: {}
+        }
+      } as Partial<ContentSlots>)
+    )
+    const texts = extractItems(template, c).map((v) => v.text)
+    set({ recentTexts: { ...get().recentTexts, [template]: [...texts, ...(get().recentTexts[template] ?? [])].slice(0, 24) } })
+    set({ toast: notice, lastGen: { topic: topicRaw, count }, generateError: null })
+    void en
+    void pinnedView
+    void currentView
+    if (get().settings.voice.enabled) void get().synthesize()
+  },
   regenerate: async () => {
     const last = get().lastGen
     if (last) await get().generate(last.topic, last.count)
@@ -768,6 +1125,12 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   generate: async (topic, count) => {
     const { template, difficulty } = get()
+    // v1.5.0: Hızlı İşlem + Bayrak Tanı TAMAMEN YERELDİR (0 API çağrısı, ₺0).
+    // Atasözü de AI zinciri tükenirse çevrimdışı listeye düşer (aşağıda).
+    if (template === 'math' || template === 'flag') {
+      get().generateLocal(count, difficulty)
+      return
+    }
     const current = contentFor(get() as SlotsOnly)
     const currentView = extractItems(template, current)
     const currentRaw = rawItems(template, current)
@@ -817,6 +1180,13 @@ export const useStudio = create<StudioState>((set, get) => ({
           recent: get().recentTexts[template] ?? []
         })
         if (!res.ok || !res.content) {
+          // v1.5.0: Atasözü Tamamla — AI zinciri tükenirse ÇEVRIMDIŞI liste
+          // devreye girer (internetsiz, ₺0): yayın asla kesilmez.
+          if (template === 'proverb' && attempt === 0) {
+            set({ generating: false, generateError: null })
+            get().generateLocal(count, difficulty)
+            return
+          }
           set({ generateError: res.error ?? 'İçerik üretilemedi.' })
           return
         }
@@ -826,9 +1196,40 @@ export const useStudio = create<StudioState>((set, get) => ({
         const dups = view
           .filter((v) => isBlocked(v) || (guard.length > 0 && matchesAny(itemKey(v), guard)))
           .map((v) => itemKey(v))
-        if (dups.length === 0 || attempt >= 2 || view.length === 0) break
+        // v1.5.0: AI eksik öğe döndürürse SESSİZCE KIRPILMAZ — eksik kadar
+        // yeniden istenir (kısmi üretim/tamamlama). Bloke öğeler de yeniden
+        // üretilir; güvenli sınır 3 denemedir, sonrasında yerel yedek devreye
+        // girer (Atasözü) ya da kullanıcıya net uyarı gösterilir.
+        const missing = Math.max(0, want - view.length)
+        if ((dups.length === 0 && missing === 0) || attempt >= 3 || view.length === 0) {
+          if (missing > 0 && attempt >= 3) {
+            set({
+              genNotice:
+                template === 'proverb'
+                  ? null
+                  : `Yapay zekâ ${want} öğenin ${view.length} tanesini üretti; eksik ${missing} öğe için yeniden deneyin.`
+            })
+          }
+          break
+        }
         avoidNow = [...avoidNow, ...dups]
-        want = Math.max(1, dups.length)
+        want = Math.max(1, dups.length + missing)
+      }
+      // v1.5.0: Atasözü hâlâ eksikse çevrimdışı listeyle TAMAMLANIR
+      if (template === 'proverb' && fresh) {
+        const got = extractItems(template, fresh)
+        const missing = Math.max(0, (slots || count) - got.length)
+        if (missing > 0) {
+          const usedProverbs = new Set([...avoidNow, ...got.map((v) => normalizeKey(v.text))])
+          const filler = fallbackProverbItems(missing, Date.now() % 99991, usedProverbs)
+          if (filler.length) {
+            fresh = withItems(template, fresh, [
+              ...rawItems(template, fresh),
+              ...(filler as unknown as Array<Record<string, unknown>>)
+            ])
+            set({ genNotice: `${filler.length} atasözü çevrimdışı listeden tamamlandı (API çağrısı yok).` })
+          }
+        }
       }
       // v1.2.0: BİRLEŞTİRME — pinli öğeler konum/nesne olarak birebir korunur,
       // pinlenmemiş yuvalar taze üretimle dolar (eksikse eski öğe yerinde kalır)

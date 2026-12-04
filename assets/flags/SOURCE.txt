@@ -1,0 +1,4 @@
+flag-icons 7.6.0 — MIT — https://github.com/lipis/flag-icons
+Rasterleştirme: 1200×900 PNG, density 300
+Ülke sayısı: 178
+Üretim: node scripts/sync-flags.mjs

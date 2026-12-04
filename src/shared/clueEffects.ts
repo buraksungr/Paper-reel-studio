@@ -21,6 +21,14 @@
 export const CLUE_PHOTO_W = 800
 export const CLUE_PHOTO_H = 760
 
+/**
+ * v1.5.0 — Bayrak Tanı kaplama alanı: resmî bayrak oranı 4:3 (flag-icons
+ * SVG'leri 640×480 kaynaktan 1200×900 PNG'ye rasterleştirilir). Bayrak
+ * KIRPILMADAN tam görünür; efektler tam çözünürlükte işlenir (küçült→büyüt yok).
+ */
+export const FLAG_PHOTO_W = 880
+export const FLAG_PHOTO_H = 660
+
 export type ClueEffectId = 'halftone' | 'pixel' | 'zoom'
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
@@ -138,9 +146,26 @@ export function coverRect(srcW: number, srcH: number, dstW: number, dstH: number
  * (kenarlarda siyah/boş alan oluşmaz) bir kesit.
  */
 export function zoomCropRect(srcW: number, srcH: number, zoom: number, cx: number, cy: number): SourceRect {
+  return zoomCropRectFor(srcW, srcH, zoom, cx, cy, CLUE_PHOTO_W, CLUE_PHOTO_H)
+}
+
+/**
+ * v1.5.0: hedef kaplama boyutu PARAMETRELİ yakın kesit (Bayrak Tanı 4:3
+ * bayrak alanı için). Ünlü Tanı davranışı `zoomCropRect` üzerinden birebir
+ * korunur (varsayılan ölçüler CLUE_PHOTO_W/H).
+ */
+export function zoomCropRectFor(
+  srcW: number,
+  srcH: number,
+  zoom: number,
+  cx: number,
+  cy: number,
+  dstW: number,
+  dstH: number
+): SourceRect {
   const sw = Math.max(1, srcW)
   const sh = Math.max(1, srcH)
-  const base = coverRect(sw, sh, CLUE_PHOTO_W, CLUE_PHOTO_H)
+  const base = coverRect(sw, sh, Math.max(1, dstW), Math.max(1, dstH))
   const z = Math.max(1, zoom)
   const w = base.sw / z
   const h = base.sh / z

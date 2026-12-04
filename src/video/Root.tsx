@@ -1,7 +1,14 @@
 import React from 'react'
 import { Composition } from 'remotion'
 import type {
+  AnagramProjectContent,
   ArrowwordProjectContent,
+  FlagProjectContent,
+  MatchProjectContent,
+  MathProjectContent,
+  MythProjectContent,
+  OddProjectContent,
+  ProverbProjectContent,
   ClueProjectContent,
   CrosswordProjectContent,
   DuelProjectContent,
@@ -48,6 +55,28 @@ interface ArrowwordCompositionProps extends BaseCompositionProps {
 interface PassaparolaCompositionProps extends BaseCompositionProps {
   content: PassaparolaProjectContent
 }
+/* v1.5.0 — yedi yeni şablon */
+interface ProverbCompositionProps extends BaseCompositionProps {
+  content: ProverbProjectContent
+}
+interface MythCompositionProps extends BaseCompositionProps {
+  content: MythProjectContent
+}
+interface OddCompositionProps extends BaseCompositionProps {
+  content: OddProjectContent
+}
+interface MathCompositionProps extends BaseCompositionProps {
+  content: MathProjectContent
+}
+interface AnagramCompositionProps extends BaseCompositionProps {
+  content: AnagramProjectContent
+}
+interface MatchCompositionProps extends BaseCompositionProps {
+  content: MatchProjectContent
+}
+interface FlagCompositionProps extends BaseCompositionProps {
+  content: FlagProjectContent
+}
 
 import { QuizVideo } from './QuizVideo'
 import { CrosswordVideo } from './CrosswordVideo'
@@ -57,19 +86,40 @@ import { ShellVideo } from './ShellVideo'
 import { ClueVideo } from './ClueVideo'
 import { ArrowwordVideo } from './ArrowwordVideo'
 import { PassaparolaVideo } from './PassaparolaVideo'
+import { ProverbVideo } from './ProverbVideo'
+import { MythVideo } from './MythVideo'
+import { OddVideo } from './OddVideo'
+import { MathVideo } from './MathVideo'
+import { AnagramVideo } from './AnagramVideo'
+import { MatchVideo } from './MatchVideo'
+import { FlagVideo } from './FlagVideo'
 import {
+  SAMPLE_ANAGRAM,
   SAMPLE_ARROWWORD,
+  SAMPLE_FLAG,
   SAMPLE_CLUE,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
   SAMPLE_ORDER,
   SAMPLE_PASSAPAROLA,
+  SAMPLE_MATCH,
+  SAMPLE_MATH,
+  SAMPLE_MYTH,
+  SAMPLE_ODD,
+  SAMPLE_PROVERB,
   SAMPLE_QUIZ,
   SAMPLE_SHELL,
   DEFAULT_SETTINGS
 } from '@shared/demo'
 import {
+  buildAnagramTimeline,
   buildArrowwordTimeline,
+  buildFlagTimeline,
+  buildMatchTimeline,
+  buildMathTimeline,
+  buildMythTimeline,
+  buildOddTimeline,
+  buildProverbTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
@@ -199,6 +249,98 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={{ ...baseProps, content: SAMPLE_CLUE } satisfies ClueCompositionProps}
         calculateMetadata={({ props }) => {
           const t = buildClueTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      {/* ---------------- v1.5.0: yedi yeni şablon ---------------- */}
+      <Composition
+        id="ProverbReel"
+        component={ProverbVideo as unknown as React.ComponentType<ProverbCompositionProps>}
+        durationInFrames={buildProverbTimeline(SAMPLE_PROVERB, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_PROVERB } satisfies ProverbCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildProverbTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="MythReel"
+        component={MythVideo as unknown as React.ComponentType<MythCompositionProps>}
+        durationInFrames={buildMythTimeline(SAMPLE_MYTH, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_MYTH } satisfies MythCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildMythTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="OddReel"
+        component={OddVideo as unknown as React.ComponentType<OddCompositionProps>}
+        durationInFrames={buildOddTimeline(SAMPLE_ODD, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_ODD } satisfies OddCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildOddTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="MathReel"
+        component={MathVideo as unknown as React.ComponentType<MathCompositionProps>}
+        durationInFrames={buildMathTimeline(SAMPLE_MATH, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_MATH } satisfies MathCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildMathTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="AnagramReel"
+        component={AnagramVideo as unknown as React.ComponentType<AnagramCompositionProps>}
+        durationInFrames={buildAnagramTimeline(SAMPLE_ANAGRAM, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_ANAGRAM } satisfies AnagramCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildAnagramTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="MatchReel"
+        component={MatchVideo as unknown as React.ComponentType<MatchCompositionProps>}
+        durationInFrames={buildMatchTimeline(SAMPLE_MATCH, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_MATCH } satisfies MatchCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildMatchTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="FlagReel"
+        component={FlagVideo as unknown as React.ComponentType<FlagCompositionProps>}
+        durationInFrames={buildFlagTimeline(SAMPLE_FLAG, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_FLAG } satisfies FlagCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildFlagTimeline(props.content, { render: props.render })
           return { durationInFrames: t.totalFrames, fps: t.fps, props }
         }}
       />

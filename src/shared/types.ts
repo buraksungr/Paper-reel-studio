@@ -231,6 +231,123 @@ export interface PassaparolaContent {
   rounds: PassaparolaRound[]
 }
 
+/* ------------------------------------------------------------------ */
+/* v1.5.0 — YEDİ YENİ ŞABLON                                           */
+/* ------------------------------------------------------------------ */
+
+/** 1) Atasözü / Deyim Tamamla */
+export interface ProverbItem {
+  id: string
+  /** Yarım atasözü; eksik kelime yerine "___" (örn. "Damlaya damlaya ___ olur") */
+  prompt: string
+  /** Eksik tek kelime (büyük harf saklanır, seslendirmede normal yazım kullanılır) */
+  answer: string
+  /** İsteğe bağlı kaynak/kalıp notu (ekranda gösterilmez) */
+  note?: string
+}
+export interface ProverbContent {
+  title: string
+  items: ProverbItem[]
+}
+
+/** 2) Mit mi, Gerçek mi? */
+export type MythVerdict = 'true' | 'myth'
+export interface MythItem {
+  id: string
+  /** Kısa iddia (en fazla ~10 kelime) */
+  claim: string
+  verdict: MythVerdict
+  /** En fazla bir cümlelik açıklama (yalnızca ekranda, seslendirilmez) */
+  note: string
+}
+export interface MythContent {
+  title: string
+  items: MythItem[]
+}
+
+/** 3) Farklı Olanı Bul */
+export interface OddItem {
+  id: string
+  /** 4 kısa kelime — üçü aynı gruba ait */
+  words: [string, string, string, string]
+  /** Farklı olanın 0 tabanlı indeksi (karıştırma sonrası konum) */
+  oddIndex: number
+  /** Grubun adı (örn. "Besteciler") */
+  group: string
+}
+export interface OddContent {
+  title: string
+  items: OddItem[]
+}
+
+/** 4) Hızlı İşlem (tamamen yerel üretim) */
+export interface MathItem {
+  id: string
+  /** Ekranda yazan işlem (örn. "17 × 6 = ?") */
+  expression: string
+  /** Tam sayı, pozitif sonuç */
+  answer: number
+  /** TTS için işlem okunuşu (örn. "on yedi çarpı altı") */
+  spoken: string
+}
+export interface MathContent {
+  title: string
+  items: MathItem[]
+}
+
+/** 5) Karışık Harfler (Anagram) */
+export interface AnagramItem {
+  id: string
+  /** 4–8 harfli kelime */
+  word: string
+  /** Kategori ipucu (cevap kelimesini İÇERMEZ) */
+  category: string
+  /** Karışık dizilim (boşsa uygulama üretir; asla kelimenin kendisi olmaz) */
+  scrambled: string
+}
+export interface AnagramContent {
+  title: string
+  items: AnagramItem[]
+}
+
+/** 6) Eşleştir (1 set = 1 soru) */
+export interface MatchPair {
+  /** Sol sütun öğesi */
+  left: string
+  /** Sağ sütun öğesi (doğru eşleşme) */
+  right: string
+}
+export interface MatchItem {
+  id: string
+  /** Set kategorisi (örn. "Ülke — Başkent") */
+  category: string
+  /** 4 doğru çift (Sol N ↔ Sağ N) */
+  pairs: [MatchPair, MatchPair, MatchPair, MatchPair]
+  /** Sağ sütunun karışık sırası (0..3 indeksleri; hiçbir öğe kendi karşısında başlamaz) */
+  rightOrder: number[]
+}
+export interface MatchContent {
+  title: string
+  items: MatchItem[]
+}
+
+/** 7) Bayrak Tanı (yerel, paket içi telifsiz SVG bayraklar) */
+export interface FlagItem {
+  id: string
+  /** ISO 3166-1 alpha-2 ülke kodu (küçük harf dosya adı: flags/tr.svg) */
+  code: string
+  /** Türkçe ülke adı */
+  country: string
+  /** İngilizce ülke adı (EN modu için) */
+  countryEn: string
+  /** Ünlü Tanı efekt altyapısı yeniden kullanılır */
+  effect: ClueEffect
+}
+export interface FlagContent {
+  title: string
+  items: FlagItem[]
+}
+
 export type TemplateId =
   | 'quiz'
   | 'crossword'
@@ -240,6 +357,14 @@ export type TemplateId =
   | 'clue'
   | 'arrowword'
   | 'passaparola'
+  // v1.5.0 — yedi yeni şablon
+  | 'proverb'
+  | 'myth'
+  | 'odd'
+  | 'math'
+  | 'anagram'
+  | 'match'
+  | 'flag'
 
 /** Tüm şablon kimlikleri (sıra = soldaki paneldeki sıra). */
 export const TEMPLATE_IDS: TemplateId[] = [
@@ -250,7 +375,14 @@ export const TEMPLATE_IDS: TemplateId[] = [
   'shell',
   'clue',
   'arrowword',
-  'passaparola'
+  'passaparola',
+  'proverb',
+  'myth',
+  'odd',
+  'math',
+  'anagram',
+  'match',
+  'flag'
 ]
 
 export interface VoiceSettings {
@@ -404,6 +536,36 @@ export interface PassaparolaProjectContent extends PassaparolaContent, IntroMeta
   partLabel?: string
 }
 
+/* v1.5.0: yeni şablonların proje içerikleri (giriş kartı + audio + parça meta) */
+export interface ProverbProjectContent extends ProverbContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+export interface MythProjectContent extends MythContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+export interface OddProjectContent extends OddContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+export interface MathProjectContent extends MathContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+export interface AnagramProjectContent extends AnagramContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+export interface MatchProjectContent extends MatchContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+export interface FlagProjectContent extends FlagContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
 export type AnyProjectContent =
   | QuizProjectContent
   | CrosswordProjectContent
@@ -413,6 +575,13 @@ export type AnyProjectContent =
   | ClueProjectContent
   | ArrowwordProjectContent
   | PassaparolaProjectContent
+  | ProverbProjectContent
+  | MythProjectContent
+  | OddProjectContent
+  | MathProjectContent
+  | AnagramProjectContent
+  | MatchProjectContent
+  | FlagProjectContent
 
 /* ------------------------------------------------------------------ */
 /* Değerlendirme (bulmaca doğrulama)                                   */
