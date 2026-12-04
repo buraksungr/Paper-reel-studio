@@ -246,12 +246,12 @@ function trQuestion(word: string): string {
  * kısa, noktalı, doğal cümle).
  */
 /**
- * v1.4.0: köprü kapanışı ALT etiketi — "BÖLÜM 3/4'TE" / "IN PART 3/4".
- * Sonraki parça numarası next = i+1 (gösterim "devamı X. bölümde").
+ * v1.4.1: köprü kapanışı ALT etiketi — "PART 3'TE" / "IN PART 3".
+ * Kullanıcının istediği kalıp: "Devamı Part 2'de!" (ekran rozeti + konuşma).
  */
 export function partBridgeText(i: number, n: number, lang?: string): string {
   const next = Math.min(n, i + 1)
-  return lang === 'en' ? `IN PART ${next}/${n}` : `BÖLÜM ${next}/${n}\u2019DE`
+  return lang === 'en' ? `IN PART ${next}` : `PART ${next}\u2019DE`
 }
 
 export function hostLines(lang?: string, channel?: string) {

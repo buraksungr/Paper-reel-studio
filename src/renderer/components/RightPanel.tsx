@@ -241,8 +241,8 @@ export const RightPanel: React.FC = () => {
                 void (async () => {
                   try {
                     const rows = await readSpreadsheetRows(f)
-                    const fallback = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'İçe Aktarılan'
-                    await applyImportMatrix(rows, fallback)
+                    // v1.4.1: dosya adı başlık/konu olarak KULLANILMAZ
+                    await applyImportMatrix(rows)
                   } catch (err) {
                     useStudio.setState({ toast: `Dosya okunamadı: ${err instanceof Error ? err.message : String(err)}` })
                   }

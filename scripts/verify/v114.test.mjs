@@ -1,5 +1,5 @@
 /**
- * v1.4.0 doğrulama kapısı:
+ * v1.4.1 doğrulama kapısı:
  *   1) CSV/ayraç ayrıştırıcı: ; , \t sezgisi + tırnak/kaçış.
  *   2) Başlık eşleme: TR/EN eşanlamlılar (soru/ipucu/cevap/yon/harf/siklar/
  *      kategori/yil/etiket/komut/ad soyad/a-b değer).
@@ -127,7 +127,9 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
   ok(/Template Yükle \(xlsx \/ xls \/ csv\)/.test(rp), 'Template Yükle düğmesi')
   ok(/accept=\{SPREADSHEET_ACCEPT\}/.test(rp) && /type="file"/.test(rp), 'gizli yerel dosya seçici')
   const store = read('src/renderer/store.ts')
-  ok(/applyImportMatrix: async \(matrix, titleFallback\) =>/.test(store), 'store applyImportMatrix aksiyonu')
+  // v1.4.1: dosya adı (titleFallback) artık hiçbir alanda kullanılmaz
+  ok(/applyImportMatrix: async \(matrix, _titleFallback\) =>/.test(store), 'store applyImportMatrix aksiyonu')
+  ok(/introTopic: built\.topic \|\| ''/.test(store), 'Giriş Konusu yalnız "Konu" sütunundan (dosya adı asla)')
   ok(/readSpreadsheetRows\(/.test(rp), 'dosya okuma renderer tarafında')
   ok(/buildFromRows\(matrix/.test(store) && /runValidationLayerShared\(/.test(store), 'ithal içerik ortak katmandan geçer')
   ok(/const safeItems = composed\.items\.filter/.test(store) && /pinnedSet2\.has\(id\)/.test(store), 'compose-SONRASI bloke filtresi (pin hariç)')
@@ -141,8 +143,8 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.4.0' && /APP_VERSION = '1\.4\.0'/.test(ver), 'sürüm 1.4.0')
-  ok(/Paper-Reel-Studio-Setup-v1\.4\.0/.test(ver), 'kurulum adı v1.4.0')
+  ok(pkg.version === '1.4.1' && /APP_VERSION = '1\.4\.1'/.test(ver), 'sürüm 1.4.1')
+  ok(/Paper-Reel-Studio-Setup-v1\.4\.1/.test(ver), 'kurulum adı v1.4.1')
 }
 
 console.log(fail === 0 ? 'V114 OK — tüm kapılar yeşil' : `V114 FAIL (${fail})`)

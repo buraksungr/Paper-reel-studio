@@ -18,7 +18,14 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   options: ['siklar', 'options', 'choices', 'secenekler', 'siklar pipe'],
   direction: ['yon', 'direction', 'yonu', 'yönü'],
   letter: ['harf', 'letter'],
-  title: ['kategori', 'konu', 'baslik', 'title', 'category', 'konu basligi'],
+  title: ['kategori', 'baslik', 'title', 'category'],
+  /**
+   * v1.4.1: "Konu" sütunu GİRİŞ KONUSU (açılış kartı) alanını besler —
+   * dosya adı artık hiçbir alanda başlık/konu olarak kullanılmaz.
+   * Eşleşme foldTr ile büyük/küçük harf ve Türkçe karakter duyarsızdır
+   * (Konu, KONU, konu). Sütun yoksa konu BOŞ bırakılır (hata değil).
+   */
+  topic: ['konu', 'topic', 'konu basligi', 'giris konusu', 'intro topic', 'video konusu'],
   year: ['yil', 'year', 'tarih', 'deger', 'value', 'yil degeri'],
   label: ['etiket', 'label', 'oge', 'madde'],
   name: ['unlu', 'ad soyad', 'name', 'kisi', 'isim'],
@@ -96,10 +103,30 @@ function splitOptions(raw: string): string[] {
 export interface BuildOutcome {
   template: TemplateId
   content: AnyProjectContent
+  /**
+   * v1.4.1: dosyadaki "Konu" sütunundan ilk dolu değer (yoksa '').
+   * Çağıran bunu introTopic'e yazar; dosya adı ASLA kullanılmaz.
+   */
+  topic: string
   /** Atlanmış (boş/bozuk) satır sayısı */
   skipped: number
   /** Kabul edilen satır sayısı */
   accepted: number
+}
+
+/**
+ * v1.4.1: şablon varsayılan başlıkları — içe aktarımda dosya adı yerine
+ * bunlar kullanılır (SAMPLE_* içerikleriyle aynı başlıklar).
+ */
+export const DEFAULT_TITLE: Partial<Record<TemplateId, string>> = {
+  quiz: 'KAHVE BİLGİSİ',
+  crossword: 'KAHVE KÖŞESİ',
+  duel: 'HANGİSİ DAHA FAZLA?',
+  order: 'ESKİDEN YENİYE SIRALA',
+  shell: 'TOP HANGİ BARDAKTA?',
+  clue: 'ÜNLÜYÜ TANI',
+  arrowword: 'ÇENGEL BULMACA',
+  passaparola: 'BİLGİ ÇARKI'
 }
 
 /** Sütun haritası + mevcut şablondan hedef şablonu seçer. */
@@ -141,7 +168,18 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
       break
     }
   }
-  if (!title) title = opts.titleFallback
+  // v1.4.1: dosya adı başlık olarak KULLANILMAZ (titleFallback kaldırıldı) —
+  // başlık satırı yoksa şablonun kendi varsayılan başlığı yazılır
+  if (!title) title = DEFAULT_TITLE[template] ?? 'REEL'
+  // v1.4.1: "Konu" sütunundan ilk dolu değer → Giriş Konusu (introTopic)
+  let topic = ''
+  for (const r of rows) {
+    const t = cell(r, cols, 'topic')
+    if (t) {
+      topic = t
+      break
+    }
+  }
 
   let skipped = 0
   const content: AnyProjectContent = (() => {
@@ -287,5 +325,5 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
   if (!content) return null
   const accepted = rows.length - skipped
   if (accepted <= 0) return null
-  return { template, content, skipped, accepted }
+  return { template, content, topic, skipped, accepted }
 }

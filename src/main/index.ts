@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@shared/version'
 import { app, BrowserWindow, shell, ipcMain, protocol, nativeImage } from 'electron'
 import { join, normalize, extname } from 'node:path'
 import { existsSync, statSync, readFileSync } from 'node:fs'
@@ -101,7 +102,8 @@ async function createWindow() {
     minHeight: 760,
     show: false,
     backgroundColor: '#F5F3E8',
-    title: 'Paper Reel Studio',
+    // v1.4.1: pencere başlığında sürüm görünür
+    title: `Paper Reel Studio v${APP_VERSION}`,
     autoHideMenuBar: true,
     // v1.0.5: çerçevesiz pencere — macOS tarzı trafik ışığı düğmeleri ve
     // sürüklenebilir üst bar uygulama içinde çizilir (renderer/App.tsx).

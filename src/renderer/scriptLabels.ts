@@ -11,6 +11,9 @@ export function scriptLineLabel(key: string, kind: string, en: boolean): string 
   const m = /^[a-z]+(\d+)-(question|answer|cta)$/.exec(key ?? '')
   const n = m ? m[1] : '?'
   if (kind === 'cta') return en ? 'Like & Follow (CTA — once)' : 'Beğen & Takip Et (CTA — tek sefer)'
+  // v1.4.1: parça geçiş konuşması klibi ('outro-part3' → "Bölüm 3 kapanışı")
+  const mp = /^outro-part(\d+)$/.exec(key ?? '')
+  if (kind === 'outro' && mp) return en ? `Part ${mp[1]} bridge (transition line)` : `Bölüm ${mp[1]} kapanışı (geçiş konuşması)`
   if (kind === 'outro') return en ? 'Outro (closing line)' : 'Kapanış (Outro)'
   if (kind === 'question') return en ? `${n}. Question` : `${n}. Soru`
   return en ? `${n}. Answer` : `${n}. Cevap`

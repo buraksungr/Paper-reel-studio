@@ -14,6 +14,7 @@ import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { partBridgeText } from '@shared/i18n'
+import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
 import { wrapBalanced } from './helpers'
 
 export interface OrderVideoProps {
@@ -97,6 +98,10 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
             size={320}
             rotate={-9}
           />
+          {/* v1.4.1: parça geçiş/kapanış konuşması EKRANDA da görünür (Sadece SFX'te de) */}
+          <div style={{ ...sans, fontWeight: 800, fontSize: 44, textAlign: 'center', lineHeight: 1.25, color: COLORS.ink, padding: '0 60px' }}>
+            {content.partNext ? partBridgeSpeechText(content.partIndex ?? 1, content.partCount ?? 2, lang) : partFinalAsk(lang)}
+          </div>
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>

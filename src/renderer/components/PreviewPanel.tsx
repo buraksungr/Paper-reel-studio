@@ -83,7 +83,11 @@ class PreviewErrorBoundary extends Component<BoundaryProps, BoundaryState> {
       <div className="player-error">
         <div className="pe-title">⚠ Önizleme Hatası</div>
         <div className="pe-msg">{error.message || 'Bilinmeyen hata'}</div>
-        <pre className="pe-stack">{error.stack ?? ''}</pre>
+        {/* v1.4.1: ham yığın paneli doldurmasın — isteyen ayrıntıyı açar */}
+        <details className="pe-details">
+          <summary>Ayrıntılar (yığın izi)</summary>
+          <pre className="pe-stack">{error.stack ?? ''}</pre>
+        </details>
         <div className="pe-hint">
           Bu hata yalnızca önizleme panelini etkiler; diğer şablonlar çalışmaya devam eder. Aşağıdaki düğme paneli
           sıfırlar.

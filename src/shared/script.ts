@@ -95,6 +95,23 @@ export function isRedundantExplanation(answer: unknown, explanation: unknown): b
   return false
 }
 
+/**
+ * v1.4.1: TTS için NORMAL YAZIM — "FOSİL" → "Fosil".
+ * Tamamı büyük harfli metinler bazı TTS motorlarında harf harf okunur
+ * ("F-O-S-İ-L"); ilk harf büyük, gerisi küçük gönderilirse doğru telaffuz
+ * edilir. Türkçe İ/I kuralları: 'İ'→'i', 'I'→'ı' (toLocaleLowerCase('tr')),
+ * ilk karakter 'i' ise Türkçede 'İ' olarak büyütülür.
+ */
+export function sentenceCase(value: unknown, lang: Language | string | undefined = 'tr'): string {
+  const raw = String(value ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw) return ''
+  const locale = lang === 'en' ? 'en-US' : 'tr-TR'
+  const lower = raw.toLocaleLowerCase(locale)
+  const first = lower.charAt(0)
+  const head = first === 'i' && locale === 'tr-TR' ? 'İ' : first.toLocaleUpperCase(locale)
+  return head + lower.slice(1)
+}
+
 /** Cümleyi tek nokta ile bitirir (iç noktalama korunur). */
 function endSentence(value: string): string {
   const out = String(value ?? '').replace(/\s+/g, ' ').trim()

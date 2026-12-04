@@ -46,13 +46,13 @@ import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellRoundChain } from '@shared/shell'
-import { answerLine, pairPhrase } from '@shared/script'
+import { answerLine, pairPhrase, sentenceCase } from '@shared/script'
 import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
 import { MAX_WHEEL_SIZE, alphabetFor, ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
-import { FILE_STEM, MAX_PARTS, canSplitContent, recommendedPartCount, splitContent } from '@shared/parts'
+import { FILE_STEM, MAX_PARTS, canSplitContent, partBridgeSpeechText, recommendedPartCount, splitContent } from '@shared/parts'
 import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, usedKeysFor, type UsedEntry } from '@shared/contentHistory'
 import { buildFromRows, type RowsMatrix } from '@shared/importBuilder'
 import { findLeak } from '@shared/leakCheck'
@@ -213,7 +213,7 @@ interface StudioState extends ContentSlots {
   /** v1.2.0: aktif içeriği geçmişe işle (export tamamlayınca çağrılır) */
   markUsedNow: () => void
   /** v1.3.0: çözümlenmiş satır matrisinden şablon içeriği kurar */
-  applyImportMatrix: (matrix: RowsMatrix, titleFallback: string) => Promise<void>
+  applyImportMatrix: (matrix: RowsMatrix, titleFallback?: string) => Promise<void>
   synthesize: () => Promise<void>
   /** v1.0.3: YALNIZCA bu klibi yeniden üret ("↻ Bu klibi yenile") */
   synthesizeClip: (key: string) => Promise<void>
@@ -297,7 +297,7 @@ export type VoiceItemKind = VoiceClipKind
 
 export function voiceItemsFor(
   state: Pick<StudioState, 'template' | 'settings'> &
-    ContentSlots & { scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>> }
+    ContentSlots & { scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>>; partCount?: number }
 ): Array<{ key: string; kind: VoiceItemKind; text: string }> {
   const lang = state.settings?.language ?? 'tr'
   const en = lang === 'en'
@@ -409,13 +409,19 @@ export function voiceItemsFor(
       push(`${base}-answer`, 'answer', answerLine({ lead: H.arrowAnswer, answer: e?.answer ?? '', lang }))
     })
   } else if (state.template === 'passaparola') {
+    // v1.4.1 SADELEŞTİRİLMİŞ BİLGİ ÇARKI SESLENDİRMESİ:
+    //  - harf duyurusu ("F harfiyle başlar:") KONUŞULMAZ — çark ekranda,
+    //    harf vurgusu görsel olarak zaten var; yalnızca tanım okunur
+    //  - cevap "Doğru cevap: FOSİL." kalıbıyla değil, YALNIZCA kelime olarak
+    //    ve NORMAL YAZIMLA okunur ("Fosil.") — TTS harf harf hecelemesin
+    //  - ekran metinleri/görseller (ruleLabel kartı, geri sayım, yeşil harf)
+    //    AYNI kaldı; kısalan klip süreleriyle video kendiliğinden kısalır
     const rounds = sanitizeRounds(state.passaparola, state.settings?.language ?? 'tr')
     rounds.forEach((r: PassaparolaRound, i: number) => {
       const base = `p${i + 1}`
-      // Sunucu her turda harfi ve tanımı okur: "B harfiyle başlar: …"
-      push(`${base}-question`, 'question', `${ruleLabel(r, lang)}: ${r?.clue ?? ''}`)
+      push(`${base}-question`, 'question', r?.clue ?? '')
       if (i === 0) push(`${base}-cta`, 'cta', H.passCta)
-      push(`${base}-answer`, 'answer', answerLine({ lead: H.passAnswer, answer: r?.answer ?? '', lang }))
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.answer ?? '', lang), lang }))
     })
   } else {
     // v1.4.0 ÜNLÜ TANI SESLENDİRME AKIŞI:
@@ -435,6 +441,19 @@ export function voiceItemsFor(
   // gerçek uzunluğuna (+0.4 sn) senkronlanır (shared/timeline outroFramesFor).
   // v1.4.0: Ünlü Tanı kapanışı kendi cümlesini kullanır ("Sen kaç tanesini bildin?")
   if (items.length > 0) push('outro', 'outro', state.template === 'clue' ? H.clueOutro : H.outro)
+
+  // v1.4.1: PARÇA SONU GEÇİŞ KONUŞMALARI — video 2+ parçaya bölünüyorsa
+  // ara parçaların kapanışı kendi klibinden konuşulur ('outro-part2',
+  // 'outro-part3', …). splitContent bu klipleri parçanın 'outro' anahtarına
+  // eşler; süre zaman çizelgesine gerçek klip uzunluğuyla girer (önizleme=MP4).
+  // Sadece SFX modunda bu satırlar da üretilmez (yukarıdaki erken return),
+  // fakat ekrandaki geçiş metni video bileşenlerinde görünmeye devam eder.
+  const partsN = Math.max(1, Math.min(MAX_PARTS, Math.round(state.partCount ?? 1) || 1))
+  if (items.length > 0 && partsN > 1) {
+    for (let p = 1; p < partsN; p++) {
+      push(`outro-part${p + 1}`, 'outro', partBridgeSpeechText(p, partsN, lang))
+    }
+  }
 
   // Kullanıcının düzenlediği sunucu scripti otomatik metnin yerine geçer
   const scripts = state.scriptByTemplate?.[state.template]
@@ -877,10 +896,12 @@ export const useStudio = create<StudioState>((set, get) => ({
    * Pin'li öğeler yerinde korunur; Kullanıldı geçmişiyle çakışan ve kendi
    * cevabını sızdıran ithal satırlar ortak doğrulama katmanında düşer.
    */
-  applyImportMatrix: async (matrix, titleFallback) => {
+  applyImportMatrix: async (matrix, _titleFallback) => {
+    // v1.4.1: dosya adı (titleFallback) artık HİÇBİR alanda kullanılmaz —
+    // başlık şablon varsayılanı, Giriş Konusu dosyadaki "Konu" sütunundan.
     const state = get()
     try {
-      const built = buildFromRows(matrix, { current: state.template, titleFallback })
+      const built = buildFromRows(matrix, { current: state.template, titleFallback: '' })
       if (!built) {
         set({ toast: 'Dosya çözümlenemedi: tanınan başlık/satır yok (soru/ipucu + cevap gibi sütunlar gerekir).' })
         return
@@ -914,7 +935,9 @@ export const useStudio = create<StudioState>((set, get) => ({
         bumpPatch(built.template, {
           [slotFor(built.template)]: {
             ...(finalContent as object),
-            introTopic: (finalContent as { title?: string }).title || titleFallback,
+            // v1.4.1: Giriş Konusu yalnızca dosyadaki "Konu" sütunundan;
+            // sütun yoksa BOŞ (kullanıcı kendisi girer) — dosya adı asla
+            introTopic: built.topic || '',
             introDifficulty: get().difficulty,
             audio: {}
           }

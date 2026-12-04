@@ -101,6 +101,29 @@ export function recommendedPartCount(template: TemplateId, content: AnyProjectCo
   return Math.max(1, Math.min(want, Math.max(1, n)))
 }
 
+/**
+ * v1.4.1: PARÇA SONU GEÇİŞ KONUŞMASI (hem seslendirilir hem ekranda görünür).
+ *  - Parça i (i<n) sonu: "Devamı Part {i+1}'de! Sen {i===1 ? 'Part 1' : 'ilk i part'}ta kaç tanesini bildin?"
+ *  - Son parça / tek parça: "Sen kaç tanesini bildin?"
+ *  - EN: "To be continued in Part {i+1}! How many did you get in Part 1 / in the first i parts?"
+ */
+export function partBridgeSpeechText(i: number, n: number, lang?: string): string {
+  const next = Math.min(n, i + 1)
+  if (lang === 'en') {
+    const scope = i <= 1 ? 'in Part 1' : `in the first ${i} parts`
+    return `To be continued in Part ${next}! How many did you get ${scope}?`
+  }
+  const scope = i <= 1 ? 'Part 1\u2019de' : `ilk ${i} partta`
+  return `Devamı Part ${next}\u2019de! Sen ${scope} kaç tanesini bildin?`
+}
+
+/** Son parça (veya bölünmemiş video) kapanış sorusu — yorum yönlendirmesiyle. */
+export function partFinalAsk(lang?: string): string {
+  return lang === 'en'
+    ? 'How many of them did you guess? Drop your score in the comments!'
+    : 'Sen kaç tanesini bildin? Skorunu yorumlara yaz!'
+}
+
 /** Dil + parça bilgisinden açılış kartı rozeti: "BÖLÜM 2/4" / "PART 2/4" */
 export function partLabelText(partIndex: number, partCount: number, lang?: string): string {
   return lang === 'en' ? `PART ${partIndex}/${partCount}` : `BÖLÜM ${partIndex}/${partCount}`
@@ -167,9 +190,15 @@ export function splitContent(
   // v1.4.0 Ünlü Tanı istisnası: başlangıç çağrısı YALNIZCA 1. parçada.
   const cta = src[`${prefix}1-cta`]
   if (cta && !(template === 'clue' && idx > 1)) audio[`${prefix}1-cta`] = cta
-  // Kapanış anonsu yalnızca SON parçada (diğerleri köprü kapanışı)
+  // v1.4.1: kapanış anonsu — SON parçada 'outro'; ara parçalarda kendi
+  // geçiş konuşması klibi ('outro-part{i+1}' → parçada 'outro' anahtarına
+  // eşlenir; zaman çizelgesi gerçek klip süresini ölçer, önizleme=miks).
   const isLast = idx === parts
-  if (src['outro'] && isLast) audio['outro'] = src['outro']
+  if (isLast) {
+    if (src['outro']) audio['outro'] = src['outro']
+  } else if (src[`outro-part${idx + 1}`]) {
+    audio['outro'] = src[`outro-part${idx + 1}`]
+  }
 
   const out = {
     ...(content as unknown as Record<string, unknown>),

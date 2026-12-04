@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence, delayRender, continueRender, Easing } from 'remotion'
 import { channelFor, labels, partBridgeText } from '@shared/i18n'
+import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
@@ -116,6 +117,10 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
             size={320}
             rotate={-9}
           />
+          {/* v1.4.1: parça geçiş/kapanış konuşması EKRANDA da görünür (Sadece SFX'te de) */}
+          <div style={{ ...sans, fontWeight: 800, fontSize: 44, textAlign: 'center', lineHeight: 1.25, color: COLORS.ink, padding: '0 60px' }}>
+            {content.partNext ? partBridgeSpeechText(content.partIndex ?? 1, content.partCount ?? 2, lang) : partFinalAsk(lang)}
+          </div>
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>
@@ -258,12 +263,23 @@ const NewspaperFrame: React.FC<{
 }
 
 
-/** Fotoğraf efekt katmanı: halftone / pixel / zoom */
+/**
+ * Fotoğraf efekt katmanı: halftone / pixel / zoom.
+ *
+ * v1.4.1 kök neden fixi (React #300): eski sürümde 'pixel' dalı erken
+ * return yaptığı için zoom'un `useMemo` hook'u efekt moduna göre BAZEN
+ * çalışıyordu → hook sayısı çizimler arasında değişiyor ve
+ * "Rendered fewer hooks than expected" (minified #300) fırlıyordu.
+ * Artık TÜM hook'lar koşulsuz, her çizimde aynı sırada çağrılır; efekt
+ * farkı yalnızca JSX dallarında ele alınır.
+ */
 const EffectLayer: React.FC<{ effect: ClueItem['effect']; photo: string; clear: number }> = ({ effect, photo, clear }) => {
   const src = assetUrl(photo)
   const [handle] = useState(() => delayRender('fotoğraf yükleniyor'))
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // v1.4.1: KOŞULSUZ hook — erken return'den ÖNCE (eski kodda pixel dalı bunu atlıyordu)
+  const zoomSeed = useMemo(() => mulberry32(photo.length * 977 + 13)(), [photo])
 
   useEffect(() => {
     const image = new Image()
@@ -320,7 +336,7 @@ const EffectLayer: React.FC<{ effect: ClueItem['effect']; photo: string; clear: 
   }
 
   if (effect === 'zoom') {
-    const seed = useMemo(() => mulberry32(photo.length * 977 + 13)(), [photo])
+    const seed = zoomSeed
     const ox = (seed - 0.5) * 30
     const oy = ((seed * 7) % 1 - 0.5) * 30
     const scale = interpolate(clear, [0, 1], [2.7, 1])

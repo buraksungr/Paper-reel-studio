@@ -16,6 +16,7 @@ import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { partBridgeText } from '@shared/i18n'
+import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
 import { staggerStep, wrapBalanced } from './helpers'
 
 export interface CrosswordVideoProps {
@@ -618,6 +619,10 @@ const CrosswordOutro: React.FC<{ T: Record<string, string>; brand: string; title
         size={320}
         rotate={-9}
       />
+          {/* v1.4.1: parça geçiş/kapanış konuşması EKRANDA da görünür (Sadece SFX'te de) */}
+          <div style={{ ...sans, fontWeight: 800, fontSize: 44, textAlign: 'center', lineHeight: 1.25, color: COLORS.ink, padding: '0 60px' }}>
+            {partNext ? partBridgeSpeechText(partIndex ?? 1, partCount ?? 2, lang) : partFinalAsk(lang)}
+          </div>
       <div style={{ ...display, fontSize: 88, textAlign: 'center', lineHeight: 1, opacity: s }}>
         {wrapBalanced(title, 15).map((line, i) => (
           <div key={i}>{line}</div>
