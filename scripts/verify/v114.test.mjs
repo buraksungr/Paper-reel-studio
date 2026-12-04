@@ -1,5 +1,5 @@
 /**
- * v1.3.1 doğrulama kapısı:
+ * v1.4.0 doğrulama kapısı:
  *   1) CSV/ayraç ayrıştırıcı: ; , \t sezgisi + tırnak/kaçış.
  *   2) Başlık eşleme: TR/EN eşanlamlılar (soru/ipucu/cevap/yon/harf/siklar/
  *      kategori/yil/etiket/komut/ad soyad/a-b değer).
@@ -141,8 +141,8 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.3.1' && /APP_VERSION = '1\.3\.1'/.test(ver), 'sürüm 1.3.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.3\.1/.test(ver), 'kurulum adı v1.3.1')
+  ok(pkg.version === '1.4.0' && /APP_VERSION = '1\.4\.0'/.test(ver), 'sürüm 1.4.0')
+  ok(/Paper-Reel-Studio-Setup-v1\.4\.0/.test(ver), 'kurulum adı v1.4.0')
 }
 
 console.log(fail === 0 ? 'V114 OK — tüm kapılar yeşil' : `V114 FAIL (${fail})`)

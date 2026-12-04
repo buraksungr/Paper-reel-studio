@@ -104,9 +104,9 @@ export const PreviewPanel: React.FC = () => {
     safeZone,
     setSafeZone,
     audioEpoch,
-    passaparolaSplit,
-    passaparolaPreviewPart,
-    setPassaparolaPreviewPart,
+    partCount,
+    previewPart,
+    setPreviewPart,
     layoutEdit,
     setLayoutEdit,
     setElementOffset,
@@ -147,8 +147,8 @@ export const PreviewPanel: React.FC = () => {
     state.passaparola,
     settings.render,
     content,
-    passaparolaSplit,
-    passaparolaPreviewPart
+    partCount,
+    previewPart
   ])
 
   const inputProps = useMemo(
@@ -214,20 +214,19 @@ export const PreviewPanel: React.FC = () => {
             <button onClick={resetLayoutOffsets}>Konumları Sıfırla</button>
           </div>
         ) : null}
-        {/* v1.0.7: bölünmüş Bilgi Çarkı — hangi PART önizleniyor */}
-        {template === 'passaparola' && passaparolaSplit === 'split' ? (
-          <div className="segmented">
-            <button className={passaparolaPreviewPart === 1 ? 'on' : ''} onClick={() => setPassaparolaPreviewPart(1)}>
-              PART 1
-            </button>
-            <button className={passaparolaPreviewPart === 2 ? 'on' : ''} onClick={() => setPassaparolaPreviewPart(2)}>
-              PART 2
-            </button>
+        {/* v1.4.0: parçalı çıktı — hangi BÖLÜM önizleniyor (tüm şablonlar, 1..10) */}
+        {partCount > 1 ? (
+          <div className="segmented parts-segmented" role="group" aria-label={settings.language === 'en' ? 'Preview part' : 'Önizlenen bölüm'}>
+            {Array.from({ length: partCount }, (_, i) => i + 1).map((p) => (
+              <button key={p} className={previewPart === p ? 'on' : ''} onClick={() => setPreviewPart(p)}>
+                {settings.language === 'en' ? `PART ${p}` : `BÖLÜM ${p}`}
+              </button>
+            ))}
           </div>
         ) : null}
         <span className="hint" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
           {VIDEO.width}×{VIDEO.height} · {timeline.fps} fps · {seconds} sn
-          {template === 'passaparola' && passaparolaSplit === 'split' ? ` · PART ${passaparolaPreviewPart}` : ''}
+          {partCount > 1 ? ` · ${settings.language === 'en' ? `PART ${previewPart}/${partCount}` : `BÖLÜM ${previewPart}/${partCount}`}` : ''}
         </span>
       </div>
 

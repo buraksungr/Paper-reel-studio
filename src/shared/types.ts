@@ -350,6 +350,14 @@ export interface IntroMeta {
   displayTopic?: string
   /** v1.0.6: Gemini'nin cilalanmış temiz başlığı */
   displayTitle?: string
+  /**
+   * v1.4.0: GENEL PARÇA META — bölünmüş çıktıda her parçanın kendi videosu
+   * bu alanlardan beslenir (rozet, köprü kapanışı, CtaCard yalnız 1. parça).
+   */
+  partIndex?: number
+  partCount?: number
+  partLabel?: string
+  partNext?: boolean
 }
 
 export interface QuizProjectContent extends QuizContent, IntroMeta {
@@ -391,10 +399,9 @@ export interface ArrowwordProjectContent extends ArrowwordContent, IntroMeta {
 export interface PassaparolaProjectContent extends PassaparolaContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
-  /** v1.0.7: bölünmüş çıktıda açılış kartı rozeti */
-  partLabel?: 'PART 1' | 'PART 2'
-  /** v1.0.7: Part 1 → kapanış "DEVAMI PART 2'DE" köprüsüdür (tam son değil) */
-  partNext?: boolean
+  /** v1.0.7: bölünmüş çıktıda açılış kartı rozeti (v1.4.0: genişletildi —
+   *  "PART 1"/"PART 2" veya "BÖLÜM i/N"; IntroMeta üzerinden de taşınır) */
+  partLabel?: string
 }
 
 export type AnyProjectContent =

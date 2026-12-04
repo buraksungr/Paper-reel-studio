@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from 'remotion'
-import { channelFor, labels } from '@shared/i18n'
+import { channelFor, labels, partBridgeText } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import type { PassaparolaProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
@@ -148,7 +148,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
         />
       ) : inOutro ? (
         <>
-          <WheelOutro T={T} brand={brand} title={content?.title || T.passFormat} done={doneLetters.size} total={rounds.length} partNext={content.partNext === true} />
+          <WheelOutro T={T} brand={brand} title={content?.title || T.passFormat} done={doneLetters.size} total={rounds.length} partNext={content.partNext === true} lang={lang} partIndex={content.partIndex} partCount={content.partCount} />
           {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) — v1.0.7:
               Part 1 köprü kapanışında finish mührü çalmaz */}
           <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} finish={content.partNext !== true} />
@@ -588,13 +588,16 @@ const WheelIntro: React.FC<{ T: Record<string, string>; brand: string; title: st
   )
 }
 
-const WheelOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; done: number; total: number; partNext?: boolean }> = ({
+const WheelOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; done: number; total: number; partNext?: boolean; lang?: 'tr' | 'en'; partIndex?: number; partCount?: number }> = ({
   T,
   brand,
   title,
   done,
   total,
-  partNext
+  partNext,
+  lang,
+  partIndex,
+  partCount
 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
@@ -604,8 +607,8 @@ const WheelOutro: React.FC<{ T: Record<string, string>; brand: string; title: st
       <BrandTag name={brand} />
       {/* v1.0.7: Part 1 kapanışı köprüdür — "DEVAMI PART 2'DE" */}
       <RedBadge
-        label={partNext ? T.partContinueTop : T.outroBadgeTop}
-        sublabel={partNext ? T.partContinueBottom : T.outroBadgeBottom}
+        label={partNext ? T.partBridgeTop : T.outroBadgeTop}
+        sublabel={partNext ? partBridgeText(partIndex ?? 1, partCount ?? 2, lang) : T.outroBadgeBottom}
         size={320}
         rotate={-9}
       />

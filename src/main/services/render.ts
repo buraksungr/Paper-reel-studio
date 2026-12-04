@@ -27,22 +27,16 @@ export const COMPOSITION_IDS: Record<TemplateId, string> = {
   passaparola: 'PassaparolaReel'
 }
 
-const FILE_PREFIX: Record<TemplateId, string> = {
-  quiz: 'Yarisma',
-  crossword: 'Bulmaca',
-  duel: 'Duello',
-  order: 'Siralama',
-  shell: 'Bardakta-Top',
-  clue: 'Unluyu-Tani',
-  arrowword: 'Cengel-Bulmaca',
-  passaparola: 'Bilgi-Carki'
-}
+// v1.4.0: dosya adı gövdeleri shared/parts FILE_STEM'den gelir (TEK kaynak;
+// parçalı dışa aktarmada renderer ile aynı adı kullanmak zorundayız)
+const FILE_PREFIX = FILE_STEM
 
 /** Kare dizisi biçimi: JPEG (disk dostu) — kalite yüksek tutulur. */
 const FRAME_FORMAT = 'jpeg' as const
 const FRAME_QUALITY = 96
 import { binariesInfo, resolveFfmpeg, resolveFfprobe } from './binaries'
 import { channelFor } from '@shared/i18n'
+import { FILE_STEM } from '@shared/parts'
 import { ffmpegStderrTail, killActiveFfmpeg, meaningfulErrorTail, muxFaststart, probeMediaRetry, runFfmpeg } from './mediaTools'
 
 export interface RenderJob {

@@ -21,6 +21,7 @@ import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
+import { partBridgeText } from '@shared/i18n'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
 
 export interface QuizVideoProps {
@@ -101,8 +102,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
-        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
-        <OutroCard T={T} brand={brand} title={content.title} total={total} />
+        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} finish={content.partNext !== true} />
+        <OutroCard T={T} brand={brand} title={content.title} total={total} lang={lang} partNext={content.partNext === true} partIndex={content.partIndex} partCount={content.partCount} />
       </PaperBackground>
     )
   }
@@ -331,14 +332,19 @@ const IntroCard: React.FC<{ T: Record<string, string>; brand: string; title: str
   )
 }
 
-const OutroCard: React.FC<{ T: Record<string, string>; brand: string; title: string; total: number }> = ({ T, brand, title, total }) => {
+const OutroCard: React.FC<{ T: Record<string, string>; brand: string; title: string; total: number; lang?: 'tr' | 'en'; partNext?: boolean; partIndex?: number; partCount?: number }> = ({ T, brand, title, total, lang, partNext, partIndex, partCount }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 12 } })
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: 80, boxSizing: 'border-box', gap: 40 }}>
       <BrandTag name={brand} />
-      <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={340} rotate={-9} />
+      <RedBadge
+        label={partNext ? T.partBridgeTop : T.outroBadgeTop}
+        sublabel={partNext ? partBridgeText(partIndex ?? 1, partCount ?? 2, lang) : T.outroBadgeBottom}
+        size={340}
+        rotate={-9}
+      />
       <div style={{ ...display, fontSize: 96, textAlign: 'center', lineHeight: 1, opacity: s, transform: `translateY(${interpolate(s, [0, 1], [30, 0])}px)` }}>
         {wrapBalanced(title, 16).map((line, i) => (
           <div key={i}>{line}</div>

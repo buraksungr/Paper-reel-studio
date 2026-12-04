@@ -127,7 +127,7 @@ const ContentTools: React.FC = () => {
 }
 
 export const RightPanel: React.FC = () => {
-  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate, passaparolaSplit, setPassaparolaSplit, exportCover, cover, cancelSynth } =
+  const { template, settings, generating, generateError, genNotice, generate, generateShellLocal, synthesize, render, startExport, cancelExport, outputDir, setOutputDir, patchSettings, difficulty, setDifficulty, lastGen, regenerate, partCount, setPartCount, exportCover, cover, cancelSynth } =
     useStudio()
   const applyImportMatrix = useStudio((s) => s.applyImportMatrix)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -444,39 +444,41 @@ export const RightPanel: React.FC = () => {
             {outputDir ?? 'Dışa aktarımda sorulur'}
           </span>
         </div>
-        {/* v1.0.7: Bilgi Çarkı uzun videoları ikiye bölünür (Part 1 + Part 2) */}
-        {template === 'passaparola' ? (
-          <>
-            <div style={{ height: 10 }} />
-            <label className="label">{en ? 'Wheel Output' : 'Çark Çıktısı'}</label>
-            <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Wheel output mode' : 'Çark çıktı modu'}>
-              <button
-                className={passaparolaSplit === 'single' ? 'on' : ''}
-                style={{ flex: 1, justifyContent: 'center' }}
-                onClick={() => setPassaparolaSplit('single')}
-              >
-                {en ? 'Single Video' : 'Tek Video'}
+        {/* v1.4.0: GENEL parça sayısı (1–10) — tüm şablonlar; "Tümünü dışa aktar" */}
+        <div style={{ height: 10 }} />
+        <label className="label" htmlFor="part-count-input">{en ? 'Part Count (1–10)' : 'Parça Sayısı (1–10)'}</label>
+        <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+          <input
+            id="part-count-input"
+            className="part-count-input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={10}
+            value={partCount}
+            onChange={(e) => setPartCount(Number(e.target.value) || 1)}
+            style={{ width: 84 }}
+          />
+          <div className="segmented" style={{ flex: 1 }} role="group" aria-label={en ? 'Part count' : 'Parça sayısı'}>
+            {[1, 2, 3, 4, 5].map((p) => (
+              <button key={p} className={partCount === p ? 'on' : ''} onClick={() => setPartCount(p)}>
+                {p}
               </button>
-              <button
-                className={passaparolaSplit === 'split' ? 'on' : ''}
-                style={{ flex: 1, justifyContent: 'center' }}
-                title={en ? 'Balanced halves; Part 1 ends with a bridge into Part 2' : 'Dengeli iki yarı; Part 1 kapanışı Part 2\'ye köprü olur'}
-                onClick={() => setPassaparolaSplit('split')}
-              >
-                {en ? 'Split: Part 1 & 2' : 'Böl: Part 1 + Part 2'}
-              </button>
-            </div>
-            <p className="hint">
-              {en
-                ? 'Split exports two MP4s (…-Part1.mp4, …-Part2.mp4). Odd round counts: Part 1 gets one extra. PART badges appear on title cards; Part 1 closes with "Continues in Part 2".'
-                : 'Bölme modu iki MP4 üretir (…-Part1.mp4, …-Part2.mp4). Tek sayıda tur: fazlası Part 1\'e gider. Açılış kartlarında PART rozeti görünür; Part 1 "DEVAMI PART 2\'DE" ile kapanır.'}
-            </p>
-          </>
-        ) : null}
+            ))}
+            <button className={partCount > 5 ? 'on' : ''} onClick={() => setPartCount(10)} title={en ? 'Up to 10 — type a number for 6–9' : '10\'a kadar — 6–9 için sayı yazın'}>
+              10
+            </button>
+          </div>
+        </div>
+        <p className="hint">
+          {en
+            ? 'Items are split as evenly as possible (10 items / 3 parts → 4+3+3; 28 letters / 4 parts → 7 each). Each part is a standalone MP4 with a "PART i/N" badge; names end with _Part1ofN. Intermediate parts close with a bridge ("Continues in part i/N"); the closing voiceover plays only in the LAST part, the opening call only in the FIRST part. The render button exports ALL parts in order with progress for each.'
+            : 'Öğeler parçalara mümkün olduğunca eşit dağıtılır (10 soru / 3 parça → 4+3+3; 28 harf / 4 parça → 7\'şer). Her parça "BÖLÜM i/N" rozetli bağımsız bir MP4\'dir; dosya adları _Part1ofN şeklinde sıralıdır. Ara parçalar köprüyle kapanır ("DEVAMI BÖLÜM i/N\'DE"); kapanış seslendirmesi yalnızca SON parçada, başlangıç çağrısı yalnızca İLK parçada çalar. Render düğmesi TÜM parçaları sırayla, her biri için ilerleme göstergesiyle dışa aktarır. Parça sayısı 1 ise video bölünmez.'}
+        </p>
         <div style={{ height: 10 }} />
         {!render.active ? (
           <button className="btn primary block" onClick={startExport}>
-            ⤓ 1080×1920 H.264 MP4 Render{template === 'passaparola' && passaparolaSplit === 'split' ? (en ? ' (Part 1 + Part 2)' : ' (Part 1 + Part 2)') : ''}
+            ⤓ 1080×1920 H.264 MP4 Render{partCount > 1 ? (en ? ` (All ${partCount} Parts)` : ` (Tümünü Dışa Aktar: ${partCount} Bölüm)`) : ''}
           </button>
         ) : (
           <div className="row">

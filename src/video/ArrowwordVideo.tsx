@@ -13,6 +13,7 @@ import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
+import { partBridgeText } from '@shared/i18n'
 import { staggerStep, wrapBalanced } from './helpers'
 
 export interface ArrowwordVideoProps {
@@ -207,9 +208,9 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
         />
       ) : inOutro ? (
         <>
-          <ArrowOutro T={T} brand={brand} title={content?.title || T.arrowFormat} words={layout.order.length} />
-          {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
-          <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
+          <ArrowOutro T={T} brand={brand} title={content?.title || T.arrowFormat} words={layout.order.length} lang={lang} partNext={content.partNext === true} partIndex={content.partIndex} partCount={content.partCount} />
+          {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) — v1.4.0: köprü parçada mühür yok */}
+          <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} finish={content.partNext !== true} />
         </>
       ) : (
         <AbsoluteFill>
@@ -738,11 +739,15 @@ const ArrowIntro: React.FC<{ T: Record<string, string>; brand: string; title: st
   )
 }
 
-const ArrowOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; words: number }> = ({
+const ArrowOutro: React.FC<{ T: Record<string, string>; brand: string; title: string; words: number; lang?: 'tr' | 'en'; partNext?: boolean; partIndex?: number; partCount?: number }> = ({
   T,
   brand,
   title,
-  words
+  words,
+  lang,
+  partNext,
+  partIndex,
+  partCount
 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
@@ -750,7 +755,12 @@ const ArrowOutro: React.FC<{ T: Record<string, string>; brand: string; title: st
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: 80, gap: 32, boxSizing: 'border-box' }}>
       <BrandTag name={brand} />
-      <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
+      <RedBadge
+        label={partNext ? T.partBridgeTop : T.outroBadgeTop}
+        sublabel={partNext ? partBridgeText(partIndex ?? 1, partCount ?? 2, lang) : T.outroBadgeBottom}
+        size={320}
+        rotate={-9}
+      />
       <div style={{ ...display, fontSize: 84, textAlign: 'center', lineHeight: 1, opacity: s }}>
         {wrapBalanced(title.toUpperCase(), 15).map((line, i) => (
           <div key={i}>{line}</div>

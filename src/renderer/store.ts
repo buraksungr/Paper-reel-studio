@@ -52,6 +52,7 @@ import { parseApiKeys } from '@shared/apiKeys'
 import { MAX_WHEEL_SIZE, alphabetFor, ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
+import { FILE_STEM, MAX_PARTS, canSplitContent, recommendedPartCount, splitContent } from '@shared/parts'
 import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, usedKeysFor, type UsedEntry } from '@shared/contentHistory'
 import { buildFromRows, type RowsMatrix } from '@shared/importBuilder'
 import { findLeak } from '@shared/leakCheck'
@@ -137,10 +138,14 @@ interface StudioState extends ContentSlots {
    */
   scriptByTemplate: Partial<Record<TemplateId, Record<string, string>>>
   safeZone: boolean
-  /** v1.0.7: Passaparola çıktı modu — tek video mu Part 1 + Part 2 mi */
-  passaparolaSplit: 'single' | 'split'
-  /** v1.0.7: bölünmüş modda önizlemede gösterilen parça */
-  passaparolaPreviewPart: 1 | 2
+  /**
+   * v1.4.0: GENEL parça sayısı (1..10) — tüm şablonlarda geçerli.
+   * 1 → bölmeden tek MP4; >1 → "Tümünü dışa aktar" parçaları sırayla üretir.
+   * (v1.0.7 passaparolaSplit 'single'|'split' alanının genelleştirilmiş hâli.)
+   */
+  partCount: number
+  /** v1.4.0: bölünmüş modda önizlemede gösterilen parça (1..partCount) */
+  previewPart: number
   /** v1.0.7: kapak fotoğrafı (PNG) dışa aktarma durumu */
   cover: { busy: boolean; message: string; error: string | null; outputPath: string | null }
   difficulty: Difficulty
@@ -184,8 +189,9 @@ interface StudioState extends ContentSlots {
   setElementOffset: (id: string, x: number, y: number) => void
   /** Aktif şablonun özel konumlarını varsayılana döndürür */
   resetLayoutOffsets: () => void
-  setPassaparolaSplit: (mode: 'single' | 'split') => void
-  setPassaparolaPreviewPart: (part: 1 | 2) => void
+  /** v1.4.0: parça sayısını ayarla — öğe sayısını aşarsa makul değere indirir + uyarır */
+  setPartCount: (parts: number) => void
+  setPreviewPart: (part: number) => void
   /** v1.0.7: kapak fotoğrafını (temiz açılış karesi) PNG dışa aktar */
   exportCover: () => Promise<void>
   /** v1.0.7: ses üretimini durdur (kısmi sonuçlar korunur) */
@@ -233,7 +239,12 @@ function readThemeMode(): ThemeMode {
 }
 
 type SlotsOnly = Pick<StudioState, keyof ContentSlots | 'template'> &
-  Partial<Pick<StudioState, 'passaparolaSplit' | 'passaparolaPreviewPart'>>
+  Partial<Pick<StudioState, 'partCount' | 'previewPart' | 'settings'>>
+
+/** İçerik yuvalarını state'ten ayıklar (contentFor/setPartCount ortak kullanımı) */
+function slotPick(s: StudioState): ContentSlots {
+  return { quiz: s.quiz, crossword: s.crossword, duel: s.duel, order: s.order, shell: s.shell, clue: s.clue, arrowword: s.arrowword, passaparola: s.passaparola }
+}
 
 export function contentFor(state: SlotsOnly): AnyProjectContent {
   const raw: AnyProjectContent = (() => {
@@ -260,10 +271,13 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
   })()
   // Eski/bozuk şema kalıntılarına karşı her çıkışta varsayılan şemaya normalize et
   const normalized = normalizeContent(state.template, raw) as AnyProjectContent
-  // v1.0.7: Passaparola bölünmüş çıktı modunda önizleme VE export seçili
-  // PART üzerinden çalışır (Part 1 köprü kapanışlı, Part 2 tam kapanışlı).
-  if (state.template === 'passaparola' && state.passaparolaSplit === 'split') {
-    return splitPassaparola(normalized as PassaparolaProjectContent, state.passaparolaPreviewPart === 2 ? 2 : 1)
+  // v1.4.0: GENEL parçalı çıktı — önizleme VE export seçili parça üzerinden
+  // çalışır. Ara parçalar köprü kapanışlı (partNext), son parça tam kapanışlı.
+  // Bilgi Çarkı + 2 parça → v1.0.7 splitPassaparola birebir (splitContent yönlendirir).
+  const parts = Math.max(1, Math.min(MAX_PARTS, Math.round(state.partCount ?? 1) || 1))
+  if (parts > 1 && canSplitContent(state.template, normalized, parts)) {
+    const part = splitContent(state.template, normalized, Math.max(1, Math.min(parts, Math.round(state.previewPart ?? 1) || 1)), parts, state.settings?.language ?? 'tr')
+    if (part) return part.content
   }
   return normalized
 }
@@ -404,18 +418,23 @@ export function voiceItemsFor(
       push(`${base}-answer`, 'answer', answerLine({ lead: H.passAnswer, answer: r?.answer ?? '', lang }))
     })
   } else {
+    // v1.4.0 ÜNLÜ TANI SESLENDİRME AKIŞI:
+    //  - ipucu KONUŞULMAZ (k*-question klibi yok; görsel akış aynı kalır,
+    //    süre otomatik okuma penceresinden gelir)
+    //  - video başında YALNIZCA kısa çağrı: takip et + beğen (k1-cta)
+    //  - cevap açılınca TAM AD SOYAD okunur ("Albert Einstein.")
     asArray<ClueItem>(state.clue?.items).forEach((k, i) => {
       const base = `k${i + 1}`
-      push(`${base}-question`, 'question', k?.hint ?? '')
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', answerLine({ lead: H.clueAnswer, answer: k?.name ?? '', lang }))
+      if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: k?.name ?? '', lang }))
     })
   }
 
   // v1.0.3: KAPANIŞ (OUTRO) sunucu anonsu — tüm şablonlarda tek ortak satır.
   // Kapanış ekranı ("NE KADAR BİLDİN?") artık sessiz değil; süre bu klibin
   // gerçek uzunluğuna (+0.4 sn) senkronlanır (shared/timeline outroFramesFor).
-  if (items.length > 0) push('outro', 'outro', H.outro)
+  // v1.4.0: Ünlü Tanı kapanışı kendi cümlesini kullanır ("Sen kaç tanesini bildin?")
+  if (items.length > 0) push('outro', 'outro', state.template === 'clue' ? H.clueOutro : H.outro)
 
   // Kullanıcının düzenlediği sunucu scripti otomatik metnin yerine geçer
   const scripts = state.scriptByTemplate?.[state.template]
@@ -569,8 +588,8 @@ export const useStudio = create<StudioState>((set, get) => ({
   scriptByTemplate: {},
   safeZone: true,
   layoutEdit: false,
-  passaparolaSplit: 'single',
-  passaparolaPreviewPart: 1,
+  partCount: 1,
+  previewPart: 1,
   cover: { busy: false, message: '', error: null, outputPath: null },
   difficulty: 'medium',
   lastGen: null,
@@ -1054,9 +1073,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       voice: state.settings.voice
     }
 
-    // v1.0.7: Passaparola PART 1 + PART 2 — iki MP4 sırayla, aynı klasöre
-    const isSplit = state.template === 'passaparola' && state.passaparolaSplit === 'split' && canSplitPassaparola(state.passaparola)
-    if (isSplit) {
+    // v1.4.0: GENEL PARÇALI DIŞA AKTARMA — "Tümünü dışa aktar": N MP4 sırayla,
+    // aynı klasöre, sıralı dosya adlarıyla (…-Part1of4.mp4). Her parça kendi
+    // önizleme zaman çizelgesi + ses miksiyle birebir aynı sürede render edilir.
+    const wantParts = Math.max(1, Math.min(MAX_PARTS, Math.round(state.partCount) || 1))
+    const whole = normalizeContent(state.template, clone(contentFor({ ...slotPick(state), template: state.template, partCount: 1 })))
+    if (wantParts > 1 && canSplitContent(state.template, whole, wantParts)) {
       let dir = state.outputDir ?? undefined
       if (!dir) {
         const picked = await window.studio.render.pickOutputDir()
@@ -1067,23 +1089,37 @@ export const useStudio = create<StudioState>((set, get) => ({
         dir = picked
         set({ outputDir: picked })
       }
-      const base = normalizeContent('passaparola', clone(state.passaparola)) as PassaparolaProjectContent
-      for (const part of [1, 2] as const) {
-        const c = splitPassaparola(base, part)
-        set({ render: { active: true, percent: 0, phase: 'preparing', message: `Part ${part}/2 hazırlanıyor…`, outputPath: null, error: null } })
+      const en = (state.settings?.language ?? 'tr') === 'en'
+      for (let part = 1; part <= wantParts; part++) {
+        const piece = splitContent(state.template, whole, part, wantParts, state.settings?.language ?? 'tr')
+        if (!piece) {
+          failRender(en ? `Part ${part} could not be prepared.` : `Bölüm ${part} hazırlanamadı.`)
+          return
+        }
+        set({
+          render: {
+            active: true,
+            percent: 0,
+            phase: 'preparing',
+            message: en ? `Preparing part ${part}/${wantParts}…` : `Bölüm ${part}/${wantParts} hazırlanıyor…`,
+            outputPath: null,
+            error: null
+          }
+        })
+        const title = String((piece.content as { title?: string }).title || 'Reel')
         const res = await window.studio.render.start({
-          template: 'passaparola',
-          content: clone(c),
+          template: state.template,
+          content: clone(piece.content),
           ...common,
           outputDir: dir,
-          fileName: `Bilgi-Carki-${c.title || 'Reel'}-Part${part}`
+          fileName: `${FILE_STEM[state.template]}-${title}-Part${part}of${wantParts}`
         })
         if (!res.ok) {
-          failRender(res.error ?? `Part ${part} render başarısız.`)
-          return // Part 1 başarısız/iptal → Part 2'ye GEÇİLMEZ
+          failRender(res.error ?? (en ? `Part ${part} render failed.` : `Bölüm ${part} render başarısız.`))
+          return // bir parça başarısız/iptal → sonraki parçalara GEÇİLMEZ
         }
       }
-      set({ toast: 'Part 1 ve Part 2 MP4 olarak kaydedildi.' })
+      set({ toast: en ? `${wantParts} parts exported as MP4 (Part1of${wantParts} … Part${wantParts}of${wantParts}).` : `${wantParts} bölüm MP4 olarak kaydedildi (Part1of${wantParts} … Part${wantParts}of${wantParts}).` })
       // v1.2.0: export tamamlandı → öğeler otomatik "Kullanıldı" olur
       get().markUsedNow()
       return
@@ -1110,8 +1146,25 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   /* ------------------------- v1.0.7 aksiyonları ------------------------- */
 
-  setPassaparolaSplit: (mode) => set({ passaparolaSplit: mode, passaparolaPreviewPart: 1 }),
-  setPassaparolaPreviewPart: (part) => set({ passaparolaPreviewPart: part }),
+  setPartCount: (parts) => {
+    const s = get()
+    const want = Math.max(1, Math.min(MAX_PARTS, Math.round(parts) || 1))
+    const en = (s.settings?.language ?? 'tr') === 'en'
+    const rec = recommendedPartCount(s.template, contentFor({ template: s.template, ...slotPick(s) }), want)
+    if (rec < want) {
+      set({
+        partCount: rec,
+        previewPart: 1,
+        toast: en
+          ? `Not enough items for ${want} parts — reduced to ${rec} (each part needs at least one item).`
+          : `${want} parça için yeterli öğe yok — parça sayısı ${rec} değerine indirildi (her parçada en az 1 öğe olmalı).`
+      })
+      return
+    }
+    set({ partCount: want, previewPart: 1 })
+  },
+  setPreviewPart: (part) =>
+    set((s) => ({ previewPart: Math.max(1, Math.min(Math.max(1, s.partCount), Math.round(part) || 1)) })),
 
   cancelSynth: async () => {
     try {

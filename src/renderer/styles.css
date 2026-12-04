@@ -1036,3 +1036,39 @@ ul.key-tests li.err {
   padding: 5px 8px;
   word-break: break-word;
 }
+
+/* ---------------- v1.4.0: parça seçici (mobil 360–430px dahil) ---------------- */
+.part-count-input {
+  appearance: none;
+  background: var(--segment);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-radius: 8px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 8px 10px;
+  min-height: 44px; /* dokunmatik hedef */
+}
+
+@media (max-width: 430px) {
+  /* Bölüm sekmeleri (BÖLÜM 1..10) alt alta taşmasın: kaydırılabilir şerit */
+  .preview-bar {
+    gap: 8px;
+  }
+  .preview-bar .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .preview-bar .segmented button,
+  .parts-segmented button {
+    padding: 12px 14px; /* dokunmatik hedef ≥44px */
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .part-count-input {
+    width: 96px !important;
+    font-size: 16px; /* iOS odak zoom'unu engelle */
+  }
+}

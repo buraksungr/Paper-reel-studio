@@ -65,6 +65,14 @@ const introMeta = (raw: unknown): IntroMeta => {
   }
   const dTitle = asString(c.displayTitle, '').trim()
   if (dTitle) out.displayTitle = dTitle.slice(0, 60)
+  // v1.4.0: parça meta alanları normalize'de KORUNUR (splitContent üretir)
+  const pIdx = Number(c.partIndex)
+  const pCnt = Number(c.partCount)
+  if (Number.isFinite(pIdx) && pIdx >= 1 && pIdx <= 10) out.partIndex = Math.round(pIdx)
+  if (Number.isFinite(pCnt) && pCnt >= 1 && pCnt <= 10) out.partCount = Math.round(pCnt)
+  const pLabel = asString(c.partLabel, '').trim()
+  if (pLabel) out.partLabel = pLabel.slice(0, 24)
+  if (c.partNext === true) out.partNext = true
   return out
 }
 

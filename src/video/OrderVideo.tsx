@@ -13,6 +13,7 @@ import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
+import { partBridgeText } from '@shared/i18n'
 import { wrapBalanced } from './helpers'
 
 export interface OrderVideoProps {
@@ -87,10 +88,15 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
-        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
+        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} finish={content.partNext !== true} />
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <BrandTag name={brand} />
-          <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
+          <RedBadge
+            label={content.partNext ? T.partBridgeTop : T.outroBadgeTop}
+            sublabel={content.partNext ? partBridgeText(content.partIndex ?? 1, content.partCount ?? 2, lang) : T.outroBadgeBottom}
+            size={320}
+            rotate={-9}
+          />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>

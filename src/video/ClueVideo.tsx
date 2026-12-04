@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig, Sequence, delayRender, continueRender, Easing } from 'remotion'
-import { channelFor, labels } from '@shared/i18n'
+import { channelFor, labels, partBridgeText } from '@shared/i18n'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
@@ -92,6 +92,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
           channel={brand}
           title={content.title || T.clueFormat}
           formatLabel={T.clueFormat}
+          partLabel={content.partLabel}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
           theme={theme}
@@ -105,10 +106,16 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
     return (
       <PaperBackground background={theme.background} fontColor={theme.fontColor}>
         {/* Kapanış sunucu anonsu + tamamlama efekti (v1.0.3) */}
-        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} />
+        {/* v1.4.0: köprü parçada tamamlama mührü çalmaz (partNext) */}
+        <OutroAudio timeline={timeline} audio={content?.audio?.['outro']} voice={voice} finish={content.partNext !== true} />
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 34, padding: 90, boxSizing: 'border-box' }}>
           <BrandTag name={brand} />
-          <RedBadge label={T.outroBadgeTop} sublabel={T.outroBadgeBottom} size={320} rotate={-9} />
+          <RedBadge
+            label={content.partNext ? T.partBridgeTop : T.outroBadgeTop}
+            sublabel={content.partNext ? partBridgeText(content.partIndex ?? 1, content.partCount ?? 2, lang) : T.outroBadgeBottom}
+            size={320}
+            rotate={-9}
+          />
           <div style={{ ...display, fontSize: 86, textAlign: 'center', lineHeight: 1 }}>
             {wrapBalanced(content.title, 15).map((l, i) => (
               <div key={i}>{l}</div>

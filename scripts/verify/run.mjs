@@ -26,7 +26,9 @@
  *                              Kullanıldı anahtarları + compose-sonrası filtre
  *  14) v115.test.mjs        — v1.3.1: Bilgi Çarkı tam tur sayısı (targetCount
  *                              compose, parçalı tamamlama, ikinci sayaç=1)
- *  15) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
+ *  15) v116.test.mjs        — v1.4.0: Ünlü Tanı seslendirme akışı + genel
+ *                              parça bölme (1..10, "Tümünü dışa aktar")
+ *  16) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
  *
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).
@@ -44,7 +46,7 @@ const outDir = process.env.VERIFY_DIR ?? path.join(root, '.verify')
 await import('./build.mjs')
 fs.mkdirSync(outDir, { recursive: true })
 
-const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'v110.test.mjs', 'v111.test.mjs', 'v112.test.mjs', 'v113.test.mjs', 'v114.test.mjs', 'v115.test.mjs', 'render-phases.test.mjs']
+const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'v110.test.mjs', 'v111.test.mjs', 'v112.test.mjs', 'v113.test.mjs', 'v114.test.mjs', 'v115.test.mjs', 'v116.test.mjs', 'render-phases.test.mjs']
 let failed = 0
 for (const t of tests) {
   const code = await new Promise((resolve) => {

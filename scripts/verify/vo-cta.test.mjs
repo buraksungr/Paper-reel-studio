@@ -53,11 +53,19 @@ for (const lang of ['tr', 'en']) {
     eq(ctas.length, 1, `${lang}/${tpl}: tek CTA`)
     ok(ctas[0]?.key.endsWith('1-cta'), `${lang}/${tpl}: CTA 1. soruda`, ctas[0]?.key)
     // Pasaparola kendi CTA cümlesini kullanır ("İlk kelimeyi görmeden önce…")
-    eq(ctas[0]?.text, tpl === 'passaparola' ? H.passCta : H.cta, `${lang}/${tpl}: CTA metni`)
+    // v1.4.0: Ünlü Tanı kısa başlangıç çağrısını kullanır; ipucu KONUŞULMAZ
+    eq(ctas[0]?.text, tpl === 'passaparola' ? H.passCta : tpl === 'clue' ? H.clueCta : H.cta, `${lang}/${tpl}: CTA metni`)
+    const qn = items.filter((i) => i.kind === 'question').length
+    const an = items.filter((i) => i.kind === 'answer').length
     ok(
-      items.filter((i) => i.kind === 'question').length === items.filter((i) => i.kind === 'answer').length,
-      `${lang}/${tpl}: her sorunun cevabı var`
+      tpl === 'clue' ? qn === 0 && an > 0 : qn === an,
+      `${lang}/${tpl}: ${tpl === 'clue' ? 'ipucu konuşulmaz, her cevap okunur' : 'her sorunun cevabı var'}`
     )
+    if (tpl === 'clue') {
+      const k1 = items.find((i) => i.key === 'k1-answer')
+      ok(k1 && k1.text === `${M.SAMPLE_CLUE.items[0].name}.`, `${lang}/clue: cevap TAM AD SOYAD (sunucu girişi yok)`, k1?.text)
+      ok(items.every((i) => !/-question$/.test(i.key)), `${lang}/clue: hiçbir k*-question klibi yok`)
+    }
     ok(items.every((i) => i.text.trim().length > 0), `${lang}/${tpl}: boş metin yok`)
     ok(
       items.every((i) => /^((q|c|d|o|k|s|a|p)\d+-(question|answer|cta)|outro)$/.test(i.key)),
@@ -68,7 +76,8 @@ for (const lang of ['tr', 'en']) {
     eq(outros.length, 1, `${lang}/${tpl}: tek kapanış (outro) satırı`)
     eq(outros[0]?.key, 'outro', `${lang}/${tpl}: outro anahtarı`)
     eq(items[items.length - 1]?.key, 'outro', `${lang}/${tpl}: outro son satır`)
-    eq(outros[0]?.text, H.outro, `${lang}/${tpl}: outro varsayılan metni`)
+    // v1.4.0: Ünlü Tanı kapanışı "Sen kaç tanesini bildin?" + yorum yönlendirmesi
+    eq(outros[0]?.text, tpl === 'clue' ? H.clueOutro : H.outro, `${lang}/${tpl}: outro varsayılan metni`)
   }
 
   // çoktan seçmeli: şıkların TAMAMI okunur
@@ -435,8 +444,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.3.1', 'sürüm etiketi 1.3.1')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.3.1', 'kurulum dosyası adı 1.3.1')
+eq(M.APP_VERSION, '1.4.0', 'sürüm etiketi 1.4.0')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.4.0', 'kurulum dosyası adı 1.4.0')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {
@@ -484,7 +493,7 @@ eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.3.1', 'kurulum dosyası ad�
   ok(/missingVoiceKeysFor/.test(store) && /synthBusyKey/.test(store), 'store: eksik klip listesi + satır meşguliyeti')
   ok(/onlyKeys: items\.map/.test(store), 'store: yalnızca gereken klipler istenir')
   ok(/from '@shared\/script'/.test(store) && /answerLine\(\{/.test(store), 'store: cevap cümlesi tekilleştirme kuralından geçer')
-  ok(/push\('outro', 'outro', H\.outro\)/.test(store), 'store: kapanış satırı her şablonda üretilir')
+  ok(/push\('outro', 'outro', state\.template === 'clue' \? H\.clueOutro : H\.outro\)/.test(store), 'store: kapanış satırı her şablonda üretilir (Ünlü Tanı kendi cümlesi)')
 
   // f) Gemini istemi cevabı tekrar eden explanation üretmemeyi tembihler
   const gemini = read('src/main/services/gemini.ts')

@@ -80,6 +80,8 @@ const TR = {
   outroBadgeBottom: 'BİLDİN?',
   partContinueTop: 'DEVAMI',
   partContinueBottom: 'PART 2\u2019DE',
+  /** v1.4.0: genel köprü kapanışı üst etiketi (alt etiket: partBridgeText) */
+  partBridgeTop: 'DEVAMI',
   ctaChip: 'BEĞEN & TAKİP ET',
   ctaBadge: '♥',
   starting: 'BAŞLIYOR',
@@ -171,6 +173,8 @@ const EN: Record<LabelKey, string> = {
   outroBadgeBottom: 'DID YOU DO?',
   partContinueTop: 'CONTINUES',
   partContinueBottom: 'IN PART 2',
+  /** v1.4.0: genel köprü kapanışı üst etiketi (alt etiket: partBridgeText) */
+  partBridgeTop: 'CONTINUES',
   ctaChip: 'LIKE & FOLLOW',
   ctaBadge: '♥',
   starting: 'STARTING',
@@ -241,6 +245,15 @@ function trQuestion(word: string): string {
  * seslendirilebilir kalır (v1.0.3: "takip" kelimesi bozuk okunmasın diye
  * kısa, noktalı, doğal cümle).
  */
+/**
+ * v1.4.0: köprü kapanışı ALT etiketi — "BÖLÜM 3/4'TE" / "IN PART 3/4".
+ * Sonraki parça numarası next = i+1 (gösterim "devamı X. bölümde").
+ */
+export function partBridgeText(i: number, n: number, lang?: string): string {
+  const next = Math.min(n, i + 1)
+  return lang === 'en' ? `IN PART ${next}/${n}` : `BÖLÜM ${next}/${n}\u2019DE`
+}
+
 export function hostLines(lang?: string, channel?: string) {
   const en = lang === 'en'
   const brand = (channel ?? '').trim() || CHANNEL_DEFAULTS[en ? 'en' : 'tr']
@@ -252,6 +265,17 @@ export function hostLines(lang?: string, channel?: string) {
     cta: en
       ? `Before we reveal the answer, don't forget to like this video and follow ${brand}!`
       : `Cevabı görmeden önce, videoyu beğenmeyi ve ${brand} hesabını takip etmeyi unutma!`,
+    /**
+     * v1.4.0 Ünlü Tanı: video başında YALNIZCA kısa çağrı — ipucu okunmaz.
+     * Kısa, doğal, kanal adıyla: "Sayfayı takip et ve videoyu beğen."
+     */
+    clueCta: en
+      ? `Follow ${brand} and like this video!`
+      : `${brand} sayfasını takip et ve videoyu beğen!`,
+    /** v1.4.0 Ünlü Tanı kapanışı: "Sen kaç tanesini bildin?" + yorumlara yönlendirme */
+    clueOutro: en
+      ? 'So, how many of them did you guess? Tell us in the comments!'
+      : 'Sen kaç tanesini bildin? Yorumlarda bize yaz!',
     /** Bilgi Çarkı: ilk kelime açılmadan önce (yine tek sefer) */
     passCta: en
       ? `Before we reveal the first word, don't forget to like this video and follow ${brand}!`
