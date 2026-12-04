@@ -215,6 +215,13 @@ interface StudioState extends ContentSlots {
   /* v1.5.0: yeni şablon editörleri */
   /** v1.5.0: aktif şablonun içerik yuvasını genel olarak yamalar (intro alanları). */
   patchContent: (patch: { title?: string; introTopic?: string; introDifficulty?: Difficulty }) => void
+  /**
+   * v1.5.1: hata sınırındaki "Ayarları sıfırla (verilerimi koru)" eylemi.
+   * İçerik yuvalarını/geçici UI durumunu fabrika örneklerine döndürür;
+   * KULLANICI VERİSİ (settings, API anahtarı, pins, usedHistory, recentTexts,
+   * tema) AYNEN korunur — hiçbir localStorage kaydı silinmez.
+   */
+  crashReset: () => void
   setProverb: (c: ProverbProjectContent) => void
   setMyth: (c: MythProjectContent) => void
   setOdd: (c: OddProjectContent) => void
@@ -346,9 +353,16 @@ function slotPick(s: StudioState): ContentSlots {
   }
 }
 
-export function contentFor(state: SlotsOnly): AnyProjectContent {
-  const raw: AnyProjectContent = (() => {
-    switch (state.template) {
+/**
+ * v1.5.1 (React #185 düzeltmesi): aktif şablonun HAM yuva nesnesini döndürür.
+ * Referans DURAGANDIR: yalnızca ilgili setter yuvayı değiştirdiğinde yenilenir.
+ * Zustand seçicilerinde (useSyncExternalStore getSnapshot) normalizeContent
+ * gibi HER ÇAĞRIDA yeni nesne üreten fonksiyonlar sonsuz döngü yaratır;
+ * seçicilerde daima bu fonksiyon kullanılır, contentFor yalnızca render
+ * gövdesinde/eylemlerde (normalize gerekiyorsa) çağrılır.
+ */
+export function rawSlotFor(state: SlotsOnly): AnyProjectContent {
+  switch (state.template) {
       case 'quiz':
         return state.quiz
       case 'crossword':
@@ -382,8 +396,11 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
         return state.flag
       default:
         return state.quiz
-    }
-  })()
+  }
+}
+
+export function contentFor(state: SlotsOnly): AnyProjectContent {
+  const raw = rawSlotFor(state)
   // Eski/bozuk şema kalıntılarına karşı her çıkışta varsayılan şemaya normalize et
   const normalized = normalizeContent(state.template, raw) as AnyProjectContent
   // v1.4.0: GENEL parçalı çıktı — önizleme VE export seçili parça üzerinden
@@ -901,6 +918,41 @@ export const useStudio = create<StudioState>((set, get) => ({
   setClue: (clue) => set(bumpPatch('clue', { clue })),
   setArrowword: (arrowword) => set(bumpPatch('arrowword', { arrowword })),
   setPassaparola: (passaparola) => set(bumpPatch('passaparola', { passaparola })),
+  crashReset: () =>
+    set({
+      template: 'quiz',
+      quiz: { ...clone(SAMPLE_QUIZ), audio: {} },
+      crossword: { ...clone(SAMPLE_CROSSWORD), audio: {} },
+      duel: { ...clone(SAMPLE_DUEL), audio: {} },
+      order: { ...clone(SAMPLE_ORDER), audio: {} },
+      shell: { ...clone(SAMPLE_SHELL), audio: {} },
+      clue: { ...clone(SAMPLE_CLUE), audio: {} },
+      arrowword: { ...clone(SAMPLE_ARROWWORD), audio: {} },
+      passaparola: { ...clone(SAMPLE_PASSAPAROLA), audio: {} },
+      proverb: { ...clone(SAMPLE_PROVERB), audio: {} },
+      myth: { ...clone(SAMPLE_MYTH), audio: {} },
+      odd: { ...clone(SAMPLE_ODD), audio: {} },
+      math: { ...clone(SAMPLE_MATH), audio: {} },
+      anagram: { ...clone(SAMPLE_ANAGRAM), audio: {} },
+      match: { ...clone(SAMPLE_MATCH), audio: {} },
+      flag: { ...clone(SAMPLE_FLAG), audio: {} },
+      synthByTemplate: emptySynthMap(),
+      revisionByTemplate: emptyRevisionMap(),
+      scriptByTemplate: {},
+      partCount: 1,
+      previewPart: 1,
+      wheelMetaTouched: false,
+      difficulty: 'medium',
+      lastGen: null,
+      generating: false,
+      generateError: null,
+      genNotice: null,
+      toast: null,
+      cover: { busy: false, message: '', error: null, outputPath: null },
+      render: { active: false, percent: 0, phase: null, message: '', outputPath: null, error: null }
+      // settings, pins, usedHistory, recentTexts, themeMode BİLİNÇLİ olarak korunur
+    }),
+
   /**
    * v1.5.0: aktif şablonun içerik yuvasına genel yama (başlık + intro kartı).
    * Her yuva KENDİ setter'ı üzerinden yazılır; başka şablonun verisi değişmez.

@@ -1,7 +1,7 @@
 import { APP_VERSION } from '@shared/version'
 import { app, BrowserWindow, shell, ipcMain, protocol, nativeImage } from 'electron'
 import { join, normalize, extname } from 'node:path'
-import { existsSync, statSync, readFileSync } from 'node:fs'
+import { existsSync, statSync, readFileSync, appendFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolveBundleDir } from './services/render'
 
 protocol.registerSchemesAsPrivileged([
@@ -79,6 +79,25 @@ function hardenWindow(win: BrowserWindow) {
   })
 }
 
+/**
+ * v1.5.1: renderer çökme günlüğü — userData/renderer-crash.log (eklemeli).
+ * Günlük yazımı ASLA ana süreci çökertmez (try/catch); dosya 1 MB'ı aşarsa
+ * sıfırdan başlar (sonsuz büyüme yok).
+ */
+function logRendererCrash(detail: string) {
+  try {
+    const dir = app.getPath('userData')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'renderer-crash.log')
+    if (existsSync(file) && statSync(file).size > 1_000_000) {
+      writeFileSync(file, `[${new Date().toISOString()}] log rotated (1 MB aşıldı)\n`, 'utf8')
+    }
+    appendFileSync(file, `[${new Date().toISOString()}] ${detail}\n`, 'utf8')
+  } catch {
+    /* günlük ikincildir — yut */
+  }
+}
+
 /** Özel uygulama ikonu: pakette resources/icon.ico, geliştirmede build/icon.ico */
 function resolveAppIcon(): string | undefined {
   const { existsSync } = require('node:fs') as typeof import('node:fs')
@@ -114,6 +133,24 @@ async function createWindow() {
       nodeIntegration: false,
       sandbox: false,
       spellcheck: false
+    }
+  })
+
+  // v1.5.1: renderer çökmeleri KULLANICI KLASÖRÜNDEKİ günlüğe yazılır —
+  // siyah ekran raporlarında neden artık tek dosyadan okunabilir.
+  win.webContents.on('render-process-gone', (_e, details) => {
+    logRendererCrash(`render-process-gone reason=${details.reason} exitCode=${details.exitCode}`)
+  })
+  win.webContents.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL) => {
+    logRendererCrash(`did-fail-load code=${errorCode} desc=${errorDescription} url=${validatedURL}`)
+  })
+  win.webContents.on('unresponsive', () => logRendererCrash('unresponsive'))
+  win.webContents.on('console-message', (event) => {
+    // Electron 38: ayrıntılar olay nesnesinde (level 3 = error)
+    const lvl = (event as unknown as { level?: number }).level
+    if (lvl !== undefined && lvl >= 3) {
+      const msg = String((event as unknown as { message?: string }).message ?? '')
+      if (/Maximum update depth|getSnapshot|Minified React error/i.test(msg)) logRendererCrash(`console-error ${msg.slice(0, 400)}`)
     }
   })
 

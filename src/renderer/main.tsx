@@ -1,6 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { installMockStudio } from './mockStudio'
 import './styles.css'
 
@@ -22,7 +23,10 @@ const container = document.getElementById('root')
 if (container) {
   createRoot(container).render(
     <React.StrictMode>
-      <App />
+      {/* v1.5.1: bir bileşen çökerse pencere siyah kalmaz — uyarı + kurtarma */}
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </React.StrictMode>
   )
 }

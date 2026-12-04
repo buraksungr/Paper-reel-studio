@@ -12,7 +12,7 @@ import type {
   QuizQuestion,
   ShellSpeed
 } from '@shared/types'
-import { audioMapFor, contentFor, useStudio, voiceItemsFor } from '../store'
+import { audioMapFor, rawSlotFor, useStudio, voiceItemsFor } from '../store'
 import { TEMPLATE_META, NEW_TEMPLATE_IDS, defaultCountFor } from '@shared/templateMeta'
 import { evaluateExpression, spokenForExpression, verifyMathPair } from '@shared/mathGen'
 import { COUNTRIES, resolveCountry } from '@shared/flags'
@@ -777,7 +777,10 @@ const IntroFields: React.FC = () => {
   // v1.5.0: GENEL intro alanları — her şablonun kendi yuvasına patchContent ile yazar
   const template = useStudio((s) => s.template)
   const settings = useStudio((s) => s.settings)
-  const cur = useStudio((s) => contentFor(s as never) as unknown as { title?: string; introTopic?: string; introDifficulty?: Difficulty })
+  // v1.5.1 (React #185): seçicide NORMALİZE içerik (contentFor) kullanılamaz —
+  // her çağrıda yeni referans üretir ve useSyncExternalStore sonsuz döngüye
+  // girer. Ham yuva referansı durağandır; intro alanları zaten ham yuvada.
+  const cur = useStudio((s) => rawSlotFor(s as never) as unknown as { title?: string; introTopic?: string; introDifficulty?: Difficulty })
   const patch = useStudio((s) => s.patchContent)
   void template
   const en = settings.language === 'en'

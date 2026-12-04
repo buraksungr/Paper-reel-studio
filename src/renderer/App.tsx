@@ -14,7 +14,15 @@ const TEMPLATE_NAMES: Record<string, string> = {
   shell: 'Bardakta Top',
   clue: 'Ünlüyü Tanı',
   arrowword: 'Gazete Kupürü — Çengel Bulmaca',
-  passaparola: 'Bilgi Çarkı'
+  passaparola: 'Bilgi Çarkı',
+  // v1.5.0: yedi yeni şablon
+  proverb: 'Atasözü Tamamla',
+  myth: 'Mit mi Gerçek mi?',
+  odd: 'Farklı Olanı Bul',
+  math: 'Hızlı İşlem',
+  anagram: 'Karışık Harfler',
+  match: 'Eşleştir',
+  flag: 'Bayrak Tanı'
 }
 
 /** v1.0.5: gerçek şeffaf PNG logo (build/icon.png ile aynı çizim). */
