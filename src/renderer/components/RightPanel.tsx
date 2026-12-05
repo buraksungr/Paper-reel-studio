@@ -20,6 +20,7 @@ import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } fr
 import { derangement, isValidRightOrder } from '@shared/matching'
 import { offlineProverbItems } from '@shared/proverbs'
 import { IMPORT_COLUMN_DOC } from '@shared/importBuilder'
+import { mixedVoiceKeysFor } from '../store'
 import { downloadSampleTemplate } from '../importSpreadsheet'
 import { SPREADSHEET_ACCEPT, readSpreadsheetRows } from '../importSpreadsheet'
 import { scriptLineLabel } from '../scriptLabels'
@@ -722,6 +723,20 @@ const ScriptPanel: React.FC = () => {
   const editedCount = Object.values(scripts).filter((v) => (v ?? '').trim()).length
   const audio = audioMapFor(st)
   const synth = st.synthByTemplate[st.template] ?? { status: 'idle' as const, message: '' }
+  // v1.5.3 SES KİLİTİ — projenin tek sesi: motor+model+ses+dil
+  const lock = st.voiceLocks?.[st.template] ?? null
+  const curVoice =
+    st.settings.voice.engine === 'gemini' ? st.settings.voice.geminiVoice : st.settings.voice.edgeVoice
+  const settingsDiffer = Boolean(
+    lock &&
+      (lock.engine !== st.settings.voice.engine ||
+        lock.voice !== curVoice ||
+        lock.language !== (st.settings.language === 'en' ? 'en' : 'tr'))
+  )
+  const [lockNoticeDismissed, setLockNoticeDismissed] = React.useState(false)
+  const mismatched = synth.mismatchedKeys?.length
+    ? synth.mismatchedKeys
+    : mixedVoiceKeysFor(audio, lock)
   /** Daha önce bir üretim denendi mi? (boş klip "üretilemedi" sayılsın mı) */
   const attempted = synth.status !== 'idle'
   const busy = synth.status === 'working' || Boolean(st.synthBusyKey)
@@ -745,6 +760,50 @@ const ScriptPanel: React.FC = () => {
           ? 'This is EXACTLY what the TTS host will read, in order — including the closing (outro) line. Edit any line; ↻ regenerates ONLY that clip. No subtitles are burned into the video.'
           : 'TTS sunucusunun OKUYACAĞI metinler, sırayla — kapanış (outro) anonsu dahil. İstediğiniz satırı düzenleyin; ↻ YALNIZCA o klibi yeniden üretir. Videoya altyazı basılmaz.'}
       </p>
+      {/* v1.5.3: SES KİLİDİ rozeti — tüm klipler + tüm parçalar aynı seste */}
+      {lock && !st.settings.voice.sfxOnly ? (
+        <div className="hint" style={{ marginTop: 2 }}>
+          {en
+            ? `🔒 Voice lock: ${lock.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'} · ${lock.model} · ${lock.voice} · ${lock.language.toUpperCase()} — every clip & part of this project uses the SAME voice (never switches silently).`
+            : `🔒 Ses kilidi: ${lock.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'} · ${lock.model} · ${lock.voice} · ${lock.language.toUpperCase()} — bu projenin TÜM klipleri ve parçaları aynı sesle üretilir (sessizce ses/model/motor DEĞİŞMEZ).`}
+        </div>
+      ) : null}
+      {/* v1.5.3: ayarlar değişti → yeni sesin tüm projeye uygulanacağı uyarısı */}
+      {settingsDiffer && !st.settings.voice.sfxOnly && !lockNoticeDismissed ? (
+        <div className="clip-missing" style={{ marginTop: 6 }}>
+          <span className="clip-missing-text">
+            {en
+              ? 'Voice/engine settings changed. The project has a voice lock — new clips would still use the LOCKED voice. Applying the new voice regenerates ALL clips of the project with it.'
+              : 'Ses/motor ayarı değişti. Projede ses kilidi var — klipler kilitli sesle üretilmeye devam eder. Yeni sesi uygularsanız projedeki TÜM klipler yeni sesle yeniden üretilir.'}
+          </span>
+          <button
+            className="btn primary small"
+            disabled={busy}
+            onClick={() => {
+              setLockNoticeDismissed(false)
+              void st.applyVoiceSettingsToProject()
+            }}
+          >
+            {en ? 'Regenerate all clips with the new voice' : 'Tüm klipleri yeni sesle yeniden üret'}
+          </button>
+          <button className="btn small" onClick={() => setLockNoticeDismissed(true)}>
+            {en ? 'Keep locked voice' : 'Kilitli sesle devam et'}
+          </button>
+        </div>
+      ) : null}
+      {/* v1.5.3: karışık ses algılaması → tek tıkla düzeltme */}
+      {!settingsDiffer && mismatched.length > 0 && !st.settings.voice.sfxOnly ? (
+        <div className="clip-missing" style={{ marginTop: 6 }}>
+          <span className="clip-missing-text">
+            {en
+              ? `This project has ${mismatched.length} clip(s) generated with a DIFFERENT voice/model. One click re-generates them with the locked voice.`
+              : `Bu projede farklı ses/modelle üretilmiş ${mismatched.length} klip var. Tek tıkla hepsi kilitli sesle yeniden üretilir.`}
+          </span>
+          <button className="btn primary small" disabled={busy} onClick={() => void st.synthesizeMismatched()}>
+            {en ? `Fix ${mismatched.length} clip(s) with locked voice` : `${mismatched.length} klibi kilitli sesle düzelt`}
+          </button>
+        </div>
+      ) : null}
       {items.length === 0 ? (
         <p className="hint">{en ? 'No lines yet — add content first.' : 'Henüz satır yok — önce içerik ekleyin.'}</p>
       ) : null}
@@ -804,6 +863,12 @@ const ScriptPanel: React.FC = () => {
                 className={edited ? 'edited' : ''}
                 onChange={(e) => st.setScriptLine(it.key, e.target.value)}
               />
+              {/* v1.5.3: süre denetimi — olağan dışı kısa/uzun klip uyarısı */}
+              {isReady && audio[it.key]?.durationWarning ? (
+                <div className="clip-error" title={en ? 'Clip duration looks unusual for this text — refresh the clip if it sounds wrong.' : 'Klip süresi bu metne göre olağan dışı — kulağa yanlış geliyorsa klibi yenileyin.'}>
+                  {en ? '⏱ Unusual clip duration' : '⏱ Klip süresi olağan dışı'}
+                </div>
+              ) : null}
               {/* v1.0.4: rozetin altında kısa gerçek hata satırı (sessiz yutma yok) */}
               {!isReady && clipError ? <div className="clip-error" title={clipError}>{clipError}</div> : null}
             </div>
@@ -818,7 +883,13 @@ const ScriptPanel: React.FC = () => {
               : `${items.length - missing.length}/${items.length} klip üretildi, şu klipler eksik: ${missingLabels} — “Eksikleri Tamamla”ya basın.`}
           </span>
           <button className="btn primary small" disabled={busy} onClick={st.synthesizeMissing}>
-            {en ? `Complete Missing (${missing.length})` : `Eksikleri Tamamla (${missing.length})`}
+            {synth.quotaStopped
+              ? en
+                ? `Continue from where it left off (${missing.length})`
+                : `Kaldığı yerden devam et (${missing.length})`
+              : en
+                ? `Complete Missing (${missing.length})`
+                : `Eksikleri Tamamla (${missing.length})`}
           </button>
         </div>
       ) : null}

@@ -129,7 +129,7 @@ const MathBody: React.FC<{ ctx: SimpleFrameContext<MathItem>; T: Record<string, 
           {revealed ? T.mathResult : T.mathStatus}
         </span>
         <span style={{ ...display, fontSize: 34, lineHeight: 1, color: COLORS.ink }}>
-          {revealed ? String(answer) : `${Math.max(1, ctx.secondsLeft || Math.round(ctx.countdownSeconds))} sn`}
+          {revealed ? String(answer) : ctx.secondsLeft > 0 ? `${ctx.secondsLeft} sn` : '…'}
         </span>
       </div>
     </div>

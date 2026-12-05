@@ -5,7 +5,7 @@ import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { OrderItem, OrderProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildOrderTimeline , countdownEndOf } from '@shared/timeline'
+import { buildOrderTimeline, countdownEndOf, countdownDigitFor } from '@shared/timeline'
 import { PaperBackground, display, sans } from './styles'
 import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge  } from './components/Badge'
@@ -66,7 +66,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0
 
   if (inIntro) {
     return (
@@ -155,7 +155,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
 
         <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
             iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}

@@ -462,6 +462,34 @@ export interface SyncedAudio {
   file: string
   /** saniye */
   durationSeconds: number
+  /**
+   * v1.5.3 SES KİLİTİ KAYDI: klip hangi model/ses/motor/dille üretildi?
+   * Karışık ses algılaması (uyarı + tek tıkla düzeltme) bu alanlara bakar.
+   */
+  model?: string
+  voice?: string
+  engine?: 'gemini' | 'edge'
+  language?: Language
+  /** v1.5.3: klip önbellekten geldi (API kredisi harcanmadı) */
+  cached?: boolean
+  /** v1.5.3: süre olağan dışı kısa/uzun (uyarı rozeti) */
+  durationWarning?: boolean
+}
+
+/**
+ * v1.5.3 SES KİLİTİ — bir projenin TÜM klipleri (parçalar, CTA, köprü
+ * konuşmaları dahil) aynı motor + model + ses + dille üretilir. İlk başarılı
+ * klip kilidi kurar; ayarlar sonradan değişirse proje UYARIR ve kullanıcı
+ * "tüm klipleri yeni sesle yeniden üret" diyene kadar kilit geçerli kalır.
+ * localStorage'da şablon başına saklanır (uygulama yeniden açılınca korunur).
+ */
+export interface VoiceLock {
+  engine: 'gemini' | 'edge'
+  /** Gerçek TTS modeli (örn. gemini-3.8-flash-tts) — zincir DEĞİL, tek model */
+  model: string
+  voice: string
+  language: Language
+  lockedAt: number
 }
 
 /**
@@ -734,6 +762,12 @@ export interface VoiceRequest {
   language?: Language
   apiKey?: string
   model?: string
+  /**
+   * v1.5.3 SES KİLİTİ: true → model zinciri ÇALIŞMAZ; yalnızca `model`
+   * denenir (429/503'te aynı model artan beklemeyle tekrar denenir, başka
+   * modele/sese/motora SESSİZCE GEÇİLMEZ).
+   */
+  modelLock?: boolean
 }
 
 export interface GeneratedAudio {
@@ -782,8 +816,19 @@ export interface SynthPackFile {
   durationSeconds: number
   kind: VoiceClipKind
   engine?: string
-  /** v1.0.3: klip başına durum (arayüzdeki ✓ Hazır / ⚠ Üretilemedi rozeti) */
-  status: 'ok' | 'failed'
+  /**
+   * v1.0.3: klip başına durum (arayüzdeki ✓ Hazır / ⚠ Üretilemedi rozeti).
+   * v1.5.3: 'pending' → kota bittiğinde ÜRETİM DURDURULDU, bu klip hiç
+   * denenmedi ("Kaldığı yerden devam et" yalnız bunları + failed'ları üretir).
+   */
+  status: 'ok' | 'failed' | 'pending'
+  /** v1.5.3: klip kalıcı önbellekten geldi (0 API isteği) */
+  cached?: boolean
+  /** v1.5.3: süre olağan dışı kısa/uzun — kontrol uyarısı */
+  durationWarning?: boolean
+  /** v1.5.3: üretimde kullanılan ses/motor/dil (ses kilidi kaydı) */
+  voice?: string
+  language?: 'tr' | 'en'
   /** Başarısızsa kullanıcıya gösterilecek kısa neden */
   error?: string
   /**
@@ -815,4 +860,15 @@ export interface SynthPack {
   usedModels?: string[]
   /** v1.0.4: başarısız denemelerin gerçek HTTP kodu/model/anahtar özetleri */
   details?: string[]
+  /**
+   * v1.5.3 SES KİLİTİ: üretimde fiilen kullanılan motor+model+ses+dil.
+   * Renderer bunu şablon başına kalıcılaştırır; sonraki tüm üretimler
+   * (eksik tamamlama, klip yenileme, parça dışa aktarma) aynı kilidi kullanır.
+   */
+  lock?: { engine: 'gemini' | 'edge'; model: string; voice: string; language: 'tr' | 'en' } | null
+  /**
+   * v1.5.3: kota/kredi bitti → üretim DURDURULDU (kalan klipler 'pending').
+   * Üretilen klipler saklanır; eksikler listelenir; başka sesle doldurma YOK.
+   */
+  quotaStopped?: { reason: string; message: string } | null
 }

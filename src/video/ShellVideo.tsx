@@ -5,7 +5,7 @@ import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { RenderSettings, ShellProjectContent, ShellRound, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildShellTimeline, countdownEndOf, shellShuffleSeconds } from '@shared/timeline'
+import { buildShellTimeline, countdownEndOf, shellShuffleSeconds, countdownDigitFor } from '@shared/timeline'
 import { shellBallCup, shellMoves, shellRoundChain, shellSlotsFrom, type ShellSlots } from '@shared/shell'
 import { PaperBackground, display, sans } from './styles'
 import { Movable, type LayoutProps } from './movable'
@@ -100,7 +100,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
             : 'reveal'
 
   const countdownSeconds = item ? Math.max(1, Math.round((countdownEndOf(item) - item.countdownStart) / fps)) : 5
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0
 
   // karıştırma başlangıç karesi ve geçen süre
   const shuffleStartFrame = item ? item.start + Math.round(shuffleStartSec * fps) : 0
@@ -352,7 +352,7 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
 
         <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
             iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}

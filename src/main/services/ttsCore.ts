@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolveFfmpeg } from './binaries'
 import { GEMINI_TTS_MODELS, isGeminiTtsModel } from '@shared/demo'
-import { sanitizeTtsText, ttsContents } from '@shared/ttsText'
+import { prepareSpeechText, sanitizeTtsText, ttsContents } from '@shared/ttsText'
 import {
   acquireKey,
   classifyGeminiError,
@@ -86,6 +86,12 @@ export interface VoiceParams {
   /** v1.0.4: açık anahtar listesi (çoklu ücretsiz anahtar havuzu) */
   apiKeys?: string[]
   model?: string
+  /**
+   * v1.5.3 SES KİLİTİ: true → zincir YALNIZCA `model`den oluşur. Geçici
+   * hatalarda (429/503) başka modele DÜŞÜLMEZ; aynı model anahtar rotasyonu
+   * + artan beklemeyle yeniden denenir (çağıran tarafta kademeli backoff).
+   */
+  modelLock?: boolean
 }
 
 interface GeminiInlineData {
@@ -152,8 +158,11 @@ export function localKeyPoolPort(keys: string[]): KeyPoolPort {
  * Ayarlardaki metin modeli (örn. gemini-3.8-flash) AUDIO desteklemediği için
  * zincire ASLA alınmaz — aksi hâlde her klip 400 hatasıyla kota harcardı.
  */
-export function ttsModelChain(requested?: string): string[] {
+export function ttsModelChain(requested?: string, locked?: boolean): string[] {
   const wanted = isGeminiTtsModel(requested) ? String(requested).trim() : ''
+  // v1.5.3: KİLİTLİ model → zincir YOK. Proje boyunca aynı model + aynı ses;
+  // zincir yalnızca kilit kurulurken (projenin İLK başarılı klibi) çalışır.
+  if (locked && wanted) return [wanted]
   return wanted ? [wanted, ...GEMINI_TTS_MODELS.filter((m) => m !== wanted)] : [...GEMINI_TTS_MODELS]
 }
 
@@ -219,7 +228,7 @@ export async function geminiTts(params: VoiceParams, port?: KeyPoolPort): Promis
     })
   }
   const pool: KeyPoolPort = port ?? localKeyPoolPort(keys)
-  const models = ttsModelChain(params.model)
+  const models = ttsModelChain(params.model, params.modelLock)
   const attempts: KeyAttemptInfo[] = []
 
   for (const model of models) {
@@ -322,14 +331,29 @@ export function toAttemptInfo(err: unknown, model?: string, keyIndex?: number): 
  * HİÇ kullanılmaz; ses kimliği yalnızca `speechConfig.voiceConfig`'tedir.
  * Payload saf bir fonksiyondur; birim testi talimat sızıntısını kilitler.
  */
-export function ttsRequestBody(text: string, voiceConfig: Record<string, unknown>): Record<string, unknown> {
+/**
+ * v1.5.3: `languageCode` speechConfig'e AÇIKÇA yazılır (tr-TR / en-US) —
+ * dil otomatik tahmine BIRAKILMAZ ("Fosil" İngilizce okunmasın). Bu bir
+ * yapılandırma alanıdır, contents'e talimat cümlesi EKLENMEZ; dolayısıyla
+ * asla seslendirilmez (v1.0.5 saflık kuralı korunur).
+ */
+export function ttsRequestBody(
+  text: string,
+  voiceConfig: Record<string, unknown>,
+  languageCode?: string
+): Record<string, unknown> {
   return {
     contents: ttsContents(text),
     generationConfig: {
       responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig }
+      speechConfig: languageCode ? { voiceConfig, languageCode } : { voiceConfig }
     }
   }
+}
+
+/** Dil → Gemini TTS languageCode (BCP-47). Belirsizlik Türkçe lehine çözülür. */
+export function geminiLanguageCode(language?: 'tr' | 'en'): string {
+  return language === 'en' ? 'en-US' : 'tr-TR'
 }
 
 async function geminiTtsOnce(
@@ -338,7 +362,9 @@ async function geminiTtsOnce(
   apiKey: string,
   voiceConfig: Record<string, unknown>
 ): Promise<Buffer> {
-  const text = sanitizeTtsText(params.text)
+  // v1.5.3: önce konuşma hazırlığı (büyük harf indirimi, Part sayıları,
+  // telaffuz sözlüğü), sonra v1.0.5 saflaştırması (etiket/önek sökme)
+  const text = sanitizeTtsText(prepareSpeechText(params.text, params.language))
   if (!text) {
     throw new GeminiTtsError('Seslendirilecek metin boş (talimat/etiket dışında okunacak cümle yok).', {
       reason: 'bad-request',
@@ -362,7 +388,7 @@ async function geminiTtsOnce(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl.signal,
-      body: JSON.stringify(ttsRequestBody(text, voiceConfig))
+      body: JSON.stringify(ttsRequestBody(text, voiceConfig, geminiLanguageCode(params.language)))
     })
   } catch (err) {
     clearTimeout(timer)
@@ -554,7 +580,7 @@ export async function edgeTts(params: VoiceParams): Promise<Buffer> {
     if (m) prosody.pitch = `${m[1]}Hz`
   }
   await tts.setMetadata(voice.split('|')[0], mod.OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, { voiceLocale: locale })
-  const { audioStream } = tts.toStream(sanitizeTtsText(params.text), prosody)
+  const { audioStream } = tts.toStream(sanitizeTtsText(prepareSpeechText(params.text, params.language)), prosody)
   const chunks: Buffer[] = []
   await new Promise<void>((resolve, reject) => {
     audioStream.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)))

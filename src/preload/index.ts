@@ -42,6 +42,10 @@ export interface SynthPackRequest {
   /** v1.0.4: ücretsiz anahtar havuzu (rotasyonlu) */
   apiKeys?: string[]
   model?: string
+  /** v1.5.3: ses kilidi — model zinciri yerine YALNIZCA bu model denenir */
+  modelLock?: boolean
+  /** v1.5.3: önbelleği atla ("↻ Bu klibi yenile" gerçekten yeniden üretir) */
+  force?: boolean
   items: Array<{ key: string; kind: VoiceClipKind; text: string }>
   /**
    * v1.0.3: yalnızca bu anahtarları üret (kısmi yenileme — "↻ Bu klibi

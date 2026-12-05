@@ -12,7 +12,7 @@ import { COLORS, FONTS, SAFE_ZONE, VIDEO } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { QuizOption, QuizProjectContent, QuizQuestion, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildQuizTimeline, countdownEndOf } from '@shared/timeline'
+import { buildQuizTimeline, countdownEndOf, countdownDigitFor } from '@shared/timeline'
 import type { RenderSettings } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
 import { Movable, type LayoutProps } from './movable'
@@ -77,7 +77,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft =
     phase === 'countdown' && item
-      ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps))
+      ? countdownDigitFor(item, frame, render.countdownSeconds)
       : 0
 
   /* ---------------- giriş ---------------- */
@@ -210,7 +210,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         {/* geri sayım rozeti — sağ üst köşe (Reels üst barı ile sağ ray arasında) */}
         <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
             iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}

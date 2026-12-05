@@ -69,3 +69,118 @@ export function sanitizeTtsText(raw: unknown): string {
 export function ttsContents(text: unknown): Array<{ role: 'user'; parts: Array<{ text: string }> }> {
   return [{ role: 'user', parts: [{ text: sanitizeTtsText(text) }] }]
 }
+
+
+/* ------------------------------------------------------------------ */
+/* v1.5.3: KONUŞMA METNİ HAZIRLAMA — dil sabitleme + telaffuz          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Küçük telaffuz sözlüğü (yazım → okunuş). Türkçe içerikte yabancı
+ * kısaltma/ödünç kelimelerin İngilizce okunmasını engeller. Eşleme
+ * büyük/küçük harf duyarsızdır, kelime sınırında uygulanır.
+ */
+export const PRONUNCIATION_TR: Record<string, string> = {
+  quiz: 'kuiz',
+  web: 'veb',
+  wifi: 'vayfay',
+  chat: 'çet',
+  show: 'şov',
+  logo: 'logo',
+  'örn': 'örneğin',
+  'vb': 've benzeri',
+  'vs': 've saire',
+  'dr': 'doktor',
+  'prof': 'profesör'
+}
+
+/** 1-10 sayılarının Türkçe okunuşu ("Part 2" → "Part iki"). */
+export const NUMBER_WORDS_TR: Record<number, string> = {
+  1: 'bir', 2: 'iki', 3: 'üç', 4: 'dört', 5: 'beş',
+  6: 'altı', 7: 'yedi', 8: 'sekiz', 9: 'dokuz', 10: 'on'
+}
+
+/** Bulunma eki: sayı okunuşuna göre "ikide", "üçte", "altıda", "onda". */
+const LOCATIVE_SPOKEN_TR: Record<number, string> = {
+  1: 'de', 2: 'de', 3: 'te', 4: 'te', 5: 'te',
+  6: 'da', 7: 'de', 8: 'de', 9: 'da', 10: 'da'
+}
+
+/** Türkçe kurallı küçük harf: İ→i, I→ı (toLocaleLowerCase('tr') ile aynı). */
+function trLower(word: string): string {
+  return word.replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLowerCase('tr')
+}
+
+/** Türkçe kurallı ilk harf büyütmek: i→İ, ı→I. */
+function trUpperFirst(word: string): string {
+  if (!word) return word
+  const head = word[0] === 'i' ? 'İ' : word[0] === 'ı' ? 'I' : word[0].toLocaleUpperCase('tr')
+  return head + word.slice(1)
+}
+
+/**
+ * TÜMÜ BÜYÜK HARFLİ kelimeyi normal yazıma çevirir (Türkçe İ/ı kurallarıyla):
+ * "FOSİL" → "Fosil", "IŞIK" → "Işık", "İSTANBUL" → "İstanbul".
+ * TTS tümü-büyük metni harf harf heceleyebilir ya da dilini şaşırabilir;
+ * cevaplara normal yazım telaffuzu belirgin biçimde düzeltir.
+ * Kesme işaretli ekler korunur: "ANKARA\u2019DA" → "Ankara\u2019da".
+ */
+export function decapsAllCaps(text: string, lang: 'tr' | 'en'): string {
+  return text.replace(/[A-ZÇĞİÖŞÜ]+[0-9]*/g, (word, offset: number, full: string) => {
+    // Salt sayı içermeyen, en az 2 harfli tümü-büyük kelimeler
+    if (word.length < 2) return word
+    const lower = lang === 'en' ? word.toLocaleLowerCase('en') : trLower(word)
+    // Kesme işaretinden SONRAKİ ek küçük kalır: "ANKARA\u2019DA" → "Ankara\u2019da"
+    const prev = offset > 0 ? full.charAt(offset - 1) : ''
+    if (prev === "'" || prev === '\u2019') return lower
+    return lang === 'en' ? lower.charAt(0).toUpperCase() + lower.slice(1) : trUpperFirst(lower)
+  })
+}
+
+/**
+ * "Part 2\u2019de" → "Part ikide" (Türkçe sayı + doğru bulunma eki).
+ * Yalnızca "Part <sayı>" kalıbına uygulanır; ekran yazısı DEĞİŞMEZ, bu
+ * dönüşüm sadece TTS\u2019e giden konuşma kopyasında yapılır.
+ */
+export function spokenPartNumbersTr(text: string): string {
+  return text
+    .replace(/\bPart\s+(10|[1-9])(?:\s*(?:\u2019|')\s*([a-zçğıöşüA-ZÇĞİÖŞÜ]+))?/g, (_m, num, suffix) => {
+      const n = Number(num)
+      const word = NUMBER_WORDS_TR[n] ?? String(n)
+      if (suffix) {
+        const loc = LOCATIVE_SPOKEN_TR[n] ?? 'de'
+        return `Part ${word}${loc}`
+      }
+      return `Part ${word}`
+    })
+    .replace(/\bilk\s+(10|[1-9])\s+partta\b/gi, (_m, num) => `ilk ${NUMBER_WORDS_TR[Number(num)] ?? num} partta`)
+}
+
+/**
+ * v1.5.3: TTS\u2019e gönderilecek metnin SON hazırlığı (sanitize\u2019den önce):
+ *  1) "Part N" sayıları Türkçe okunuşa çevrilir (TR).
+ *  2) TÜMÜ BÜYÜK kelimeler normal yazıma iner (Türkçe İ/ı kuralları).
+ *  3) Telaffuz sözlüğü uygulanır (yazım → okunuş).
+ * Bu dönüşümler metne HİÇBİR talimat cümlesi EKLEMEZ — v1.0.5 kuralı geçerli:
+ * contents yalnızca okunacak cümleyi taşır, dil bilgisi languageCode ve ses
+ * seçimindedir (asla seslendirilmez).
+ */
+export function prepareSpeechText(raw: unknown, lang?: 'tr' | 'en'): string {
+  let text = String(raw ?? '')
+  if (!text.trim()) return text
+  const isEn = lang === 'en'
+  if (!isEn) text = spokenPartNumbersTr(text)
+  text = decapsAllCaps(text, isEn ? 'en' : 'tr')
+  if (!isEn) {
+    text = text.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+(?:\.[A-Za-zÇĞİÖŞÜçğıöşü]+)*/g, (word) => {
+      const key = trLower(word.replace(/\.$/, ''))
+      const hit = PRONUNCIATION_TR[key]
+      if (!hit) return word
+      // Baş harf büyüklüğü korunur: "Quiz" → "Kuiz"
+      const startsUpper = word.charAt(0) !== trLower(word.charAt(0))
+      const spoken = startsUpper ? trUpperFirst(hit) : hit
+      return word.endsWith('.') ? `${spoken}.` : spoken
+    })
+  }
+  return text
+}

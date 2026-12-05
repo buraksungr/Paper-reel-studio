@@ -1,49 +1,7 @@
 import { create } from 'zustand'
 import { channelFor, hostLines } from '@shared/i18n'
 import { defaultEdgeVoice } from '@shared/voices'
-import type {
-  AppSettings,
-  AnyProjectContent,
-  Difficulty,
-  ArrowwordProjectContent,
-  ClueProjectContent,
-  CrosswordProjectContent,
-  DuelProjectContent,
-  OrderProjectContent,
-  PassaparolaProjectContent,
-  QuizProjectContent,
-  RenderProgressEvent,
-  SettingsPatch,
-  ShellProjectContent,
-  TemplateId,
-  QuizQuestion,
-  QuizOption,
-  CrosswordClue,
-  DuelItem,
-  OrderItem,
-  OrderEntry,
-  ShellRound,
-  ClueItem,
-  ArrowEntry,
-  PassaparolaRound,
-  ProverbProjectContent,
-  MythProjectContent,
-  OddProjectContent,
-  MathProjectContent,
-  AnagramProjectContent,
-  MatchProjectContent,
-  FlagProjectContent,
-  ProverbItem,
-  MythItem,
-  OddItem,
-  MathItem,
-  AnagramItem,
-  MatchItem,
-  FlagItem,
-  SyncedAudio,
-  VoiceClipKind,
-  ElementOffsets
-} from '@shared/types'
+import type { AppSettings, AnyProjectContent, Difficulty, ArrowwordProjectContent, ClueProjectContent, CrosswordProjectContent, DuelProjectContent, OrderProjectContent, PassaparolaProjectContent, QuizProjectContent, RenderProgressEvent, SettingsPatch, ShellProjectContent, TemplateId, QuizQuestion, QuizOption, CrosswordClue, DuelItem, OrderItem, OrderEntry, ShellRound, ClueItem, ArrowEntry, PassaparolaRound, ProverbProjectContent, MythProjectContent, OddProjectContent, MathProjectContent, AnagramProjectContent, MatchProjectContent, FlagProjectContent, ProverbItem, MythItem, OddItem, MathItem, AnagramItem, MatchItem, FlagItem, SyncedAudio, VoiceClipKind, ElementOffsets, VoiceLock } from '@shared/types'
 import { TEMPLATE_IDS } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
@@ -107,6 +65,13 @@ export interface SynthUiState {
   /** v1.0.4: üretimde kullanılan farklı anahtar sayısı + modeller (özet) */
   usedKeys?: number
   usedModels?: string[]
+  /**
+   * v1.5.3: kota bitti → üretim durduruldu. Eksikler saklandı;
+   * "Kaldığı yerden devam et" aynı ses kilidiyle yalnız eksikleri üretir.
+   */
+  quotaStopped?: boolean
+  /** v1.5.3: ses kilidiyle uyuşmayan (farklı ses/modelle üretilmiş) klipler */
+  mismatchedKeys?: string[]
 }
 
 /** Şablon başına TTS durumu — mesajlar şablonlar arasında TAŞINMAZ. */
@@ -191,6 +156,12 @@ interface StudioState extends ContentSlots {
   toast: string | null
   /** v1.2.0: şablon → sabitlenmiş (pin) öğe id'leri (localStorage kalıcı) */
   pins: Record<string, string[]>
+  /**
+   * v1.5.3 SES KİLİDİ: şablon (proje) → motor+model+ses+dil kilidi.
+   * localStorage'da kalıcıdır: uygulama kapatılıp açılsa, parçalar ayrı
+   * ayrı dışa aktarılsa bile aynı kilit kullanılır.
+   */
+  voiceLocks: Partial<Record<TemplateId, VoiceLock>>
   /** v1.2.0: "Kullanıldı" geçmişi (localStorage kalıcı, cap'li) */
   usedHistory: UsedEntry[]
   /** v1.2.0: oturum içi yuvarlanan son üretim metinleri (anti-tekrar) */
@@ -274,6 +245,13 @@ interface StudioState extends ContentSlots {
   synthesizeClip: (key: string) => Promise<void>
   /** v1.0.3: yalnızca üretilememiş klipleri tamamla ("Eksikleri Tamamla") */
   synthesizeMissing: () => Promise<void>
+  /**
+   * v1.5.3: ayarlardaki YENİ ses/model tüm projeye uygulansın — kilit
+   * sıfırlanır, tüm klipler yeni sesle yeniden üretilir (uyarı düğmesi).
+   */
+  applyVoiceSettingsToProject: () => Promise<void>
+  /** v1.5.3: kilitle uyuşmayan (karışık sesli) klipleri tek tıkla düzelt */
+  synthesizeMismatched: () => Promise<void>
   applyProgress: (ev: RenderProgressEvent) => void
   startExport: () => Promise<void>
   cancelExport: () => Promise<void>
@@ -742,6 +720,68 @@ if (typeof window !== 'undefined') {
 
 const PINS_KEY = 'prs-pins-v1'
 const USED_KEY = 'prs-used-v1'
+/** v1.5.3: ses kilitleri — yeniden açılışta da geçerli */
+const VOICELOCKS_KEY = 'prs-voicelocks-v1'
+
+function loadVoiceLocks(): Partial<Record<TemplateId, VoiceLock>> {
+  try {
+    const raw = localStorage.getItem(VOICELOCKS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    if (parsed && typeof parsed === 'object') {
+      const out: Partial<Record<TemplateId, VoiceLock>> = {}
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        const rec = v as Partial<VoiceLock> | null
+        if (
+          rec &&
+          (rec.engine === 'gemini' || rec.engine === 'edge') &&
+          typeof rec.voice === 'string' &&
+          typeof rec.model === 'string'
+        ) {
+          out[k as TemplateId] = {
+            engine: rec.engine,
+            model: rec.model,
+            voice: rec.voice,
+            language: rec.language === 'en' ? 'en' : 'tr',
+            lockedAt: Number(rec.lockedAt) || Date.now()
+          }
+        }
+      }
+      return out
+    }
+  } catch {
+    /* bozuk kayıt yok sayılır — kilitler yeniden kurulur */
+  }
+  return {}
+}
+
+function persistVoiceLocks(locks: Partial<Record<TemplateId, VoiceLock>>): void {
+  try {
+    localStorage.setItem(VOICELOCKS_KEY, JSON.stringify(locks))
+  } catch {
+    /* kota dolu olabilir — üretim akışı durmaz */
+  }
+}
+
+/**
+ * v1.5.3: kilitle uyuşmayan klipler — content.audio kayıtlarındaki
+ * model/ses/motor bilgisi kilittekinden farklıysa klip "karışık sesli"dir.
+ * (Eski sürümlerden gelen kayıtsız klipler uyuşmazlık SAYILMAZ.)
+ */
+export function mixedVoiceKeysFor(
+  audio: Record<string, SyncedAudio> | undefined,
+  lock: VoiceLock | null | undefined
+): string[] {
+  if (!lock || !audio) return []
+  const out: string[] = []
+  for (const [key, rec] of Object.entries(audio)) {
+    if (!rec?.file) continue
+    const modelDiff = Boolean(rec.model && lock.model && rec.model !== lock.model)
+    const voiceDiff = Boolean(rec.voice && rec.voice !== lock.voice)
+    const engineDiff = Boolean(rec.engine && rec.engine !== lock.engine)
+    if (modelDiff || voiceDiff || engineDiff) out.push(key)
+  }
+  return out
+}
 
 function loadPins(): Record<string, string[]> {
   try {
@@ -796,6 +836,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   template: 'quiz',
   pins: loadPins(),
   usedHistory: loadUsedHistory(),
+  voiceLocks: loadVoiceLocks(),
   recentTexts: {},
   wheelMetaTouched: false,
   themeMode: readThemeMode(),
@@ -1502,10 +1543,12 @@ export const useStudio = create<StudioState>((set, get) => ({
     await synthKeys(get, set, null)
   },
 
-  /** Tek klibi yeniden üret — tüm videoyu yeniden seslendirmez. */
+  /** Tek klibi yeniden üret — tüm videoyu yeniden seslendirmez.
+   *  v1.5.3: önbellek ATLANIR (gerçekten yeni üretim) ama SES KİLİDİ aynı:
+   *  klip aynı ses + aynı model + aynı motorla yeniden üretilir. */
   synthesizeClip: async (key) => {
     if (!key) return
-    await synthKeys(get, set, [key])
+    await synthKeys(get, set, [key], { force: true })
   },
 
   /** Yalnızca eksik/üretilememiş klipleri üret. */
@@ -1523,6 +1566,30 @@ export const useStudio = create<StudioState>((set, get) => ({
       return
     }
     await synthKeys(get, set, keys)
+  },
+
+  /**
+   * v1.5.3: "Tüm klipleri yeni sesle yeniden üret" — ayarlardaki yeni
+   * ses/model tüm projeye uygulanır: kilit sıfırlanır, TAM liste yeni
+   * ayarlarla üretilir ve yeni kilit ilk başarılı klipten kurulur.
+   */
+  applyVoiceSettingsToProject: async () => {
+    const state = get()
+    const targetTemplate = state.template
+    const locks = { ...(state.voiceLocks ?? {}) }
+    delete locks[targetTemplate]
+    set({ voiceLocks: locks })
+    persistVoiceLocks(locks)
+    await synthKeys(get, set, null)
+  },
+
+  /** v1.5.3: karışık sesli klipleri kilitli sesle yeniden üret (tek tık). */
+  synthesizeMismatched: async () => {
+    const state = get()
+    const lock = state.voiceLocks?.[state.template] ?? null
+    const keys = mixedVoiceKeysFor(audioMapFor(state), lock)
+    if (keys.length === 0) return
+    await synthKeys(get, set, keys, { force: true })
   },
 
   applyProgress: (ev) => {
@@ -1727,7 +1794,8 @@ function setSynth(template: TemplateId, state: SynthUiState): (s: StudioState) =
 async function synthKeys(
   get: () => StudioState,
   set: (partial: Partial<StudioState> | ((s: StudioState) => Partial<StudioState>)) => void,
-  keys: string[] | null
+  keys: string[] | null,
+  opts?: { force?: boolean }
 ): Promise<void> {
   const state = get()
   // v1.0.5: Sadece SFX modunda TTS'e HİÇ çıkılmaz — düğme kullanıcıyı
@@ -1767,28 +1835,79 @@ async function synthKeys(
           : `Seslendirme üretiliyor (0/${items.length})…`
     })
   )
+  // v1.5.3 SES KİLİTİ: projede kilit VARSA üretim ayarlardan DEĞİL
+  // kilitten gider — parçalar/different zamanlar/yeniden açılış fark etmez,
+  // hiçbir klip sessizce başka ses/model/motora geçmez.
+  const lock = state.voiceLocks?.[targetTemplate] ?? null
+  const engine: 'gemini' | 'edge' = lock?.engine ?? settings.voice.engine
+  const voice = lock
+    ? lock.voice
+    : settings.voice.engine === 'gemini'
+      ? settings.voice.geminiVoice
+      : settings.voice.edgeVoice
+  const language: 'tr' | 'en' = lock?.language ?? (settings.language === 'en' ? 'en' : 'tr')
+  const model = lock?.model || settings.geminiModel
   try {
     const pack = await window.studio.audio.synthPack({
-      engine: settings.voice.engine,
-      language: settings.language,
-      voice: settings.voice.engine === 'gemini' ? settings.voice.geminiVoice : settings.voice.edgeVoice,
+      engine,
+      language,
+      voice,
       rate: settings.voice.rate,
       volume: settings.voice.volume,
       apiKey: settings.apiKey || undefined,
       // v1.0.4: çok satırlı anahtar alanından havuz kurulur (rotasyon main'de)
       apiKeys: parseApiKeys(settings.apiKey),
-      model: settings.geminiModel,
+      model,
+      // kilitli model → zincir kapalı (yalnız aynı model, artan beklemeyle)
+      modelLock: Boolean(lock?.model),
+      // "↻ Bu klibi yenile" önbelleği atlar, gerçekten yeniden üretir
+      force: opts?.force === true,
       items,
       onlyKeys: items.map((it) => it.key)
     })
+
+    // v1.5.3: ilk başarılı üretim kilidi KURAR ve kalıcılaştırır
+    if (pack.lock?.model) {
+      const nextLock: VoiceLock = {
+        engine: pack.lock.engine,
+        model: pack.lock.model,
+        voice: pack.lock.voice,
+        language: pack.lock.language,
+        lockedAt: lock?.lockedAt ?? Date.now()
+      }
+      const locks = { ...(get().voiceLocks ?? {}), [targetTemplate]: nextLock }
+      set({ voiceLocks: locks })
+      persistVoiceLocks(locks)
+    }
+    const activeLock = pack.lock?.model
+      ? {
+          engine: pack.lock.engine,
+          model: pack.lock.model,
+          voice: pack.lock.voice,
+          language: pack.lock.language
+        }
+      : lock
 
     // VAR OLAN haritayla birleştir: kısmi üretimde diğer klipler silinmez.
     const slot = slotFor(targetTemplate)
     const current = get()[slot] as { audio?: Record<string, SyncedAudio> }
     const nextMap: Record<string, SyncedAudio> = { ...(current?.audio ?? {}) }
     for (const f of pack.files) {
-      if (f.file) nextMap[f.key] = { kind: f.kind, file: f.file, durationSeconds: f.durationSeconds ?? 0 }
-      else delete nextMap[f.key]
+      if (f.file) {
+        // v1.5.3: klip başına model/ses/motor/dil KAYDI (karışık ses uyarısı)
+        nextMap[f.key] = {
+          kind: f.kind,
+          file: f.file,
+          durationSeconds: f.durationSeconds ?? 0,
+          model: f.model ?? activeLock?.model,
+          voice: f.voice ?? voice,
+          engine: (f.engine as 'gemini' | 'edge' | undefined) ?? engine,
+          language: f.language ?? language,
+          cached: f.cached || undefined,
+          durationWarning: f.durationWarning || undefined
+        }
+      } else if (f.status !== 'pending') delete nextMap[f.key]
+      // 'pending' (kota durdurması) mevcut klibi SİLMEZ — üretilenler saklanır
     }
     set(
       bumpPatch(targetTemplate, {
@@ -1843,13 +1962,36 @@ async function synthKeys(
       made === 0
         ? `${pack.summary ?? ''} ${progressLine}`.trim()
         : `${progressLine}${missing.length === 0 ? usageLine : ''}`
+    // v1.5.3 KOTA DURDURMASI: net durum — ne kadar üretildi, kaç klip eksik,
+    // hangi motorun kotası bitti. Eksikler başka sesle DOLDURULMAZ.
+    const mismatchedKeys = mixedVoiceKeysFor(nextMap, activeLock as VoiceLock | null)
+    if (pack.quotaStopped) {
+      const engineName = engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'
+      const quotaMessage = en
+        ? `${engineName} quota exhausted — production stopped. ${made}/${total} clips generated and kept, ${missing.length} clip(s) missing (${missingLabels || '—'}). Missing clips are NEVER filled with another voice; press “Continue from where it left off” to synthesize only the missing ones with the same voice lock.`
+        : `${engineName} kotası bitti — üretim durduruldu. ${made}/${total} klip üretildi ve saklandı, ${missing.length} klip eksik (${missingLabels || '—'}). Eksik klipler BAŞKA SESLE DOLDURULMAZ; "Kaldığı yerden devam et" aynı ses kilidiyle yalnız eksikleri üretir.`
+      set(
+        setSynth(targetTemplate, {
+          status: 'error',
+          message: quotaMessage,
+          clipErrors: Object.keys(clipErrors).length > 0 ? clipErrors : undefined,
+          usedKeys,
+          usedModels,
+          quotaStopped: true,
+          mismatchedKeys: mismatchedKeys.length > 0 ? mismatchedKeys : undefined
+        })
+      )
+      return
+    }
     set(
       setSynth(targetTemplate, {
         status: missing.length === 0 ? 'done' : 'error',
         message,
         clipErrors: Object.keys(clipErrors).length > 0 ? clipErrors : undefined,
         usedKeys,
-        usedModels
+        usedModels,
+        quotaStopped: false,
+        mismatchedKeys: mismatchedKeys.length > 0 ? mismatchedKeys : undefined
       })
     )
   } catch (err) {

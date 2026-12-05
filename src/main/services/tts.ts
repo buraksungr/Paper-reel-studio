@@ -49,7 +49,7 @@ export function getAudioDir(): string {
 }
 
 /** Üretilen audio dosyalarını hem bundle public'ine hem assets'e yazar. */
-function publicAudioDirs(): string[] {
+export function publicAudioDirs(): string[] {
   const primary = getAudioDir()
   const secondary = join(process.cwd(), 'assets', 'audio')
   return [primary, secondary].filter((v, i, arr) => arr.indexOf(v) === i)
@@ -103,6 +103,8 @@ export async function synthesizeVoice(
         text: opts.text,
         apiKeys: keys,
         model: opts.model,
+        // v1.5.3 ses kilidi: kilitli modelde zincir çalışmaz
+        modelLock: opts.modelLock,
         signal: opts.signal
       },
       port

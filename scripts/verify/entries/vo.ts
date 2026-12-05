@@ -1,4 +1,4 @@
-export { voiceItemsFor } from '../../../src/renderer/store'
+export { voiceItemsFor, mixedVoiceKeysFor } from '../../../src/renderer/store'
 export * from '../../../src/shared/demo'
 export * from '../../../src/shared/i18n'
 export * from '../../../src/shared/timeline'

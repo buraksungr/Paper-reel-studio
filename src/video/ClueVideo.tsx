@@ -6,7 +6,7 @@ import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { ClueItem, ClueProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildClueTimeline , countdownEndOf } from '@shared/timeline'
+import { buildClueTimeline, countdownEndOf, countdownDigitFor } from '@shared/timeline'
 import { PaperBackground, assetUrl, display, sans } from './styles'
 import { Movable, type LayoutProps } from './movable'
 import { BrandTag, RedBadge  } from './components/Badge'
@@ -89,7 +89,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
           : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0
 
   /**
    * v1.1.0: KADEMELİ NETLEŞME — ilerleme tamamen KARE matematiğidir:
@@ -182,7 +182,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
         <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
             iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}

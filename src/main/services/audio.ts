@@ -5,7 +5,10 @@ import type { SettingsStore } from '../store'
 import type { SynthPack, SynthPackFile, VoiceClipKind } from '@shared/types'
 import type { GeminiErrorReason } from '@shared/apiKeys'
 import { peekPoolKey } from './keyPool'
-import { getAudioDir, synthesizeVoice } from './tts'
+import { getAudioDir, publicAudioDirs, synthesizeVoice } from './tts'
+import { ttsCacheGet, ttsCachePut, type TtsCacheKeyParts } from './ttsCache'
+import { isGeminiTtsModel } from '@shared/demo'
+import { app } from 'electron'
 import { SFX_CATALOG, SFX_COUNTDOWN_FINAL_DEFAULT, SFX_DEFAULTS } from '@shared/sfx'
 
 /* ------------------------------------------------------------------ */
@@ -319,6 +322,14 @@ export interface SynthRequest {
   onlyKeys?: string[]
   /** v1.0.4: ücretsiz Google AI Studio anahtar havuzu (rotasyonlu kullanım) */
   apiKeys?: string[]
+  /**
+   * v1.5.3 SES KİLİTİ: model bir kez seçildi mi zincir KAPANIR — tüm
+   * klipler aynı model+sesle üretilir, geçici hatada aynı model bekleyip
+   * yeniden denenir (başka model/ses/motora sessiz geçiş YOK).
+   */
+  modelLock?: boolean
+  /** v1.5.3: önbelleği ATLA — "↻ Bu klibi yenile" gerçekten yeniden üretir */
+  force?: boolean
 }
 
 /* ------------------------------------------------------------------ */
@@ -367,6 +378,8 @@ export type SynthFn = (
     apiKey?: string
     apiKeys?: string[]
     model?: string
+    /** v1.5.3: ses kilidi — zincir kapalı, yalnız bu model */
+    modelLock?: boolean
     /** v1.0.7: iptal sinyali (Durdur düğmesi) */
     signal?: AbortSignal
   },
@@ -441,6 +454,35 @@ export async function runSynthPack(
   let index = 0
   let lastKeyIndex = -1
 
+  // v1.5.3 SES KİLİTİ — paket İÇİ model sabitleme:
+  //  * Kilitli TTS modeli geldiyse (renderer'daki kalıcı kilit) İLK klipten
+  //    itibaren zincir kapalı: modelLock=true, yalnız o model denenir.
+  //  * Kilit yoksa zincir YALNIZCA ilk başarılı klip için çalışır; başarılı
+  //    model anında kilitlenir ve paketin KALANINDA başka modele geçilmez.
+  let packModel =
+    req.engine === 'edge' ? 'edge' : isGeminiTtsModel(req.model) ? String(req.model).trim() : ''
+  const lockActive = () => req.engine === 'edge' || packModel !== ''
+  let quotaStopped: { reason: string; message: string } | null = null
+
+  // v1.5.3 KALICI ÖNBELLEK (userData/tts-cache): aynı metin+ses+model+dil
+  // bir daha API'ye çıkmaz. force=true (tek klip yenileme) önbelleği atlar.
+  let cacheDir = ''
+  try {
+    cacheDir = join(app.getPath('userData'), 'tts-cache')
+  } catch {
+    cacheDir = ''
+  }
+  const cacheParts = (text: string): TtsCacheKeyParts => ({
+    engine: req.engine,
+    model: packModel,
+    voice: req.voice,
+    language: req.language ?? 'tr',
+    rate: req.rate,
+    volume: req.volume,
+    text
+  })
+  const cacheUsable = () => Boolean(cacheDir) && req.force !== true
+
   // v1.0.7: DURDUR tokeni — bu paket için benzersiz; finally'de temizlenir
   const abort = new AbortController()
   activeSynthAbort = abort
@@ -483,6 +525,38 @@ export async function runSynthPack(
       const rotated = next !== null && next.index !== lastKeyIndex && lastKeyIndex >= 0
       if (await sleepOrCancel(rotated ? SYNTH_ROTATE_PACING_MS : synthPacingMs(throttle))) break
     }
+    // v1.5.3: ÖNBELLEK VURUŞU → 0 API isteği, klip anında hazır
+    if (cacheUsable() && lockActive()) {
+      const hit = ttsCacheGet(cacheDir, cacheParts(item.text))
+      if (hit) {
+        try {
+          let rel = ''
+          for (const dir of publicAudioDirs()) {
+            mkdirSync(dir, { recursive: true })
+            const target = join(dir, `${req.engine}-${item.key}.wav`)
+            copyFileSync(hit.file, target)
+            rel ||= `audio/${req.engine}-${item.key}.wav`
+          }
+          if (rel) {
+            files.push({
+              key: item.key,
+              kind: item.kind,
+              file: rel,
+              durationSeconds: hit.durationSeconds,
+              engine: (hit.engine ?? req.engine) as 'gemini' | 'edge',
+              status: 'ok',
+              cached: true,
+              model: hit.model,
+              voice: hit.voice ?? req.voice,
+              language: (hit.language ?? req.language ?? 'tr') as 'tr' | 'en'
+            })
+            continue
+          }
+        } catch {
+          /* kopyalama başarısız → normal üretim yoluna düş */
+        }
+      }
+    }
     let result: Awaited<ReturnType<SynthFn>> | null = null
     let lastError = 'ses üretilemedi'
     let lastDetail = ''
@@ -499,7 +573,9 @@ export async function runSynthPack(
           fileName: `${req.engine}-${item.key}`,
           apiKey: req.apiKey,
           apiKeys: req.apiKeys,
-          model: req.model,
+          // v1.5.3: kilitli model — zincir yalnız kilit YOKKEN ve İLK klip için
+          model: req.engine === 'edge' ? req.model : packModel || req.model,
+          modelLock: req.engine !== 'edge' && packModel !== '',
           // v1.0.7: uçuş halindeki Gemini fetch'i de iptal edilebilir
           signal: abort.signal
         },
@@ -530,16 +606,51 @@ export async function runSynthPack(
         lastKeyIndex = result.keyIndex
       }
       if (result.model) usedModels.add(result.model)
+      // v1.5.3: İLK başarılı klip model kilidini kurar — paketin kalanı ve
+      // sonraki tüm üretimler (eksik tamamlama, parçalar, yeniden açılış)
+      // aynı model+sesi kullanır.
+      if (req.engine !== 'edge' && !packModel && result.model && isGeminiTtsModel(result.model)) {
+        packModel = String(result.model).trim()
+      }
+      const dur = result.durationSeconds ?? 0
+      // v1.5.3 SÜRE DENETİMİ: metne göre beklenen pencerenin çok dışında
+      // kalan klipler uyarıyla işaretlenir (kesik/uzatılmış üretim).
+      const words = String(item.text ?? '').trim().split(/\s+/).filter(Boolean).length
+      const expected = Math.max(0.8, Math.min(12, words * 0.5))
+      const durationWarning = dur > 0 && (dur < expected * 0.4 || dur > expected * 2.5 + 1.5)
+      if (durationWarning) {
+        warnings.push(
+          `${item.key}: klip süresi olağan dışı (${dur.toFixed(2)} sn, beklenen ~${expected.toFixed(1)} sn)`
+        )
+      }
       files.push({
         key: item.key,
         kind: item.kind,
         file: result.file,
-        durationSeconds: result.durationSeconds ?? 0,
+        durationSeconds: dur,
         engine: result.engine,
         status: 'ok',
         model: result.model,
+        voice: req.voice,
+        language: req.language ?? 'tr',
+        durationWarning: durationWarning || undefined,
         usedKeyIndex: typeof result.keyIndex === 'number' && result.keyIndex >= 0 ? result.keyIndex : undefined
       })
+      // v1.5.3: kalıcı önbelleğe yaz (aynı klip bir daha kredi harcamaz)
+      if (cacheUsable() && lockActive() && dur > 0) {
+        try {
+          const abs = join(publicAudioDirs()[0] ?? getAudioDir(), `${req.engine}-${item.key}.wav`)
+          ttsCachePut(cacheDir, cacheParts(item.text), abs, {
+            durationSeconds: dur,
+            model: result.model ?? packModel,
+            voice: req.voice,
+            engine: req.engine,
+            language: req.language ?? 'tr'
+          })
+        } catch {
+          /* önbellek yazılamadı → üretim akışı etkilenmez */
+        }
+      }
     } else {
       missing.push(item.key)
       const detail = lastDetail || lastError
@@ -558,6 +669,32 @@ export async function runSynthPack(
         keyIndex: result?.keyIndex,
         reason: result?.reason
       })
+      // v1.5.3 KOTA DURDURMASI: günlük/dakikalık kota bittiğinde kalan
+      // klipleri üst üste denemek zaman+kredi kaybı. Üretim DURUR; üretilenler
+      // saklanır; kalanlar 'pending' işaretlenir ve eksik listesine girer.
+      // Eksikler ASLA başka ses/modelle doldurulmaz — "Kaldığı yerden
+      // devam et" aynı kilitle yalnız eksikleri üretir.
+      if (result?.reason === 'quota-rpd' || result?.reason === 'quota-rpm') {
+        const engineLabel = req.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'
+        quotaStopped = {
+          reason: result.reason,
+          message: `${engineLabel} kotası bitti (${result.reason === 'quota-rpd' ? 'günlük limit' : 'dakikalık limit'}): üretim durduruldu.`
+        }
+        const pos = items.indexOf(item)
+        for (const rest of items.slice(pos + 1)) {
+          missing.push(rest.key)
+          files.push({
+            key: rest.key,
+            kind: rest.kind,
+            file: '',
+            durationSeconds: 0,
+            status: 'pending',
+            error: quotaStopped.message,
+            reason: result.reason
+          })
+        }
+        break
+      }
     }
   }
 
@@ -578,10 +715,15 @@ export async function runSynthPack(
         ? ` · ${modelList.join(', ')}`
         : ''
   const uniqDetails = Array.from(new Set(details))
+  const lock = packModel
+    ? { engine: req.engine, model: packModel, voice: req.voice, language: (req.language ?? 'tr') as 'tr' | 'en' }
+    : null
   const summary =
     items.length === 0
       ? 'Seslendirilecek satır yok.'
-      : made === 0
+      : quotaStopped
+        ? `${made}/${items.length} klip üretildi (${engineLabel}) · ${quotaStopped.message} Üretilen klipler saklandı; ${missing.length} klip eksik kaldı. Eksikler BAŞKA SESLE DOLDURULMAZ — kota yenilenince "Kaldığı yerden devam et" aynı ses kilidiyle yalnız eksikleri üretir.${uniqDetails.length ? ` Son hata: ${uniqDetails[uniqDetails.length - 1]}` : ''}`
+        : made === 0
         ? `${engineLabel} ile hiç ses üretilemedi (${missing.length} klip başarısız). Anahtar havuzu ve tüm ücretsiz TTS modelleri kademeli beklemeyle denendi; Edge TTS'e otomatik geçilmedi.${
             uniqDetails.length ? ` Gerçek hatalar: ${uniqDetails.slice(-4).join(' | ')}` : ''
           } Birkaç dakika sonra tekrar deneyin veya Ayarlar'dan ücretsiz anahtar ekleyin.`
@@ -597,7 +739,10 @@ export async function runSynthPack(
     missing,
     usedKeys,
     usedModels: modelList,
-    details: uniqDetails
+    details: uniqDetails,
+    // v1.5.3: ses kilidi + kota durumu renderer'a taşınır
+    lock,
+    quotaStopped
   }
 }
 

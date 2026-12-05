@@ -4,7 +4,7 @@ import { channelFor, labels } from '@shared/i18n'
 import { COLORS, FONTS } from '@shared/theme'
 import type { ArrowwordProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildArrowwordTimeline, countdownEndOf } from '@shared/timeline'
+import { buildArrowwordTimeline, countdownEndOf, countdownDigitFor } from '@shared/timeline'
 import { buildArrowword } from '@shared/arrowword'
 import { PaperBackground, display, sans } from './styles'
 import { Movable, type LayoutProps } from './movable'
@@ -72,7 +72,7 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft =
-    phase === 'countdown' && activeItem ? Math.max(1, Math.ceil((countdownEndOf(activeItem) - frame) / fps)) : 0
+    phase === 'countdown' && activeItem ? countdownDigitFor(activeItem, frame, render.countdownSeconds) : 0
 
   /* ------------------------- ızgara yerleşimi ------------------------- */
   const rows = Math.max(1, layout.rows)
@@ -306,7 +306,7 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
           {/* --- Geri sayım rozeti --- */}
           <Movable id="badge" layout={uiLayout} style={{ position: 'absolute', right: PAD_X - 10, top: 132 }}>
             <RedBadge
-              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
               iconOnly={phase === 'cta'}
               label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
               size={152}

@@ -1,5 +1,5 @@
 /**
- * v1.5.2 doğrulama kapısı — TEMPLATE YÜKLE başlık tanıma düzeltmesi:
+ * v1.5.3 doğrulama kapısı — TEMPLATE YÜKLE başlık tanıma düzeltmesi:
  *   1) KÖK NEDEN: "Soru, A, B, C, D, Cevap, Doğru Şık, Bilgi Notu, Konu,
  *      Şablon" başlıklı dosyada A/B sütunları düello valueA/valueB ile
  *      çakışıyor, dosya DÜELLO sanılıyor, Number(metin) NaN → tüm satırlar
@@ -17,7 +17,7 @@
  *      aynı şablon, accepted>0); shell null (yerel üretim).
  *   6) Regresyon: v1.3.0 davranışları (düello sayı sütunları, çark harf
  *      sezgisi, bulmaca yön, tanınmayan → null) bozulmadı.
- *   7) SÜRÜM 1.5.2 her yerde.
+ *   7) SÜRÜM 1.5.3 her yerde.
  *
  * Çalıştırma: node scripts/verify/build.mjs && VERIFY_DIR=.verify node scripts/verify/v121.test.mjs
  */
@@ -341,15 +341,15 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
   dom.window.close()
 }
 
-/* ---------- 9) SÜRÜM 1.5.2 ---------- */
+/* ---------- 9) SÜRÜM 1.5.3 ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.5.2', 'package.json 1.5.2')
-  ok(/APP_VERSION = '1\.5\.2'/.test(ver), 'version.ts 1.5.2 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.2/.test(ver), 'kurulum dosyası adı v1.5.2')
-  eq(M.APP_VERSION, '1.5.2', 'bundle APP_VERSION 1.5.2')
+  eq(pkg.version, '1.5.3', 'package.json 1.5.3')
+  ok(/APP_VERSION = '1\.5\.3'/.test(ver), 'version.ts 1.5.3 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.3/.test(ver), 'kurulum dosyası adı v1.5.3')
+  eq(M.APP_VERSION, '1.5.3', 'bundle APP_VERSION 1.5.3')
 }
 
-console.log(fail === 0 ? 'v121: PASS (v1.5.2 — Template Yükle başlık tanıma)' : `v121: ${fail} FAIL`)
+console.log(fail === 0 ? 'v121: PASS (v1.5.3 — Template Yükle başlık tanıma)' : `v121: ${fail} FAIL`)
 process.exit(fail === 0 ? 0 : 1)

@@ -51,7 +51,12 @@ export function splitPassaparola(content: PassaparolaProjectContent, part: 1 | 2
       if (a) partAudio[`p${i + 1}-answer`] = a
     }
     if (audio['p1-cta']) partAudio['p1-cta'] = audio['p1-cta']
-    // 'outro' BİLEREK taşınmaz: Part 1 kapanışı Part 2'ye köprüdür
+    // 'outro' BİLEREK taşınmaz: Part 1 kapanışı Part 2'ye köprüdür.
+    // v1.5.3: köprü KONUŞMASI artık seslendiriliyor — 'outro-part2' klibi
+    // parçanın 'outro' anahtarına eşlenir (genel splitContent ile aynı kural).
+    // Ekrandaki "Devamı Part 2'de! …" yazısıyla BİREBİR aynı metin okunur,
+    // kapanış kartının süresi konuşma bitene kadar (+0.4 sn) uzar.
+    if (audio['outro-part2']) partAudio['outro'] = audio['outro-part2']
     return {
       ...base,
       rounds: rounds.slice(0, k),

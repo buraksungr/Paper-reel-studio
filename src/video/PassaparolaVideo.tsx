@@ -5,7 +5,7 @@ import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import type { PassaparolaProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildPassaparolaTimeline, countdownEndOf } from '@shared/timeline'
+import { buildPassaparolaTimeline, countdownEndOf, countdownDigitFor } from '@shared/timeline'
 import { sanitizeRounds, wheelLetters, wheelPositions } from '@shared/passaparola'
 import { PaperBackground, display, sans } from './styles'
 import { Movable, type LayoutProps } from './movable'
@@ -102,7 +102,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft =
-    phase === 'countdown' && activeItem ? Math.max(1, Math.ceil((countdownEndOf(activeItem) - frame) / fps)) : 0
+    phase === 'countdown' && activeItem ? countdownDigitFor(activeItem, frame, render.countdownSeconds) : 0
   const countdownProgress =
     phase === 'countdown' && activeItem
       ? Math.max(0, Math.min(1, (countdownEndOf(activeItem) - frame) / Math.max(1, countdownEndOf(activeItem) - activeItem.countdownStart)))
@@ -312,7 +312,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
           {/* --- Rozet --- */}
           <Movable id="badge" layout={layout} style={{ position: 'absolute', right: PAD_X - 10, top: SAFE_ZONE.top - 150 }}>
             <RedBadge
-              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
               iconOnly={phase === 'cta'}
               label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
               size={152}

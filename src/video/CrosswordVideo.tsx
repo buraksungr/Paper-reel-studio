@@ -5,7 +5,7 @@ import { COLORS, FONTS, SAFE_ZONE } from '@shared/theme'
 import { asArray } from '@shared/safe'
 import type { CrosswordProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxChoiceFor, sfxVolumeFor } from '@shared/sfx'
-import { buildCrosswordTimeline, countdownEndOf } from '@shared/timeline'
+import { buildCrosswordTimeline, countdownEndOf, countdownDigitFor } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import type { PlacedEntry } from '@shared/types'
 import { PaperBackground, display, sans } from './styles'
@@ -74,7 +74,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && activeItem
-    ? Math.max(1, Math.ceil((countdownEndOf(activeItem) - frame) / fps))
+    ? countdownDigitFor(activeItem, frame, render.countdownSeconds)
     : 0
 
   /* ---------------- ızgara yerleşimi ---------------- */
@@ -265,7 +265,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
               uzak tutulduğu için (BADGE_CLEARANCE) çakışma oluşmaz */}
           <Movable id="timer" layout={layout} style={{ position: 'absolute', right: PAD_X - 14, top: SAFE_ZONE.top + 56 }}>
             <RedBadge
-              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+              value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
               iconOnly={phase === 'cta'}
               label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
               size={158}

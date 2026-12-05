@@ -4,6 +4,8 @@
  * CluePaperTR / CluePaper'dır (Ayarlar'dan düzenlenebilir).
  */
 
+import { partLocativeTr } from './parts'
+
 export type Language = 'tr' | 'en'
 
 export const CHANNEL_DEFAULTS: Record<Language, string> = {
@@ -329,7 +331,8 @@ function trQuestion(word: string): string {
  */
 export function partBridgeText(i: number, n: number, lang?: string): string {
   const next = Math.min(n, i + 1)
-  return lang === 'en' ? `IN PART ${next}` : `PART ${next}\u2019DE`
+  // v1.5.3: TR ek uyumu — "PART 2’DE" ama "PART 3’TE", "PART 6’DA"
+  return lang === 'en' ? `IN PART ${next}` : `PART ${next}\u2019${partLocativeTr(next).toUpperCase()}`
 }
 
 export function hostLines(lang?: string, channel?: string) {

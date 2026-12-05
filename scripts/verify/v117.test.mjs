@@ -84,8 +84,9 @@ for (const lang of ['tr', 'en']) {
 {
   // Metin kalıpları (TR)
   ok(M.partBridgeSpeechText(1, 2, 'tr') === "Devamı Part 2\u2019de! Sen Part 1\u2019de kaç tanesini bildin?", 'TR parça 1/2 konuşması', M.partBridgeSpeechText(1, 2, 'tr'))
-  ok(M.partBridgeSpeechText(2, 3, 'tr') === "Devamı Part 3\u2019de! Sen ilk 2 partta kaç tanesini bildin?", 'TR parça 2/3 konuşması', M.partBridgeSpeechText(2, 3, 'tr'))
-  ok(M.partBridgeSpeechText(3, 4, 'tr') === "Devamı Part 4\u2019de! Sen ilk 3 partta kaç tanesini bildin?", 'TR parça 3/4 konuşması')
+  // v1.5.3: Türkçe ek uyumu — Part 3'te, Part 4'te (eskiden hepsi 'de idi)
+  ok(M.partBridgeSpeechText(2, 3, 'tr') === "Devamı Part 3\u2019te! Sen ilk 2 partta kaç tanesini bildin?", 'TR parça 2/3 konuşması', M.partBridgeSpeechText(2, 3, 'tr'))
+  ok(M.partBridgeSpeechText(3, 4, 'tr') === "Devamı Part 4\u2019te! Sen ilk 3 partta kaç tanesini bildin?", 'TR parça 3/4 konuşması')
   ok(/Sen kaç tanesini bildin\?/.test(M.partFinalAsk('tr')), 'TR son parça kapanışı')
   // EN
   ok(M.partBridgeSpeechText(1, 2, 'en') === 'To be continued in Part 2! How many did you get in Part 1?', 'EN parça 1/2', M.partBridgeSpeechText(1, 2, 'en'))
@@ -186,9 +187,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.5.2' && /APP_VERSION = '1\.5\.2'/.test(ver), 'sürüm 1.5.2')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.2/.test(ver), 'kurulum adı v1.5.2')
-  ok(M.APP_VERSION === '1.5.2', 'bundle APP_VERSION 1.5.2')
+  ok(pkg.version === '1.5.3' && /APP_VERSION = '1\.5\.3'/.test(ver), 'sürüm 1.5.3')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.3/.test(ver), 'kurulum adı v1.5.3')
+  ok(M.APP_VERSION === '1.5.3', 'bundle APP_VERSION 1.5.3')
   ok(/Paper Reel Studio v\$\{APP_VERSION\}/.test(read('src/main/index.ts')), 'pencere başlığında sürüm')
 }
 

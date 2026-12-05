@@ -169,6 +169,35 @@ export function countdownEndOf(item: ItemTimeline | undefined): number {
   return item.ctaStart ?? item.revealStart
 }
 
+/**
+ * v1.5.3 SAHNE-MERKEZLİ GERİ SAYIM RAKAMI.
+ *
+ * Sayaç YALNIZCA sahnenin kendi geri sayım penceresine bağlıdır:
+ *  - Pencere dışındaysa (soru okunurken / cevap açıldıktan sonra) 0 döner —
+ *    ekranda rakam DONMAZ (eski sürümde soru okuma fazında statik "3"
+ *    görünüyor, uzun sesli sorularda sayaç bozulmuş izlenimi veriyordu).
+ *  - Rakamlar pencere boyunca EŞİT aralıklıdır: configuredSeconds adet rakam,
+ *    her biri pencerenin tam 1/N'i. Ses kliplerinin süresi, biriken zaman
+ *    veya kare yuvarlaması rakamları KAYDIRAMAZ.
+ *  - Önizleme ve MP4 render aynı bileşenleri (dolayısıyla bu fonksiyonu)
+ *    kullandığı için sayaç her sahnede birebir aynıdır.
+ */
+export function countdownDigitFor(
+  item: ItemTimeline | undefined,
+  frame: number,
+  configuredSeconds: number
+): number {
+  if (!item) return 0
+  const start = item.countdownStart
+  const end = countdownEndOf(item)
+  const window = end - start
+  const nominal = Math.max(1, Math.round(Number(configuredSeconds) || 1))
+  if (window <= 0 || frame < start || frame >= end) return 0
+  // Eşit aralık: pencere nominal*fps'ten saparsa bile rakamlar eşit paylaşılır
+  const idx = Math.floor(((frame - start) * nominal) / window)
+  return Math.max(1, nominal - Math.min(nominal - 1, idx))
+}
+
 export interface TimelineOptions {
   render: RenderSettings
   /** Önizleme performansı için kare sayısını sınırla */

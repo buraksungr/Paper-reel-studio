@@ -27,7 +27,7 @@ import { channelFor, labels, partBridgeText } from '@shared/i18n'
 import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
 import { COLORS, SAFE_ZONE } from '@shared/theme'
 import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
-import { countdownEndOf, type ItemTimeline, type Timeline } from '@shared/timeline'
+import { countdownEndOf, type ItemTimeline, type Timeline, countdownDigitFor } from '@shared/timeline'
 import type { AnyProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { PaperBackground, display, sans } from '../styles'
 import { wrapBalanced } from '../helpers'
@@ -152,7 +152,7 @@ export function SimpleFrame<T>({
           : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
-  const secondsLeft = phase === 'countdown' && item ? Math.max(1, Math.ceil((countdownEndOf(item) - frame) / fps)) : 0
+  const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0
   const countdownWindow = item ? Math.max(1, countdownEndOf(item) - item.countdownStart) : 1
   const countdownProgress = item ? Math.max(0, Math.min(1, (frame - item.countdownStart) / countdownWindow)) : 0
   const revealWindow = item ? Math.max(1, item.end - item.revealStart) : 1
@@ -268,7 +268,7 @@ export function SimpleFrame<T>({
 
         <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T_.ctaBadge : phase === 'reveal' ? '✓' : String(countdownSeconds)}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T_.ctaBadge : phase === 'reveal' ? '✓' : '…'}
             iconOnly={phase === 'cta'}
             label={phase === 'cta' ? T_.ctaChip : phase === 'reveal' ? T_.badgeDone : T_.badgeTime}
             size={190}

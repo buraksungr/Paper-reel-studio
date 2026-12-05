@@ -19,8 +19,10 @@ export {
   localKeyPoolPort,
   toAttemptInfo,
   TTS_KEY_BACKOFF_MS,
-  ttsRequestBody
+  ttsRequestBody,
+  geminiLanguageCode
 } from '../../../src/main/services/ttsCore'
+export { ttsCacheKey, ttsCacheGet, ttsCachePut } from '../../../src/main/services/ttsCache'
 export { sanitizeTtsText, ttsContents } from '../../../src/shared/ttsText'
 export {
   parseApiKeys,
