@@ -475,13 +475,13 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.5.1', 'package.json 1.5.1')
-  eq(M.APP_VERSION, '1.5.1', 'bundle APP_VERSION 1.5.1')
-  ok(/APP_VERSION = '1\.5\.1'/.test(ver), 'version.ts 1.5.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.1/.test(ver), 'kurulum adı v1.5.1')
+  eq(pkg.version, '1.5.2', 'package.json 1.5.2')
+  eq(M.APP_VERSION, '1.5.2', 'bundle APP_VERSION 1.5.2')
+  ok(/APP_VERSION = '1\.5\.2'/.test(ver), 'version.ts 1.5.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.2/.test(ver), 'kurulum adı v1.5.2')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v119.test.mjs'), 'workflow v119 kapısını koşuyor')
-  ok(/Gate 20\/20/.test(wf), 'workflow 20 kapı etiketi')
+  ok(/Gate \d+\/\d+:/.test(wf), 'workflow kapı etiketleri sayısal')
 }
 
 console.log(fail === 0 ? 'v119: PASS (v1.5.0 — 7 yeni şablon)' : `v119: ${fail} FAIL`)

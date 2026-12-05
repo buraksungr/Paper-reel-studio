@@ -20,7 +20,9 @@ const bundles = [
   { entry: 'entries/vo.ts', out: 'vo.mjs', format: 'esm', stub: true },
   { entry: 'entries/media.ts', out: 'media.cjs', format: 'cjs', stub: true },
   // v1.5.1: React #185 kapısı — DEV React + gerçek UI (jsdom altında koşar)
-  { entry: 'entries/uiloop.ts', out: 'uiloop.cjs', format: 'cjs', stub: true }
+  { entry: 'entries/uiloop.ts', out: 'uiloop.cjs', format: 'cjs', stub: true },
+  // v1.5.2: Template Yükle okuyucusu (çok sayfalı xlsx, BOM'lu csv) kapısı
+  { entry: 'entries/xlsxio.ts', out: 'xlsxio.cjs', format: 'cjs', stub: true }
 ]
 
 for (const b of bundles) {

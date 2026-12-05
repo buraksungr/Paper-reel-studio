@@ -19,6 +19,8 @@ import { COUNTRIES, resolveCountry } from '@shared/flags'
 import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } from '@shared/anagram'
 import { derangement, isValidRightOrder } from '@shared/matching'
 import { offlineProverbItems } from '@shared/proverbs'
+import { IMPORT_COLUMN_DOC } from '@shared/importBuilder'
+import { downloadSampleTemplate } from '../importSpreadsheet'
 import { SPREADSHEET_ACCEPT, readSpreadsheetRows } from '../importSpreadsheet'
 import { scriptLineLabel } from '../scriptLabels'
 import type { Difficulty, TemplateId, TempoMode, ProverbItem, MythItem, OddItem, MathItem, AnagramItem, MatchItem, FlagItem } from '@shared/types'
@@ -35,6 +37,56 @@ const uid = () => Math.random().toString(36).slice(2, 9)
 
 /** v1.5.0: yeni şablonlar (sayı sınırları/etiketleri kayıt defterinden) */
 const NEW_TEMPLATES = NEW_TEMPLATE_IDS as TemplateId[]
+
+/** v1.5.2: örnek CSV indir (Bardakta Top yereldir → bilgi toast'ı). */
+function handleSampleDownload(template: TemplateId, en: boolean): void {
+  const done = downloadSampleTemplate(template)
+  useStudio.setState({
+    toast: done
+      ? en
+        ? 'Sample CSV downloaded — open it to see the exact column names.'
+        : 'Örnek CSV indirildi — uygulamanın kabul ettiği sütun adlarını içinde görebilirsiniz.'
+      : en
+        ? 'No sample for this template (Bardakta Top is generated locally).'
+        : 'Bu şablon için örnek dosya yok (Bardakta Top yerel üretilir).'
+  })
+}
+
+/**
+ * v1.5.2: Template Yükle sütun rehberi — hangi şablon hangi sütunları kabul
+ * eder? Başlık eşleme büyük/küçük harf ve Türkçe karakter duyarsızdır;
+ * tanınmayan sütunlar sessizce yok sayılır.
+ */
+const ImportHelp: React.FC = () => {
+  const template = useStudio((s) => s.template)
+  const en = useStudio((s) => s.settings.language) === 'en'
+  return (
+    <details style={{ marginTop: 8 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
+        {en ? 'Template Load — accepted columns per template' : 'Template Yükle — hangi şablon hangi sütunları kabul eder?'}
+      </summary>
+      <p className="hint">
+        {en
+          ? 'Header matching is case- and Turkish-character-insensitive; unrecognized columns are silently ignored. CSV delimiter (; , Tab) is auto-detected, UTF-8 BOM is supported, and the first non-empty sheet of xlsx/xls files is read. An optional "Şablon" column overrides detection.'
+          : 'Başlık eşleştirme büyük/küçük harf ve Türkçe karakter duyarsızdır; tanınmayan sütunlar sessizce yok sayılır. CSV ayıracı (; , Sekme) otomatik algılanır, UTF-8 BOM desteklenir, xlsx/xls dosyalarında İLK DOLU SAYFA okunur. İsteğe bağlı "Şablon" sütunu sezginin önüne geçer (örn. "Çoktan Seçmeli").'}
+      </p>
+      {Object.entries(IMPORT_COLUMN_DOC).map(([id, doc]) => (
+        <div key={id} className={id === template ? 'ok-line' : 'hint'} style={{ margin: '6px 0' }}>
+          <b>{TEMPLATE_META[id as TemplateId]?.nameTr ?? id}</b>
+          <br />
+          {doc.required}
+          <br />
+          <span style={{ opacity: 0.8 }}>{en ? 'Optional: ' : 'Opsiyonel: '}{doc.optional}</span>
+        </div>
+      ))}
+      <p className="hint">
+        {en
+          ? 'Bardakta Top (shell) is generated locally — spreadsheet import is not supported.'
+          : 'Bardakta Top yerel/deterministik üretilir — içe aktarma desteklenmez.'}
+      </p>
+    </details>
+  )
+}
 
 /** v1.0.6: Tempo seçenekleri (Dengeli varsayılan; Hızlı ~-%20, Yavaş ~+%25) */
 const TEMPOS: Array<{ id: TempoMode; tr: string; en: string }> = [
@@ -234,6 +286,14 @@ export const RightPanel: React.FC = () => {
             >
               {en ? '⤒ Load Template (xlsx / xls / csv)' : '⤒ Template Yükle (xlsx / xls / csv)'}
             </button>
+            <button
+              className="btn block"
+              style={{ marginTop: 6 }}
+              onClick={() => handleSampleDownload(template, en)}
+              title={en ? 'Download a sample CSV with the exact column names this template accepts' : 'Bu şablonun kabul ettiği sütun adlarıyla dolu örnek CSV indir'}
+            >
+              {en ? '⬇ Download sample template (CSV)' : '⬇ Örnek Şablon İndir (CSV)'}
+            </button>
             <input
               ref={fileRef}
               type="file"
@@ -313,6 +373,15 @@ export const RightPanel: React.FC = () => {
             {/* v1.3.0: TEMPLATE YÜKLE — yerel seçici (drag-drop yok) */}
             <button className="btn block" style={{ marginTop: 6 }} onClick={() => fileRef.current?.click()} title="xlsx / xls / csv satırlarından şablon içeriği kur">
               {en ? '⤒ Load Template (xlsx / xls / csv)' : '⤒ Template Yükle (xlsx / xls / csv)'}
+            </button>
+            {/* v1.5.2: uygulamanın kabul ettiği sütun adlarıyla örnek dosya */}
+            <button
+              className="btn block"
+              style={{ marginTop: 6 }}
+              onClick={() => handleSampleDownload(template, en)}
+              title={en ? 'Download a sample CSV with the exact column names this template accepts' : 'Bu şablonun kabul ettiği sütun adlarıyla dolu örnek CSV indir'}
+            >
+              {en ? '⬇ Download sample template (CSV)' : '⬇ Örnek Şablon İndir (CSV)'}
             </button>
             <input
               ref={fileRef}
@@ -514,6 +583,7 @@ export const RightPanel: React.FC = () => {
       <div className="card">
         <h2>İçerik Editörü</h2>
         <ContentTools />
+        <ImportHelp />
         {template === 'quiz' ? <QuizEditor /> : null}
         {template === 'crossword' ? <CrosswordEditor /> : null}
         {template === 'duel' ? <DuelEditor /> : null}

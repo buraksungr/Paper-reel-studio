@@ -57,7 +57,11 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
     ['Bozuk satır', 'tekşık', 'X']
   ]
   const q = M.buildFromRows(quizMatrix, { current: 'quiz', titleFallback: 'dosya' })
-  ok(q?.template === 'quiz' && q.accepted === 1 && q.skipped === 1, `quiz inşa + bozuk satır atlama: ${q?.accepted}/${q?.skipped}`)
+  // v1.5.2: bozuk satır (tek şık) artık ATLANMAZ — cevap şıkkı korunur,
+  // kalan şıklar düzenlenebilir yer tutucu olarak kurulur (taslağa dönüşür)
+  ok(q?.template === 'quiz' && q.accepted === 2 && q.skipped === 0, `quiz inşa + bozuk satır → taslak: ${q?.accepted}/${q?.skipped}`)
+  const qs = q?.content.questions ?? []
+  ok(qs[1] && qs[1].options.length >= 2 && qs[1].options[0].correct === true, 'taslak satırda cevap doğru şık olarak korunur')
   const q0 = q?.content.questions?.[0]
   ok(q0?.options?.[1]?.correct === true, 'doğru şık cevap sütunundan eşleşir')
 
@@ -143,8 +147,8 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.5.1' && /APP_VERSION = '1\.5\.1'/.test(ver), 'sürüm 1.5.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.1/.test(ver), 'kurulum adı v1.5.1')
+  ok(pkg.version === '1.5.2' && /APP_VERSION = '1\.5\.2'/.test(ver), 'sürüm 1.5.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.2/.test(ver), 'kurulum adı v1.5.2')
 }
 
 console.log(fail === 0 ? 'V114 OK — tüm kapılar yeşil' : `V114 FAIL (${fail})`)

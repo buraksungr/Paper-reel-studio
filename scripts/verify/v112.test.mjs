@@ -155,8 +155,8 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.5.1' && /APP_VERSION = '1\.5\.1'/.test(ver), 'sürüm 1.5.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.1/.test(ver), 'kurulum adı v1.5.1')
+  ok(pkg.version === '1.5.2' && /APP_VERSION = '1\.5\.2'/.test(ver), 'sürüm 1.5.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.2/.test(ver), 'kurulum adı v1.5.2')
 }
 
 console.log(fail === 0 ? 'V112 OK — tüm kapılar yeşil' : `V112 FAIL (${fail})`)

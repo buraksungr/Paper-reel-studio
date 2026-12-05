@@ -79,7 +79,7 @@ import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/norm
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
 import { FILE_STEM, MAX_PARTS, canSplitContent, partBridgeSpeechText, recommendedPartCount, splitContent } from '@shared/parts'
 import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, usedKeysFor, type UsedEntry } from '@shared/contentHistory'
-import { buildFromRows, type RowsMatrix } from '@shared/importBuilder'
+import { buildFromRows, importFailureReport, type RowsMatrix } from '@shared/importBuilder'
 import { findLeak } from '@shared/leakCheck'
 import { extractItems, rawItems, withItems } from '@shared/contentItems'
 import { composeRegenerated, prunePins } from '@shared/regenMerge'
@@ -1356,7 +1356,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     try {
       const built = buildFromRows(matrix, { current: state.template, titleFallback: '' })
       if (!built) {
-        set({ toast: 'Dosya çözümlenemedi: tanınan başlık/satır yok (soru/ipucu + cevap gibi sütunlar gerekir).' })
+        // v1.5.2: AYRINTILI rapor — bulunan/tanınan başlıklar + beklenen sütunlar
+        set({ toast: importFailureReport(matrix, state.template) })
         return
       }
       const normalized = normalizeContent(built.template, built.content)
