@@ -56,8 +56,17 @@ const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
     const a = asRecord(v)
     out[k] = {
       // v1.0.3: 'outro' (kapanış sunucu anonsu) da geçerli bir klip türüdür
+      // v1.5.5: 'concept' (giriş kartındaki kavram şeridi anonsu)
       kind:
-        a.kind === 'answer' ? 'answer' : a.kind === 'cta' ? 'cta' : a.kind === 'outro' ? 'outro' : 'question',
+        a.kind === 'answer'
+          ? 'answer'
+          : a.kind === 'cta'
+            ? 'cta'
+            : a.kind === 'outro'
+              ? 'outro'
+              : a.kind === 'concept'
+                ? 'concept'
+                : 'question',
       file: asString(a.file),
       durationSeconds: asNumber(a.durationSeconds, 0)
     }
@@ -146,6 +155,8 @@ export function sanitizeSettings(raw: unknown, defaults: AppSettings): AppSettin
       ...voice,
       // v1.0.5: "Sadece SFX" modu — bozuk kayıtlarda asla true'ya yapışmaz
       sfxOnly: voice.sfxOnly === true,
+      // v1.5.5: kavram şeridi seslendirmesi — bozuk kayıtlarda asla kapanmaz
+      conceptVoice: voice.conceptVoice !== false,
       // v1.0.6: SFX ses paketi seçimleri — yalnızca katalogdaki geçerli dosyalar kalır
       sfxChoices: sanitizeSfxChoices(voice.sfxChoices)
     } as AppSettings['voice'],

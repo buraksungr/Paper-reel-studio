@@ -353,7 +353,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     sfxEnabled: true,
     sfxVolume: 0.55,
     // v1.0.5: iki konumlu ses modu — varsayılan "Seslendirme + SFX"
-    sfxOnly: false
+    sfxOnly: false,
+    // v1.5.5: giriş kartındaki KAVRAM ŞERİDİ varsayılan olarak SESLENDİRİLİR
+    conceptVoice: true
   }
 }
 

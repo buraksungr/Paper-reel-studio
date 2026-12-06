@@ -67,8 +67,10 @@ for (const lang of ['tr', 'en']) {
       ok(items.every((i) => !/-question$/.test(i.key)), `${lang}/clue: hiçbir k*-question klibi yok`)
     }
     ok(items.every((i) => i.text.trim().length > 0), `${lang}/${tpl}: boş metin yok`)
+    // v1.5.5: giriş kartındaki KAVRAM ŞERİDİ klibi ('concept') da geçerli bir
+    // zaman çizelgesi anahtarıdır — intro süresini bu klibin uzunluğu belirler.
     ok(
-      items.every((i) => /^((q|c|d|o|k|s|a|p)\d+-(question|answer|cta)|outro)$/.test(i.key)),
+      items.every((i) => /^((q|c|d|o|k|s|a|p)\d+-(question|answer|cta)|outro|concept)$/.test(i.key)),
       `${lang}/${tpl}: anahtarlar zaman çizelgesi biçiminde`
     )
     // v1.0.3: KAPANIŞ (outro) sunucu anonsu her şablonda var ve SON satır
@@ -137,7 +139,12 @@ for (const lang of ['tr', 'en']) {
   eq(shellCta.length, 1, `${lang}/shell: tek CTA`)
   eq(shellCta[0].key, 's1-cta', `${lang}/shell: CTA anahtarı`)
   eq(shellCta[0].text, H.cta, `${lang}/shell: CTA metni (standart beğen/takip cümlesi)`)
-  eq(shellItems[0].kind, 'question', `${lang}/shell: ilk satır soru (CTA artık intro'da değil)`)
+  // v1.5.5: ilk satır artık kavram şeridi olabilir → ilk İÇERİK satırı sorudur
+  eq(
+    shellItems.filter((i) => i.kind !== 'concept')[0].kind,
+    'question',
+    `${lang}/shell: ilk içerik satırı soru (CTA artık intro'da değil)`
+  )
   const shellQ = shellItems.find((i) => i.key === 's1-question')
   eq(shellQ.text, H.shellAsk, `${lang}/shell: konum adlı soru kalıbı`)
   ok(!/[123]\. bardak|cup [123]/i.test(shellItems.map((i) => i.text).join(' ')), `${lang}/shell: numaralı bardak ifadesi YOK`)
@@ -448,8 +455,8 @@ eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
 ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
-eq(M.APP_VERSION, '1.5.4', 'sürüm etiketi 1.5.4')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.5.4', 'kurulum dosyası adı 1.5.4')
+eq(M.APP_VERSION, '1.5.5', 'sürüm etiketi 1.5.5')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.5.5', 'kurulum dosyası adı 1.5.5')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {

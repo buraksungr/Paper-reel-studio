@@ -2,6 +2,8 @@ export { voiceItemsFor, mixedVoiceKeysFor } from '../../../src/renderer/store'
 export * from '../../../src/shared/demo'
 export * from '../../../src/shared/i18n'
 export * from '../../../src/shared/timeline'
+// v1.5.5: kavram şeridi metni/anahtarı (voiceItemsFor ile birlikte doğrulanır)
+export * from '../../../src/shared/concept'
 export { prepareCrossword } from '../../../src/shared/puzzle'
 export * from '../../../src/shared/arrowword'
 export * from '../../../src/shared/passaparola'

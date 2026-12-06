@@ -160,6 +160,8 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
           formatLabel={T.crossFormat}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

@@ -10,6 +10,8 @@
 export function scriptLineLabel(key: string, kind: string, en: boolean): string {
   const m = /^[a-z]+(\d+)-(question|answer|cta)$/.exec(key ?? '')
   const n = m ? m[1] : '?'
+  // v1.5.5: giriş kartındaki KAVRAM ŞERİDİ anonsu (anahtar: 'concept')
+  if (kind === 'concept' || key === 'concept') return en ? 'Concept line (intro card)' : 'Kavram şeridi (giriş kartı)'
   if (kind === 'cta') return en ? 'Like & Follow (CTA — once)' : 'Beğen & Takip Et (CTA — tek sefer)'
   // v1.4.1: parça geçiş konuşması klibi ('outro-part3' → "Bölüm 3 kapanışı")
   const mp = /^outro-part(\d+)$/.exec(key ?? '')

@@ -18,7 +18,9 @@
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { sfxChoiceFor } from '@shared/sfx'
+import { MYTH_VERDICT_DELAY_SECONDS, mythVerdictSfx, sfxChoiceFor } from '@shared/sfx'
+import { CONCEPT_AUDIO_KEY, conceptLineEnabled } from '@shared/concept'
+import { asArray, asRecord } from '@shared/safe'
 import type {
   AnyProjectContent,
   CrosswordProjectContent,
@@ -176,6 +178,13 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
     pushSfx('paper.wav', 0, sfxVolume * 0.7)
   }
 
+  // v1.5.5: KAVRAM ŞERİDİ anonsu — giriş kartıyla (kare 0) BİRLİKTE başlar.
+  // Kural: klip VARSA ve şerit AÇIKSA çalar (FlagVideo'nun ipucu klibiyle aynı
+  // sözleşme). TopicCard önizlemede birebir bu koşula bakar → ses paritesi tam.
+  if (conceptLineEnabled(render)) {
+    pushVoice(CONCEPT_AUDIO_KEY, 0, voiceVolume)
+  }
+
   const countdownSeconds = Math.max(1, Math.min(12, Math.round(render?.countdownSeconds ?? 3)))
 
   timeline.items.forEach((item, i) => {
@@ -212,6 +221,13 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
       pushSfx('correct.wav', item.revealStart, sfxVolume, 2)
     }
     if (template === 'clue') pushSfx('shutter.wav', item.revealStart, sfxVolume)
+    // v1.5.5: MİT Mİ GERÇEK Mİ? — KARAR MÜHRÜ. SimpleFrame aynı dosyayı aynı
+    // gecikmeyle (MYTH_VERDICT_DELAY_SECONDS) çalar; buradaki kare karşılığı
+    // birebir aynıdır → önizleme ile MP4 mührü aynı anda duyar.
+    if (template === 'myth') {
+      const verdictEntry = asRecord(asArray<unknown>((content as { items?: unknown }).items)[i])
+      pushSfx(mythVerdictSfx(verdictEntry.verdict), item.revealStart + Math.round(MYTH_VERDICT_DELAY_SECONDS * fps), sfxVolume, 2)
+    }
     if (template === 'order') {
       // v1.0.6: TRANSITION paketi (sıralama açılış süpürmesi)
       const trSel = sfxChoiceFor('transition', voice.sfxChoices)

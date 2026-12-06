@@ -432,6 +432,13 @@ export interface VoiceSettings {
    * fazı bu klibin GERÇEK süresine senkronlanır.
    */
   flagClueVoice?: boolean
+  /**
+   * v1.5.5: giriş kartındaki KAVRAM ŞERİDİ seslendirilsin mi? VARSAYILAN AÇIK:
+   * şerit metni tek bir `concept` klibi olarak üretilir ve şerit bu klibin
+   * GERÇEK süresi boyunca ekranda kalır. Kapalıyken (veya seslendirme kapalıyken)
+   * şerit yalnızca GÖRSEL kalır ve giriş süresi değişmez.
+   */
+  conceptVoice?: boolean
 }
 
 /** v1.0.6: video temposu çarpanı seçici (Hızlı ~%20 kısaltır, Yavaş ~%25 uzatır). */
@@ -458,6 +465,14 @@ export interface RenderSettings {
    * damga karelerini kullanır (`countryClueStampFrames`).
    */
   countryClues?: number
+  /**
+   * v1.5.5 KAVRAM ŞERİDİ: giriş kartının altında kanalın KISA konsept
+   * açıklaması gösterilir (ve isteğe bağlı seslendirilir). `conceptText` boşsa
+   * kanala göre varsayılan metin kullanılır. Şerit hem canlı önizlemede hem
+   * FFmpeg render'ında BİREBİR aynı süreyle görünür.
+   */
+  conceptLine?: boolean
+  conceptText?: string
 }
 
 /**
@@ -473,8 +488,12 @@ export interface ProjectSettings {
   render: RenderSettings
 }
 
-/** Seslendirme klibi türü — sunucu scriptindeki satır tipi. */
-export type VoiceClipKind = 'question' | 'answer' | 'cta' | 'outro'
+/**
+ * Seslendirme klibi türü — sunucu scriptindeki satır tipi.
+ * v1.5.5: `'concept'` = giriş kartındaki kavram/konsept şeridi anonsu
+ * (yalnızca kavram şeridi AÇIKKEN üretilir; kapanınca klip yok sayılır).
+ */
+export type VoiceClipKind = 'question' | 'answer' | 'cta' | 'outro' | 'concept'
 
 export interface SyncedAudio {
   /**

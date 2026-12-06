@@ -91,6 +91,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
           formatLabel={T.quizFallbackTitle}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

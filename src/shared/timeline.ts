@@ -10,6 +10,7 @@ import { VIDEO } from './theme'
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import { duelWinner } from './duelBalance'
 import { clampCountryClues, countryClueWindowSeconds } from './countryClues'
+import { conceptClipSeconds, conceptExtraFrames } from './concept'
 import type {
   CrosswordClue,
   CrosswordContent,
@@ -75,6 +76,22 @@ function clampFrames(value: number, min: number, max: number): number {
 function audioFrames(audio: SyncedAudio | undefined, fps: number): number {
   if (!audio?.durationSeconds || !Number.isFinite(audio.durationSeconds)) return 0
   return Math.round(audio.durationSeconds * fps)
+}
+
+/**
+ * v1.5.5: GİRİŞ (konu kartı) SÜRESİ — 15 şablonun HEPSİ bu fonksiyonu kullanır.
+ *
+ * Temel süre `render.introSeconds`'tır (v1.5.4 davranışı). KAVRAM ŞERİDİ
+ * seslendirilmişse (`concept` klibi varsa) giriş, klibin GERÇEK süresi +
+ * `CONCEPT_PAD_SECONDS` kadar uzar; böylece kanal konsepti cümlesi şerit
+ * ekrandayken yarıda kesilmez. Klip yoksa / şerit kapalıysa ek süre 0'dır ve
+ * zaman çizelgesi eskisiyle BİREBİR aynıdır. Fonksiyon saf/deterministiktir
+ * (aynı girdi → aynı kare sayısı).
+ */
+export function introFramesFor(content: unknown, rs: RenderSettings, fps: number): number {
+  const base = Math.round(rs.introSeconds * fps)
+  const audio = asRecord(content).audio as Record<string, SyncedAudio> | undefined
+  return base + conceptExtraFrames(conceptClipSeconds(audio), fps, rs)
 }
 
 /**
@@ -212,7 +229,7 @@ export function buildQuizTimeline(
 ): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
@@ -283,7 +300,7 @@ export function buildCrosswordTimeline(
 ): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
   const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
@@ -387,7 +404,7 @@ export function secondsPerItem(timeline: Timeline, index: number): number {
 export function buildDuelTimeline(content: DuelContent, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
@@ -461,7 +478,7 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
 export function buildOrderTimeline(content: OrderContent, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.6 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
   const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
@@ -545,7 +562,7 @@ export function shellShuffleSeconds(round: ShellRound | undefined, roundIndex = 
 export function buildShellTimeline(content: ShellContent, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
   const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
@@ -596,7 +613,7 @@ export function buildShellTimeline(content: ShellContent, options: TimelineOptio
 export function buildClueTimeline(content: ClueContent, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
@@ -663,7 +680,7 @@ export function buildArrowwordTimeline(
 ): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.8 * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
   const tf = tempoFactor(rs) // v1.0.6 tempo çarpanı
@@ -736,7 +753,7 @@ export function buildPassaparolaTimeline(
 ): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.8 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
@@ -827,7 +844,7 @@ export function buildSimpleTimeline(
 ): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round((cfg.outroBaseSeconds ?? 2.6) * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const revealFloor = Math.round((cfg.revealFloorSeconds ?? 1.8) * fps)
@@ -967,7 +984,7 @@ export const FLAG_MIN_PROMPT_FRAMES = 58
 export function buildFlagTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = Math.round(rs.introSeconds * fps)
+  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))

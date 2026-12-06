@@ -457,6 +457,25 @@ writeWav('outro-d.wav', normalize(mix(
   at(softTone({ freq: 1900, len: 0.03, gain: 0.18, decay: 140, attack: 0.001, harmonics: [1] }), 0.005)
 )))
 
+/* ---------- v1.5.5: MİT Mİ GERÇEK Mİ? — KARAR MÜHÜRLERİ ---------- */
+// GERÇEK: damga vuruşu + parlak onay zilleri + sıcak yükselen nota.
+// Sert/keskin değil, "mühür kağıda bastı" hissi veren tok bir gövde üstüne.
+writeWav('myth-true.wav', normalize(mix(
+  softTone({ freq: 150, len: 0.2, gain: 0.6, decay: 16, attack: 0.003, harmonics: [1, 0.42, 0.18] }),
+  paperNoise({ len: 0.05, gain: 0.4, cutoff: 2200, shape: (x) => Math.exp(-x * 80) }),
+  at(softTone({ freq: 784, len: 0.34, gain: 0.34, decay: 9, attack: 0.006, harmonics: [1, 0.28, 0.1] }), 0.02),
+  at(bell({ freq: 1046.5, len: 0.5, gain: 0.3 }), 0.07),
+  at(bell({ freq: 1568, len: 0.72, gain: 0.26 }), 0.15)
+)))
+// MİT: aynı tok damga vuruşu, ardından ALÇALAN iki nota (sert zil yok) —
+// "olmadı" der ama kulağı tırmalamaz (kağıt/retro dokuya uygun).
+writeWav('myth-false.wav', normalize(mix(
+  softTone({ freq: 118, len: 0.24, gain: 0.66, decay: 14, attack: 0.003, harmonics: [1, 0.5, 0.22] }),
+  paperNoise({ len: 0.06, gain: 0.45, cutoff: 1600, shape: (x) => Math.exp(-x * 60) }),
+  at(softTone({ freq: 392, len: 0.26, gain: 0.4, decay: 12, attack: 0.006, harmonics: [1, 0.3, 0.12] }), 0.05),
+  at(softTone({ freq: 261.6, len: 0.5, gain: 0.42, decay: 8, attack: 0.008, harmonics: [1, 0.3, 0.12] }), 0.2)
+)))
+
 /* ---------- MANİFEST ---------- */
 fs.writeFileSync(
   path.join(outDir, 'manifest.json'),

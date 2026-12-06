@@ -50,7 +50,11 @@ for (const lang of ['tr', 'en']) {
   const a1 = items.find((i) => i.key === 'p1-answer')
   ok(a1.text === `${M.sentenceCase(r1.answer, lang)}.`, `${lang}: cevap normal yazımla tek kelime`, a1.text)
   ok(!/doğru cevap|correct answer/i.test(a1.text), `${lang}: "Doğru cevap" kalıbı yok`)
-  ok(items.every((i) => i.key === 'outro' || /^p\d+-(question|answer|cta)$/.test(i.key)), `${lang}: anahtar biçimleri değişmedi`)
+  // v1.5.5: 'concept' (giriş kartı kavram şeridi) tüm şablonlarda geçerlidir
+  ok(
+    items.every((i) => i.key === 'outro' || i.key === 'concept' || /^p\d+-(question|answer|cta)$/.test(i.key)),
+    `${lang}: anahtar biçimleri değişmedi`
+  )
 }
 {
   // sentenceCase: Türkçe İ/ı kuralları
@@ -187,9 +191,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.5.4' && /APP_VERSION = '1\.5\.4'/.test(ver), 'sürüm 1.5.4')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.4/.test(ver), 'kurulum adı v1.5.4')
-  ok(M.APP_VERSION === '1.5.4', 'bundle APP_VERSION 1.5.4')
+  ok(pkg.version === '1.5.5' && /APP_VERSION = '1\.5\.5'/.test(ver), 'sürüm 1.5.5')
+  ok(/Paper-Reel-Studio-Setup-v1\.5.5/.test(ver), 'kurulum adı v1.5.5')
+  ok(M.APP_VERSION === '1.5.5', 'bundle APP_VERSION 1.5.5')
   ok(/Paper Reel Studio v\$\{APP_VERSION\}/.test(read('src/main/index.ts')), 'pencere başlığında sürüm')
 }
 

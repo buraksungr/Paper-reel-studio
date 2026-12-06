@@ -23,6 +23,7 @@ import type { AnyProjectContent, SyncedAudio, TemplateId } from './types'
 import { TEMPLATE_IDS } from './types'
 import { TEMPLATE_META } from './templateMeta'
 import { splitPassaparola } from './passaparolaParts'
+import { CONCEPT_AUDIO_KEY } from './concept'
 
 /** Seçilebilir en yüksek parça sayısı */
 export const MAX_PARTS = 10
@@ -192,6 +193,10 @@ export function splitContent(
   // v1.4.0 Ünlü Tanı istisnası: başlangıç çağrısı YALNIZCA 1. parçada.
   const cta = src[`${prefix}1-cta`]
   if (cta && !(template === 'clue' && idx > 1)) audio[`${prefix}1-cta`] = cta
+  // v1.5.5: KAVRAM ŞERİDİ klibi — her parçanın kendi giriş kartı olduğu için
+  // klip TÜM parçalara aynen taşınır (parçanın giriş süresi de aynı uzar).
+  const concept = src[CONCEPT_AUDIO_KEY]
+  if (concept) audio[CONCEPT_AUDIO_KEY] = concept
   // v1.4.1: kapanış anonsu — SON parçada 'outro'; ara parçalarda kendi
   // geçiş konuşması klibi ('outro-part{i+1}' → parçada 'outro' anahtarına
   // eşlenir; zaman çizelgesi gerçek klip süresini ölçer, önizleme=miks).

@@ -31,13 +31,40 @@ export function asObject<T extends object>(value: unknown, fallback: T): T {
 import { COUNTRY_CLUE_DEFAULT, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from './countryClues'
 import type { RenderSettings } from './types'
 
+/**
+ * v1.5.5: KAVRAM ŞERİDİ metninin üst sınırı (karakter).
+ * Uzun metin kelime sınırında kısalır → klip asla tavana takılıp kesilmez.
+ */
+export const CONCEPT_TEXT_MAX = 70
+
+/**
+ * v1.5.5: kayıtlı kavram şeridi metnini güvenle normalize eder.
+ * Etiketler/satır sonları temizlenir, boşluklar teke indirilir, sınır üstünde
+ * kelime sınırında kısaltılır. Boş metin → '' (çağıran varsayılana düşer).
+ */
+export function sanitizeConceptText(raw: unknown): string {
+  const text = asString(raw, '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return ''
+  if (Array.from(text).length <= CONCEPT_TEXT_MAX) return text
+  const head = text.slice(0, CONCEPT_TEXT_MAX)
+  const cut = head.lastIndexOf(' ')
+  return `${(cut > 24 ? head.slice(0, cut) : head).trim()}…`
+}
+
 export const DEFAULT_RENDER: RenderSettings = {
   fps: 30,
   // v1.0.6: açılış kartı Shorts/Reels temposunda (~1.6–1.9 sn bandı)
   introSeconds: 1.8,
   countdownSeconds: 5,
   revealSeconds: 3.6,
-  tempo: 'balanced'
+  tempo: 'balanced',
+  // v1.5.5: giriş kartındaki KAVRAM ŞERİDİ (kanal konsepti) varsayılan AÇIK
+  conceptLine: true
 }
 
 /** Eksi/bozuk render ayarlarını güvenli aralıklara çeker. */
@@ -53,6 +80,9 @@ export function sanitizeRender(raw: unknown): RenderSettings {
     // v1.1.0: kademeli netleşme süresi (Ünlüyü Tanı) — 2..10 sn dışına çıkmaz
     unblurSeconds: Math.max(2, Math.min(10, asNumber(r.unblurSeconds, 5))),
     // v1.5.4: Ülkeyi Bil ipucu sayısı — 3..6 dışına çıkmaz (varsayılan 4)
-    countryClues: Math.max(COUNTRY_CLUE_MIN, Math.min(COUNTRY_CLUE_MAX, asNumber(r.countryClues, COUNTRY_CLUE_DEFAULT)))
+    countryClues: Math.max(COUNTRY_CLUE_MIN, Math.min(COUNTRY_CLUE_MAX, asNumber(r.countryClues, COUNTRY_CLUE_DEFAULT))),
+    // v1.5.5: kavram şeridi — yalnızca açıkça `false` yazılmışsa kapanır
+    conceptLine: r.conceptLine !== false,
+    conceptText: sanitizeConceptText(r.conceptText)
   }
 }

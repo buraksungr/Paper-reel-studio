@@ -17,6 +17,7 @@ import { TEMPLATE_META, NEW_TEMPLATE_IDS, defaultCountFor } from '@shared/templa
 import { evaluateExpression, spokenForExpression, verifyMathPair } from '@shared/mathGen'
 import { COUNTRIES, resolveCountry } from '@shared/flags'
 import { clampCountryClues, countryCluesFor, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from '@shared/countryClues'
+import { CONCEPT_TEXT_MAX, conceptLineEnabled, conceptSpeechText } from '@shared/concept'
 import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } from '@shared/anagram'
 import { derangement, isValidRightOrder } from '@shared/matching'
 import { offlineProverbItems } from '@shared/proverbs'
@@ -981,9 +982,14 @@ const IntroFields: React.FC = () => {
   // girer. Ham yuva referansı durağandır; intro alanları zaten ham yuvada.
   const cur = useStudio((s) => rawSlotFor(s as never) as unknown as { title?: string; introTopic?: string; introDifficulty?: Difficulty })
   const patch = useStudio((s) => s.patchContent)
+  const patchSettings = useStudio((s) => s.patchSettings)
   void template
   const en = settings.language === 'en'
   const difficulty = cur?.introDifficulty ?? 'medium'
+  // v1.5.5: kavram şeridi — görünürlük render ayarından, seslendirme voice'tan
+  const conceptOn = conceptLineEnabled(settings.render)
+  const conceptVoice = settings.voice.conceptVoice !== false
+  const conceptDefaultText = conceptSpeechText({ lang: settings.language })
   return (
     <>
       <label className="label">{en ? 'Intro Topic (opening card)' : 'Giriş Konusu (açılış kartı)'}</label>
@@ -1011,6 +1017,65 @@ const IntroFields: React.FC = () => {
           ? 'Shown on the ~2s opening card at the start of the video, in both audio modes.'
           : 'Videonun başındaki ~2 sn giriş kartında gösterilir; iki ses modunda da görünür.'}
       </p>
+
+      {/* v1.5.5: KAVRAM ŞERİDİ — giriş kartının altındaki kısa kanal konsepti.
+          Metin + seslendirme; klip varsa giriş kartı klibin gerçek süresi kadar
+          uzar (önizleme = MP4). 15 şablonun hepsinde aynı ayar geçerlidir. */}
+      <label className="label" style={{ marginTop: 12 }}>
+        {en ? 'Concept line (intro card)' : 'Kavram şeridi (giriş kartı)'}
+      </label>
+      <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Concept line' : 'Kavram şeridi'}>
+        <button
+          className={conceptOn ? 'on' : ''}
+          style={{ flex: 1, justifyContent: 'center' }}
+          onClick={() => patchSettings({ render: { conceptLine: true } })}
+        >
+          {en ? 'On' : 'Açık'}
+        </button>
+        <button
+          className={!conceptOn ? 'on' : ''}
+          style={{ flex: 1, justifyContent: 'center' }}
+          onClick={() => patchSettings({ render: { conceptLine: false } })}
+        >
+          {en ? 'Off' : 'Kapalı'}
+        </button>
+      </div>
+      {conceptOn ? (
+        <>
+          <input
+            type="text"
+            maxLength={CONCEPT_TEXT_MAX}
+            placeholder={conceptDefaultText}
+            value={settings.render.conceptText ?? ''}
+            onChange={(e) => patchSettings({ render: { conceptText: e.target.value } })}
+          />
+          <div className="segmented" style={{ width: '100%', marginTop: 8 }} role="group" aria-label={en ? 'Concept voiceover' : 'Kavram seslendirmesi'}>
+            <button
+              className={conceptVoice ? 'on' : ''}
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => patchSettings({ voice: { conceptVoice: true } })}
+            >
+              {en ? 'Read aloud' : 'Seslendir'}
+            </button>
+            <button
+              className={!conceptVoice ? 'on' : ''}
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => patchSettings({ voice: { conceptVoice: false } })}
+            >
+              {en ? 'On-screen only' : 'Yalnızca ekranda'}
+            </button>
+          </div>
+          <p className="hint">
+            {conceptVoice && settings.voice.sfxOnly
+              ? en
+                ? 'SFX-only mode generates no voice clips: the strip stays visual and the intro keeps its normal length.'
+                : '“Sadece SFX” modunda ses klibi üretilmez: şerit görsel kalır, giriş süresi normal uzunluğunda kalır.'
+              : en
+                ? `One short line about your channel, shown under the topic/difficulty stamps (max ${CONCEPT_TEXT_MAX} characters). Voiced: a single “concept” clip is generated and the intro card lasts exactly as long as that clip. Preview and MP4 share the same timing.`
+                : `Kanalınızı anlatan tek kısa cümle; Konu/Zorluk damgalarının altında görünür (en fazla ${CONCEPT_TEXT_MAX} karakter). Seslendirme açıkken tek bir “kavram” klibi üretilir ve giriş kartı tam olarak bu klip boyunca ekranda kalır. Önizleme ile MP4 aynı süreyi kullanır.`}
+          </p>
+        </>
+      ) : null}
     </>
   )
 }

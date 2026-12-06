@@ -120,6 +120,8 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
           partLabel={content.partLabel}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

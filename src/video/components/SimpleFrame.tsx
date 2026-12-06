@@ -84,6 +84,17 @@ export interface SimpleFrameProps<T> {
   revealSfx?: 'reveal' | 'transition'
   /** cevap anında ek efekt dosyası (örn. gong.wav, shutter.wav) */
   revealAccentSfx?: string
+  /**
+   * v1.5.5: ÖĞEYE GÖRE değişen vurgu efekti — verilirse `revealAccentSfx`
+   * yerine bu kullanılır. Mit mi Gerçek mi? şablonu karar mührünü (GERÇEK:
+   * parlak onay / MİT: alçalan tok vuruş) buradan seçer.
+   */
+  revealAccentSfxFor?: (ctx: { entry: T; index: number }) => string | undefined
+  /**
+   * v1.5.5: vurgu efekti gecikmesi (sn). Önizleme (Sequence `from`) ile FFmpeg
+   * miksi (adelay) AYNI değeri kullanır → efekt iki çıktıda da aynı karede.
+   */
+  revealAccentDelaySeconds?: number
   /** gövde Movable kimliği (Nesne Taşıma) */
   bodyId?: string
 }
@@ -111,6 +122,8 @@ export function SimpleFrame<T>({
   promptSfx = 'paper.wav',
   revealSfx = 'reveal',
   revealAccentSfx,
+  revealAccentSfxFor,
+  revealAccentDelaySeconds = 0,
   bodyId = 'body'
 }: SimpleFrameProps<T>): React.ReactElement {
   const T_ = labels(lang)
@@ -169,6 +182,8 @@ export function SimpleFrame<T>({
           partLabel={content.partLabel}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />
@@ -207,6 +222,9 @@ export function SimpleFrame<T>({
 
   const prefix = audioPrefix
   const n = activeIndex + 1
+  // v1.5.5: vurgu efekti öğeye göre değişebilir (karar mührü) + gecikmeli çalar
+  const accentFile = revealAccentSfxFor ? revealAccentSfxFor({ entry, index: activeIndex }) : revealAccentSfx
+  const accentDelayFrames = Math.max(0, Math.round((revealAccentDelaySeconds ?? 0) * fps))
   const bodyStyle: CSSProperties = {
     position: 'absolute',
     left: PAD_X,
@@ -304,14 +322,24 @@ export function SimpleFrame<T>({
         <VoiceClip audio={content.audio?.[`${prefix}${n}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
 
-      {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2 ? (
-        <>
-          {revealAccentSfx ? <Sfx file={revealAccentSfx} volume={voice.sfxVolume} /> : null}
-          {resolveSfxFiles(revealSfx, voice.sfxChoices).map((sf) => (
-            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
-          ))}
-        </>
+      {/* v1.5.5: cevap/damga anı VURGU efekti artık KENDİ Sequence penceresinde
+          çalar: eski 2 karelik koşullu mount sesi ~66 ms'de kesiyordu. Gecikme
+          (sn) exportAudio'daki adelay ile birebir aynıdır → önizleme = MP4. */}
+      {voice.sfxEnabled && accentFile ? (
+        <Sequence
+          from={Math.max(0, item.revealStart + accentDelayFrames)}
+          layout="none"
+          durationInFrames={Math.max(2, Math.round(fps * 1.6))}
+        >
+          <Sfx file={accentFile} volume={voice.sfxVolume} />
+        </Sequence>
       ) : null}
+
+      {voice.sfxEnabled && frame >= item.revealStart && frame < item.revealStart + 2
+        ? resolveSfxFiles(revealSfx, voice.sfxChoices).map((sf) => (
+            <Sfx key={sf} file={sf} volume={voice.sfxVolume * sfxVolumeFor(sf)} />
+          ))
+        : null}
 
       <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
       {/* interpolate yalnızca gövde animasyonlarında kullanılır (tree-shake uyarısı olmasın) */}

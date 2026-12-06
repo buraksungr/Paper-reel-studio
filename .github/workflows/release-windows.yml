@@ -43,95 +43,99 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/build.mjs
 
-      - name: "Gate 1/23: timelines (6 builder + hostile inputs) [non-blocking]"
+      - name: "Gate 1/24: timelines (6 builder + hostile inputs) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/builders.test.mjs
 
-      - name: "Gate 2/23: TTS voice mapping + clip validation [non-blocking]"
+      - name: "Gate 2/24: TTS voice mapping + clip validation [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/tts.test.mjs
 
-      - name: "Gate 3/23: API key pool rotation + real error codes [non-blocking]"
+      - name: "Gate 3/24: API key pool rotation + real error codes [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/keypool.test.mjs
 
-      - name: "Gate 4/23: host VO lines + one-time CTA [non-blocking]"
+      - name: "Gate 4/24: host VO lines + one-time CTA [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/vo-cta.test.mjs
 
-      - name: "Gate 5/23: v1.0.5 features (SFX-only, intro card, TTS purity, shell chain, photo anchor, transparent icon) [non-blocking]"
+      - name: "Gate 5/24: v1.0.5 features (SFX-only, intro card, TTS purity, shell chain, photo anchor, transparent icon) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v105.test.mjs
 
-      - name: "Gate 6/23: v1.0.6 features (tight tempo, SFX packs, displayTopic, difficulty box, duel balance) [non-blocking]"
+      - name: "Gate 6/24: v1.0.6 features (tight tempo, SFX packs, displayTopic, difficulty box, duel balance) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v106.test.mjs
 
-      - name: "Gate 7/23: v1.0.7 features (duel validation, passaparola parts, safe zone, full names, cover PNG, stop/cancel) [non-blocking]"
+      - name: "Gate 7/24: v1.0.7 features (duel validation, passaparola parts, safe zone, full names, cover PNG, stop/cancel) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v107.test.mjs
 
-      - name: "Gate 8/23: v1.0.8 layout & fact-check fixes (SÜRE badge, wheel geometry, title spacing, passaparola fact-check) [non-blocking]"
+      - name: "Gate 8/24: v1.0.8 layout & fact-check fixes (SÜRE badge, wheel geometry, title spacing, passaparola fact-check) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v108.test.mjs
 
-      - name: "Gate 9/23: v1.1.0 features (drag mode, gradual unblur, wheel stack, full clue list, photo-free arrowword) [non-blocking]"
+      - name: "Gate 9/24: v1.1.0 features (drag mode, gradual unblur, wheel stack, full clue list, photo-free arrowword) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v110.test.mjs
 
-      - name: "Gate 10/23: v1.1.1 full-canvas dim & intro texture + strict starts-with (contains removed, auto letter fix) [non-blocking]"
+      - name: "Gate 10/24: v1.1.1 full-canvas dim & intro texture + strict starts-with (contains removed, auto letter fix) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v111.test.mjs
 
-      - name: "Gate 11/23: v1.2.0 multi-provider routing, pins, used-history, variety, shared pipeline [non-blocking]"
+      - name: "Gate 11/24: v1.2.0 multi-provider routing, pins, used-history, variety, shared pipeline [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v112.test.mjs
 
-      - name: "Gate 12/23: v1.2.1 answer-leak validator + persistent Kullanıldı qKey/aKey hard filter [non-blocking]"
+      - name: "Gate 12/24: v1.2.1 answer-leak validator + persistent Kullanıldı qKey/aKey hard filter [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v113.test.mjs
 
-      - name: "Gate 13/23: v1.3.0 spreadsheet template builder + folded used-keys + post-compose filter [non-blocking]"
+      - name: "Gate 13/24: v1.3.0 spreadsheet template builder + folded used-keys + post-compose filter [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v114.test.mjs
 
-      - name: "Gate 14/23: v1.3.1 passaparola full round count (targetCount compose + chunked completion + second counter) [non-blocking]"
+      - name: "Gate 14/24: v1.3.1 passaparola full round count (targetCount compose + chunked completion + second counter) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v115.test.mjs
 
-      - name: "Gate 15/23: v1.4.0 clue voiceover flow + generic 1..10 part split + export-all [non-blocking]"
+      - name: "Gate 15/24: v1.4.0 clue voiceover flow + generic 1..10 part split + export-all [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v116.test.mjs
 
-      - name: "Gate 16/23: v1.4.1 simplified wheel voiceover + part bridge lines + topic column + React #300 fix [non-blocking]"
+      - name: "Gate 16/24: v1.4.1 simplified wheel voiceover + part bridge lines + topic column + React #300 fix [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v117.test.mjs
 
-      - name: "Gate 17/23: v1.4.2 portrait effect quality (real halftone / crisp pixel / close crop) + MP4 encode quality [non-blocking]"
+      - name: "Gate 17/24: v1.4.2 portrait effect quality (real halftone / crisp pixel / close crop) + MP4 encode quality [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v118.test.mjs
 
-      - name: "Gate 18/23: v1.5.0 seven new templates (registry, local math/flag generators, timelines, voice keys, spreadsheet import, UI wiring) [non-blocking]"
+      - name: "Gate 18/24: v1.5.0 seven new templates (registry, local math/flag generators, timelines, voice keys, spreadsheet import, UI wiring) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v119.test.mjs
 
-      - name: "Gate 19/23: v1.5.1 React #185 fix (stable getSnapshot selectors) + error boundary + renderer crash log [non-blocking]"
+      - name: "Gate 19/24: v1.5.1 React #185 fix (stable getSnapshot selectors) + error boundary + renderer crash log [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v120.test.mjs
 
-      - name: "Gate 20/23: v1.5.2 Template Yükle header recognition (A-D options, Doğru Şık, Şablon column, detailed failure report, sample CSV, multi-sheet xlsx) [non-blocking]"
+      - name: "Gate 20/24: v1.5.2 Template Yükle header recognition (A-D options, Doğru Şık, Şablon column, detailed failure report, sample CSV, multi-sheet xlsx) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v121.test.mjs
 
-      - name: "Gate 21/23: v1.5.3 voice lock + Turkish TTS language + scene-centered countdown + voiced part bridges [non-blocking]"
+      - name: "Gate 21/24: v1.5.3 voice lock + Turkish TTS language + scene-centered countdown + voiced part bridges [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v122.test.mjs
 
-      - name: "Gate 22/23: v1.5.4 Guess the Country (offline country facts: GeoNames CC BY 4.0 + World Bank 2025 + measured flag colours, general-to-specific clue engine, answer-leak audit, stamp frames, clue voiceover, effect-free sharp reveal) [non-blocking]"
+      - name: "Gate 22/24: v1.5.4 Guess the Country (offline country facts: GeoNames CC BY 4.0 + World Bank 2025 + measured flag colours, general-to-specific clue engine, answer-leak audit, stamp frames, clue voiceover, effect-free sharp reveal) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v123.test.mjs
 
-      - name: "Gate 23/23: MP4 export phases (ffmpeg) [non-blocking]"
+      - name: "Gate 23/24: v1.5.5 concept line on the intro card (settings + TR/EN default line, all 15 timelines extend by the real clip length, concept voice row, part splitting, export mix) + myth verdict stamps (myth-true/myth-false at revealStart+0.15s) [non-blocking]"
+        continue-on-error: true
+        run: node scripts/verify/v124.test.mjs
+
+      - name: "Gate 24/24: MP4 export phases (ffmpeg) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/render-phases.test.mjs
 

@@ -13,6 +13,7 @@
  * Deterministik ve saftır: girdi içeriği değiştirmez, yeni nesne döndürür.
  */
 import type { PassaparolaProjectContent, SyncedAudio } from './types'
+import { CONCEPT_AUDIO_KEY } from './concept'
 
 /** Bölme anlamlı mı? (en az 2 tur gerekir) */
 export function canSplitPassaparola(content: PassaparolaProjectContent | null | undefined): boolean {
@@ -51,6 +52,9 @@ export function splitPassaparola(content: PassaparolaProjectContent, part: 1 | 2
       if (a) partAudio[`p${i + 1}-answer`] = a
     }
     if (audio['p1-cta']) partAudio['p1-cta'] = audio['p1-cta']
+    // v1.5.5: KAVRAM ŞERİDİ klibi — her parçanın KENDİ giriş kartı vardır, bu
+    // yüzden klip her iki parçaya da aynen taşınır (giriş süresi parçada da uzar).
+    if (audio[CONCEPT_AUDIO_KEY]) partAudio[CONCEPT_AUDIO_KEY] = audio[CONCEPT_AUDIO_KEY]
     // 'outro' BİLEREK taşınmaz: Part 1 kapanışı Part 2'ye köprüdür.
     // v1.5.3: köprü KONUŞMASI artık seslendiriliyor — 'outro-part2' klibi
     // parçanın 'outro' anahtarına eşlenir (genel splitContent ile aynı kural).
@@ -75,6 +79,8 @@ export function splitPassaparola(content: PassaparolaProjectContent, part: 1 | 2
     if (a) partAudio[`p${j}-answer`] = a
   }
   if (audio['p1-cta']) partAudio['p1-cta'] = audio['p1-cta']
+  // v1.5.5: kavram şeridi klibi Part 2'nin giriş kartında da çalar
+  if (audio[CONCEPT_AUDIO_KEY]) partAudio[CONCEPT_AUDIO_KEY] = audio[CONCEPT_AUDIO_KEY]
   if (audio['outro']) partAudio['outro'] = audio['outro']
   return {
     ...base,

@@ -31,6 +31,7 @@ import { clampCountryClues, countryClueSpeechText, countryCluesFor } from '@shar
 import { fallbackProverbItems } from '@shared/proverbs'
 import { TEMPLATE_META, defaultCountFor, isLocalTemplate } from '@shared/templateMeta'
 import { answerLine, pairPhrase, sentenceCase } from '@shared/script'
+import { CONCEPT_AUDIO_KEY, conceptLineEnabled, conceptSpeechText } from '@shared/concept'
 import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
 import { MAX_WHEEL_SIZE, alphabetFor, ruleLabel, sanitizeRounds } from '@shared/passaparola'
@@ -649,6 +650,21 @@ export function voiceItemsFor(
     for (let p = 1; p < partsN; p++) {
       push(`outro-part${p + 1}`, 'outro', partBridgeSpeechText(p, partsN, lang))
     }
+  }
+
+  // v1.5.5: KAVRAM ŞERİDİ anonsu — giriş kartının (TopicCard) altındaki kısa
+  // kanal konsepti. Şerit açıkken ve "kavram şeridini seslendir" seçiliyken TEK
+  // bir `concept` klibi üretilir; klip varsa giriş süresi bu klibin GERÇEK
+  // uzunluğuna uzar (shared/timeline `introFramesFor`) → önizleme = MP4.
+  // Şerit kapanınca klip hiç üretilmez ve giriş süresi v1.5.4'teki gibi kalır.
+  // Sadece SFX modunda yukarıdaki erken return bu satırı da engeller.
+  // Boş içerik SESLENDİRİLMEZ (v1.0.3 kuralı korunur): öğe yoksa kavram klibi
+  // de üretilmez — giriş kartı şeridi görsel olarak kalmaya devam eder.
+  const hasContentItems = items.length > 0
+  const renderSettings = state.settings?.render
+  if (hasContentItems && conceptLineEnabled(renderSettings) && state.settings?.voice?.conceptVoice !== false) {
+    const conceptText = conceptSpeechText({ lang, render: renderSettings })
+    if (conceptText) items.unshift({ key: CONCEPT_AUDIO_KEY, kind: 'concept', text: conceptText })
   }
 
   // Kullanıcının düzenlediği sunucu scripti otomatik metnin yerine geçer

@@ -7,6 +7,9 @@ export {
   AUDIO_PREFIX
 } from '../../../src/main/services/exportAudio'
 export * from '../../../src/shared/timeline'
+// v1.5.5: mikste kavram klibi + mit karar mührü (collectExportClips kapısı)
+export * from '../../../src/shared/concept'
+export * from '../../../src/shared/sfx'
 export * from '../../../src/shared/demo'
 export {
   probeMedia,

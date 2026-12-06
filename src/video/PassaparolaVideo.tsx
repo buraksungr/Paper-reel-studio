@@ -144,6 +144,8 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
           partLabel={content.partLabel}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

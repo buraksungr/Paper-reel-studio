@@ -143,3 +143,31 @@ export function resolveSfxFiles(cat: SfxCategory, choices?: Partial<Record<SfxCa
 export function resolveSfxCountdownFinal(choices?: Partial<Record<SfxCategory, string>> | null): string {
   return sfxChoiceFor('countdown', choices) ?? SFX_COUNTDOWN_FINAL_DEFAULT
 }
+
+/* ------------------------------------------------------------------ */
+/* v1.5.5: MİT Mİ GERÇEK Mİ? — KARAR MÜHRÜ EFEKTLERİ                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * DAMGA sesi: "GERÇEK" mührü parlak bir onay ziliyle, "MİT" mührü alçalan tok
+ * bir vuruşla oturur. Dosyalar `scripts/gen-sfx.mjs` içinde kodla sentezlenir
+ * (telifsiz, çevrimdışı). Seçilebilir SFX paketlerinden BAĞIMSIZDIR: kullanıcı
+ * reveal paketini değiştirse bile karar mührü bu iki sesle duyulur (reveal
+ * paketi ayrıca çalar).
+ */
+export const MYTH_VERDICT_SFX = {
+  true: 'myth-true.wav',
+  myth: 'myth-false.wav'
+} as const
+
+/**
+ * Mührün OTURMA anıyla eşleşmesi için küçük gecikme (sn). Önizleme (SimpleFrame
+ * Sequence `from`) ve FFmpeg miksi (adelay) AYNI değeri kullanır → karar sesi
+ * iki çıktıda da aynı karede duyulur.
+ */
+export const MYTH_VERDICT_DELAY_SECONDS = 0.15
+
+/** Karar mührü sesi: yalnızca 'myth' kırmızı mühürdür; diğer her şey GERÇEK. */
+export function mythVerdictSfx(verdict: unknown): string {
+  return verdict === 'myth' ? MYTH_VERDICT_SFX.myth : MYTH_VERDICT_SFX.true
+}

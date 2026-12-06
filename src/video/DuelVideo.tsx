@@ -102,6 +102,8 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
           formatLabel={T.duelFormat}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

@@ -5,6 +5,9 @@
  * "GERÇEK" (yeşil) veya "MİT" (kırmızı), damga animasyonu + gong efekti →
  * ardından EN FAZLA BİR CÜMLELİK açıklama kartı açılır.
  *
+ * v1.5.5: damga OTURDUĞUNDA karara özel mühür sesi çalar — GERÇEK için parlak
+ * onay zili (myth-true.wav), MİT için alçalan tok vuruş (myth-false.wav).
+ *
  * Seslendirme: yalnızca iddia okunur; süre bitince SADECE "Gerçek" ya da
  * "Mit" söylenir. AÇIKLAMA SESLENDİRİLMEZ (yalnızca ekranda). Sadece SFX
  * modunda konuşma yoktur; ekran metni ve zamanlama birebir aynıdır.
@@ -15,6 +18,7 @@ import { COLORS } from '@shared/theme'
 import { labels } from '@shared/i18n'
 import type { MythItem, MythProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
 import { buildMythTimeline } from '@shared/timeline'
+import { MYTH_VERDICT_DELAY_SECONDS, mythVerdictSfx } from '@shared/sfx'
 import { display, sans } from './styles'
 import { wrapBalanced } from './helpers'
 import type { LayoutProps } from './movable'
@@ -50,8 +54,12 @@ export const MythVideo: React.FC<MythVideoProps> = ({ content, theme, render, vo
       emptyHint={T.emptyMyth}
       bodyId="myth"
       promptSfx="paper.wav"
-      // damga anı: gong + reveal paketi
-      revealAccentSfx="gong.wav"
+      // v1.5.5: damga anı KARAR MÜHRÜ — GERÇEK ise parlak onay zili, MİT ise
+      // alçalan tok vuruş (gong zaten reveal paketinden gelir). Mührün OTURMA
+      // anıyla eşleşmesi için 0.15 sn gecikme; exportAudio aynı dosyayı aynı
+      // gecikmeyle mikse koyar → önizleme ile MP4 aynı karede duyar.
+      revealAccentSfxFor={({ entry: e }) => mythVerdictSfx(e?.verdict)}
+      revealAccentDelaySeconds={MYTH_VERDICT_DELAY_SECONDS}
       statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.mythDone : T.mythStatus)}
       body={(ctx) => <MythBody ctx={ctx} T={T} lang={lang} />}
     />

@@ -204,6 +204,8 @@ export const ArrowwordVideo: React.FC<ArrowwordVideoProps> = ({ content, theme, 
           formatLabel={T.arrowFormat}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

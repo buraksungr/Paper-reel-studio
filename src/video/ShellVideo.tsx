@@ -174,6 +174,8 @@ export const ShellVideo: React.FC<ShellVideoProps> = ({ content, theme, render, 
           formatLabel={T.shellFormat}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
+          render={render}
+          audio={content?.audio}
           theme={theme}
           voice={voice}
         />

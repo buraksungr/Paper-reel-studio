@@ -1,4 +1,7 @@
 export * from '../../../src/shared/timeline'
+// v1.5.5: KAVRAM ŞERİDİ (concept line) + karar mührü sesleri
+export * from '../../../src/shared/concept'
+export { sanitizeRender } from '../../../src/shared/safe'
 export * from '../../../src/shared/demo'
 export * from '../../../src/shared/normalize'
 export * from '../../../src/shared/puzzle'

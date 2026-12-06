@@ -22,7 +22,7 @@
  *      Ünlü Tanı efektleri (clueEffects/ClueVideo) DEĞİŞMEDİ; RightPanel'de
  *      ipucu sayısı + ipucu sesi seçicileri, efekt seçicisi YOK;
  *      görünen metinler ÜLKEYİ BİL / GUESS THE COUNTRY.
- *   7) SÜRÜM: 1.5.4 her yerde + workflow bu kapıyı koşuyor.
+ *   7) SÜRÜM: 1.5.5 her yerde + workflow bu kapıyı koşuyor.
  *
  * Çalıştırma: node scripts/verify/build.mjs && VERIFY_DIR=.verify node scripts/verify/v123.test.mjs
  */
@@ -417,10 +417,10 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 /* ---------- 7) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
-  eq(pkg.version, '1.5.4', 'package.json 1.5.4')
-  eq(M.APP_VERSION, '1.5.4', 'bundle APP_VERSION 1.5.4')
-  ok(/APP_VERSION = '1\.5\.4'/.test(read('src/shared/version.ts')), 'version.ts 1.5.4')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.4/.test(read('src/shared/version.ts')), 'kurulum adı v1.5.4')
+  eq(pkg.version, '1.5.5', 'package.json 1.5.5')
+  eq(M.APP_VERSION, '1.5.5', 'bundle APP_VERSION 1.5.5')
+  ok(/APP_VERSION = '1\.5\.5'/.test(read('src/shared/version.ts')), 'version.ts 1.5.5')
+  ok(/Paper-Reel-Studio-Setup-v1\.5.5/.test(read('src/shared/version.ts')), 'kurulum adı v1.5.5')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v123.test.mjs'), 'workflow v123 kapısını koşuyor')
   ok(wf.includes('v122.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')

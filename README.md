@@ -29,9 +29,24 @@ Electron + Vite + TypeScript + React + Remotion + FFmpeg.
     API/internet yok (₺0); sonuçlar kodda hesaplanır ve doğrulanır (pozitif tam sayı, tam bölme).
 13. **Karışık Harfler** *(v1.5.0)* — kategori ipucu + karışık harf karoları; cevapta harfler doğru sıraya kayar.
 14. **Eşleştir** *(v1.5.0)* — sol 4 öğe, sağ karışık 4 eş; çizgiler sırayla çizilir (1 set = 1 soru).
-15. **Bayrak Tanı** *(v1.5.0)* — **pakete gömülü 178 ülke bayrağı** (MIT lisanslı `flag-icons`, 1200×900 PNG):
-    bulanık/pikselli/yakın kesit başlar, netleşir, ülke adı yeşil açılır. **Tamamen yerel** (₺0);
-    zorluk ülke havuzunu seçer (Zor/Ultra = az bilinen + birbirine benzeyen bayraklar).
+15. **Ülkeyi Bil** *(v1.5.4, eski ad: Bayrak Tanı)* — **pakete gömülü 178 ülke bayrağı** (MIT lisanslı
+    `flag-icons`, 1200×900 PNG) + **çevrimdışı ülke olguları** (GeoNames CC BY 4.0, Dünya Bankası 2025,
+    bayrak renkleri paketteki PNG'lerden ölçüldü): bayrak başta GİZLİ, ipuçları genelden özele tek tek
+    damgalanır (3–6 adet), süre bitince bayrak keskin bir silmeyle açılır ve ülke adı yeşil etikette
+    görünür. **Tamamen yerel** (₺0); ipuçlarında cevap sızıntısı otomatik denetlenir.
+
+## Giriş kartı & kavram şeridi *(v1.5.5)*
+
+15 şablonun hepsi aynı açılış kartını kullanır: kanal künyesi + format şeridi, büyük başlık,
+`Konu` / `Zorluk` damgaları ve — v1.5.5 ile — altta **KAVRAM ŞERİDİ**: kanalın ne ürettiğini
+anlatan tek kısa cümle (varsayılan TR `Her gün yeni bulmaca, yeni bilgi!`, EN `New puzzles and
+new facts every day!`; Ayarlar → giriş kartı alanlarından değiştirilir, kapatılabilir, en fazla
+70 karakter).
+
+Şerit **seslendirildiğinde** tek bir `concept` klibi üretilir ve giriş kartı bu klibin **gerçek
+süresi** boyunca ekranda kalır (cümle asla yarıda kesilmez); seslendirme kapalıyken şerit yalnızca
+görseldir ve giriş süresi değişmez. Önizleme, MP4 render ve ses miksi aynı kare matematiğini
+kullanır. Video 2+ parçaya bölünürse kavram klibi her parçanın kendi giriş kartına taşınır.
 
 ## Ses (altyazısız)
 
@@ -41,6 +56,10 @@ Electron + Vite + TypeScript + React + Remotion + FFmpeg.
 - Ücretsiz TR TTS: Gemini TTS, fallback `edge-tts`. **Videolarda altyazı yoktur.**
 - Gömülü/deterministik SFX: kalem çizmesi (yazı), tik-tak (geri sayım), gong (süre bitti),
   çan (doğru cevap), kayma/sürtünme (bardak), kağıt hışırtısı + deklanşör (kupür).
+- v1.5.5: **Mit mi Gerçek mi?** karar mührü — damga otururken GERÇEK için parlak onay zili
+  (`myth-true.wav`), MİT için alçalan tok vuruş (`myth-false.wav`); her ikisi de
+  `scripts/gen-sfx.mjs` içinde kodla sentezlenir (telifsiz, çevrimdışı) ve önizleme ile MP4
+  miksinde aynı karede (reveal + 0,15 sn) duyulur.
 
 ## Render & Paket
 
@@ -65,8 +84,9 @@ npm run dist:win        # yalnızca Windows: NSIS Setup.exe
 ## CI (Windows Setup.exe)
 
 `.github/workflows/release-windows.yml` **windows-latest** üzerinde:
-`npm ci → typecheck → ensureBrowser → prepare-chromium → dist:win → artifact → GitHub Releases`.
-Linux çapraz derleme yapılmaz.
+`npm ci → typecheck → 24 doğrulama kapısı → ensureBrowser → prepare-chromium → dist:win → artifact → GitHub Releases`.
+Linux çapraz derleme yapılmaz. Kapıların tamamı çevrimdışıdır (`npm run verify` ile yerelde de koşar);
+derlemeyi bloklamaz, tek bloklayıcı adım `typecheck`'tir.
 
 İndirme:
 <https://github.com/buraksungr/Paper-reel-studio/releases/download/win-build/Paper-Reel-Studio-Setup.exe>
