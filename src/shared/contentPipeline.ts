@@ -20,8 +20,27 @@ import { extractItems, rawItems, withItems } from './contentItems'
 import { isValidAnagramWord, isValidScramble, normalizeAnagramItem, sameMultiset, scrambleWord, trUpperWord, categoryLeaksAnswer } from './anagram'
 import { derangement, isValidRightOrder, normalizeMatchItem, MATCH_PAIRS } from './matching'
 import { canonicalExpression, evaluateExpression, isValidMathResult } from './mathGen'
+/* v1.6.0: altı yeni şablonun normalizasyon/doğrulama fonksiyonları (TEK kaynak) */
+import { normalizeSequenceItem, sequenceSpoken, verifySequence } from './sequence'
+import { normalizeRankItem, rankItemSignature, verifyRankItem } from './rank'
+import { categoryLeak, normalizeWordleItem, verifyWordleItem } from './wordle'
+import { normalizeSudokuItem, verifySudokuItem } from './sudoku'
+import { MAP_MIN_COVERAGE, normalizeMapItem } from './mapGame'
+import { mapShapeCoverage, hasMapShape } from './mapShapes'
+import { falseOneItemSignature, normalizeFalseOneItem, verifyFalseOneItem } from './falseOne'
+import { resolveCountry } from './flags'
 import type { DuelItem } from './types'
 import type { AnyProjectContent, TemplateId } from './types'
+
+/**
+ * v1.6.0: doğrulaması KENDİ modüllerinde yapılan altı yerel şablon.
+ * Bu şablonlarda cevap zaten ekranda olmak zorundadır (dizi cevabı sayıdır,
+ * sudoku çözümü ızgaranın kendisidir, kelime tahmininde tahminler görünür,
+ * haritada ülke adı açılır, yanlış-hangisinde üç ifade de okunur) — bu yüzden
+ * genel "cevap sızıntısı" denetimi uygulanmaz; onun yerine her şablonun kendi
+ * kod içi doğrulayıcısı (3c) çalışır.
+ */
+const V16_TEMPLATES: TemplateId[] = ['sequence', 'rank', 'wordle', 'sudoku', 'map', 'falseone']
 
 export interface PipelineOptions {
   lang?: 'tr' | 'en'
@@ -220,13 +239,163 @@ export function runValidationLayer(
     out = withItems(template, out, dedupeByKey(kept, (r) => String(r.code ?? ''), dropped, 'tekrar ülke'))
   }
 
+  /* 3c) v1.6.0: ALTI YENİ ŞABLON — her öğe KODDA doğrulanır.
+      Ortak ilke: türetilmiş alanlar (devam sayısı, sıra, tahmin renkleri,
+      sudoku çözümü, yanlışın indeksi) dosyadan/AI'dan geldiği gibi KABUL
+      EDİLMEZ; yeniden hesaplanır. Doğrulanamayan öğe GEREKÇESİYLE düşer. */
+  if (V16_TEMPLATES.includes(template as TemplateId)) {
+    const rows = rawItems(template, out) as AnyRec[]
+    const kept: AnyRec[] = []
+    rows.forEach((r, i) => {
+      switch (template as TemplateId) {
+        case 'sequence': {
+          const fixed = normalizeSequenceItem(r, i, lang)
+          if (!fixed) {
+            dropped.push(`${Array.isArray(r.numbers) ? (r.numbers as unknown[]).join(', ') : ''} [dizi doğrulanamadı]`)
+            return
+          }
+          const verdict = verifySequence(fixed.numbers)
+          if (!verdict.ok || verdict.answer === null) {
+            dropped.push(`${fixed.numbers.join(', ')} [${verdict.reason || 'belirsiz dizi'}]`)
+            return
+          }
+          if (Number(r.answer) !== verdict.answer) repaired.push(`sequence ${String(r.answer ?? '?')}→${verdict.answer}`)
+          kept.push({ ...fixed, answer: verdict.answer, rule: verdict.families.join(' · '), spoken: sequenceSpoken(fixed.numbers, lang) } as unknown as AnyRec)
+          return
+        }
+        case 'rank': {
+          const fixed = normalizeRankItem(r, i)
+          if (!fixed) {
+            dropped.push(`${String(r.prompt ?? '')} [sıralama doğrulanamadı]`)
+            return
+          }
+          const verdict = verifyRankItem(
+            fixed.prompt,
+            fixed.direction,
+            fixed.entries.map((e) => ({ label: e.label, value: e.value, display: e.display }))
+          )
+          if (!verdict.ok) {
+            dropped.push(`${fixed.prompt} [${verdict.reason}]`)
+            return
+          }
+          // dosyadaki rank değerine asla güvenilmez → kodda hesaplanan yazılır
+          if (verdict.entries.some((e, ei) => Number((fixed.entries[ei] as { rank?: unknown })?.rank) !== e.rank)) {
+            repaired.push(`rank order ${fixed.prompt}`)
+          }
+          kept.push({ ...fixed, entries: verdict.entries } as unknown as AnyRec)
+          return
+        }
+        case 'wordle': {
+          const guesses = Array.isArray(r.guesses)
+            ? (r.guesses as Array<{ word?: unknown }>).map((g) => String(g?.word ?? ''))
+            : []
+          const fixed = normalizeWordleItem(r, i)
+          if (!fixed) {
+            dropped.push(`${String(r.answer ?? '')} [kelime/tahmin doğrulanamadı]`)
+            return
+          }
+          const verdict = verifyWordleItem(fixed.answer, fixed.guesses.map((g) => g.word), fixed.category, i)
+          if (!verdict.ok || !verdict.item) {
+            dropped.push(`${fixed.answer} [${verdict.reason}]`)
+            return
+          }
+          // kategori cevabı sızdırıyorsa ipucu temizlenir (öğe düşmez)
+          let category = verdict.item.category
+          if (categoryLeak(category, verdict.item.answer)) {
+            repaired.push(`wordle category leak ${category}`)
+            category = ''
+          }
+          if (guesses.length !== verdict.item.guesses.length) repaired.push(`wordle marks ${verdict.item.answer}`)
+          kept.push({ ...verdict.item, category } as unknown as AnyRec)
+          return
+        }
+        case 'sudoku': {
+          const fixed = normalizeSudokuItem(r, i)
+          if (!fixed) {
+            dropped.push(`${Array.isArray(r.puzzle) ? (r.puzzle as unknown[]).join('') : ''} [ızgara doğrulanamadı]`)
+            return
+          }
+          const verdict = verifySudokuItem(fixed.puzzle, fixed.solution)
+          if (!verdict.ok) {
+            dropped.push(`${verdict.puzzle.join('')} [${verdict.reason}]`)
+            return
+          }
+          if (verdict.solution.join('') !== fixed.solution.join('')) repaired.push('sudoku solution recomputed')
+          kept.push({
+            id: fixed.id,
+            puzzle: verdict.puzzle,
+            solution: verdict.solution,
+            givens: verdict.puzzle.filter((v) => v !== 0).length
+          } as unknown as AnyRec)
+          return
+        }
+        case 'map': {
+          const fixed = normalizeMapItem(r, i)
+          const hit = resolveCountry(String(r.code ?? '')) ?? resolveCountry(String(r.country ?? ''))
+          if (!fixed || !hit) {
+            dropped.push(`${String(r.country ?? r.code ?? '')} [ülke çözümlenemedi]`)
+            return
+          }
+          if (!hasMapShape(hit.code)) {
+            dropped.push(`${hit.country} [siluet verisi yok]`)
+            return
+          }
+          if (mapShapeCoverage(hit.code) < MAP_MIN_COVERAGE) {
+            dropped.push(`${hit.country} [siluet tanınmayacak kadar ince]`)
+            return
+          }
+          kept.push({ id: fixed.id, code: hit.code, country: hit.country, countryEn: hit.countryEn } as unknown as AnyRec)
+          return
+        }
+        case 'falseone': {
+          const fixed = normalizeFalseOneItem(r, i)
+          if (!fixed) {
+            dropped.push(`${Array.isArray(r.statements) ? (r.statements as unknown[]).join(' / ') : ''} [ifadeler doğrulanamadı]`)
+            return
+          }
+          const verdict = verifyFalseOneItem(fixed.statements, fixed.falseIndex, fixed.correction, { id: fixed.id })
+          if (!verdict.ok || !verdict.item) {
+            dropped.push(`${fixed.statements.join(' / ')} [${verdict.reason}]`)
+            return
+          }
+          kept.push(verdict.item as unknown as AnyRec)
+          return
+        }
+        default:
+          return
+      }
+    })
+    // tekrar denetimi: şablonun kendi imzası (dizi/sıralama/kelime/ızgara/ülke/ifadeler)
+    const signatureOf = (r: AnyRec): string => {
+      switch (template as TemplateId) {
+        case 'sequence':
+          return (Array.isArray(r.numbers) ? (r.numbers as unknown[]).map((n) => String(n)).join(',') : '')
+        case 'sudoku':
+          return (Array.isArray(r.puzzle) ? (r.puzzle as unknown[]).map((n) => String(n)).join('') : '')
+        case 'wordle':
+          return String(r.answer ?? '').toLocaleUpperCase('tr-TR')
+        case 'map':
+          return String(r.code ?? '').toLocaleLowerCase('en-US')
+        case 'rank':
+          return rankItemSignature(r)
+        case 'falseone':
+          return falseOneItemSignature(r)
+        default:
+          return ''
+      }
+    }
+    const dedupeReason =
+      template === 'map' ? 'tekrar ülke' : template === 'wordle' ? 'tekrar kelime' : template === 'sudoku' ? 'tekrar ızgara' : 'tekrar'
+    out = withItems(template, out, dedupeByKey(kept, signatureOf, dropped, dedupeReason))
+  }
+
   /* 3b) v1.2.1: CEVAP SIZINTISI — ipucu/soru kendi cevabını (kök/çekim/alt
       parça) içeriyorsa öğe REDDEDİLİR (editöre/önizlemeye asla ulaşmaz).
       v1.5.0: bazı şablonlarda cevap ZATEN ekranda olmak zorundadır
       (Farklı Olanı Bul: dört kelime görünür; Eşleştir: sol sütun görünür;
       Ülkeyi Bil: cevap ülke adıdır; Hızlı İşlem: cevap sayıdır). Bu
       şablonlarda sızıntı denetimi uygulanmaz — kendi kuralları yukarıdadır. */
-  const LEAK_EXEMPT: TemplateId[] = ['odd', 'match', 'flag', 'math']
+  const LEAK_EXEMPT: TemplateId[] = ['odd', 'match', 'flag', 'math', ...V16_TEMPLATES]
   if (!LEAK_EXEMPT.includes(template as TemplateId)) {
     const rows = rawItems(template, out)
     const view = extractItems(template, out)

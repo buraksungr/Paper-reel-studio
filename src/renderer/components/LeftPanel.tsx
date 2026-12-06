@@ -196,6 +196,79 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
         <i className="dot" style={{ background: '#22C55E', width: 8, height: 8 }} />
       </span>
     )
+  },
+  /* ---------------- v1.6.0: altı yeni şablon (hepsi yerel, ₺0) ---------------- */
+  {
+    id: 'sequence',
+    name: 'Sıradaki Sayı',
+    desc: 'Sayı dizisi karolarda, sonda “?”; cevap anında yeşile döner. Yerel üretim.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 10, height: 12 }} />
+        <i style={{ width: 10, height: 12 }} />
+        <i style={{ width: 10, height: 12, background: '#22C55E' }} />
+      </span>
+    )
+  },
+  {
+    id: 'rank',
+    name: 'Büyükten Küçüğe',
+    desc: 'Satırlar karışık gelir, doğru sıraya akar. Sıra kodda hesaplanır.',
+    glyph: (
+      <span className="glyph g-col">
+        <i style={{ width: '92%' }} />
+        <i style={{ width: '70%' }} />
+        <i style={{ width: '48%', background: '#DCFCE7' }} />
+      </span>
+    )
+  },
+  {
+    id: 'wordle',
+    name: 'Kelime Tahmini',
+    desc: 'Hazır tahmin satırları yeşil/sarı/gri; son satır doğru kelimeyi açar.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 10, height: 12, background: '#22C55E' }} />
+        <i style={{ width: 10, height: 12, background: '#F4D35E' }} />
+        <i style={{ width: 10, height: 12 }} />
+      </span>
+    )
+  },
+  {
+    id: 'sudoku',
+    name: 'Mini Sudoku',
+    desc: '4×4 gazete ızgarası; boş hücreler sırayla dolar, ızgara yeşile döner.',
+    glyph: (
+      <span className="glyph" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+        <i style={{ width: 11, height: 11 }} />
+        <i style={{ width: 11, height: 11, background: '#DCFCE7' }} />
+        <i style={{ width: 11, height: 11, background: '#DCFCE7' }} />
+        <i style={{ width: 11, height: 11 }} />
+      </span>
+    )
+  },
+  {
+    id: 'map',
+    name: 'Harita Tanı',
+    desc: 'Ülke silueti baştan görünür; ipuçları damgalanır, ad açılır. Yerel veri.',
+    glyph: (
+      <span className="glyph" style={{ alignItems: 'center' }}>
+        <i style={{ width: 20, height: 18, borderRadius: '48% 52% 40% 60% / 55% 45% 60% 40%' }} />
+        <i className="dot" style={{ background: '#22C55E', width: 8, height: 8 }} />
+      </span>
+    )
+  },
+  {
+    id: 'falseone',
+    name: 'Yanlış Hangisi?',
+    desc: 'Üç kısa ifade; yanlış olan kırmızı çarpı alır, düzeltme açılır.',
+    glyph: (
+      <span className="glyph g-col">
+        <i style={{ width: '86%' }} />
+        <i style={{ width: '86%', background: '#FBE3E0' }} />
+        <i className="dot" style={{ background: '#E6392E', alignSelf: 'flex-end' }} />
+      </span>
+    )
   }
 ]
 

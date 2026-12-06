@@ -15,7 +15,7 @@ import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { partBridgeText } from '@shared/i18n'
 import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
-import { wrapBalanced } from './helpers'
+import { fitText, wrapBalanced } from './helpers'
 import { Sequence } from 'remotion'
 
 export interface DuelVideoProps {
@@ -64,6 +64,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
     value: asNumber(duel?.b?.value, 0)
   }
   const title = asString(content?.title, '') || T.duelFormat
+  const titleFit = fitText(title, { maxChars: 22, maxLines: 2, baseSize: 58, minSize: 34 })
   const compare = duel?.compare === 'lower' ? 'lower' : 'higher'
   if (!duelItems.length || !duel) {
     return <EmptyState label={T.duelFormat} hint={T.emptyDuel} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
@@ -148,7 +149,12 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
       <AbsoluteFill>
         {/* üst künye */}
         <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 58, lineHeight: 0.9 }}>{title}</div>
+          {/* v1.6.0: uzun başlık künyeyi taşırır → punto küçülür, 2 satır, "…" */}
+          <div style={{ ...display, fontSize: titleFit.fontSize, lineHeight: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+            {titleFit.lines.map((l, i) => (
+              <div key={i}>{l}</div>
+            ))}
+          </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {duelItems.length}
           </div>
@@ -252,6 +258,12 @@ const QuestionPlate: React.FC<{ text: string }> = ({ text }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const s = spring({ frame, fps, config: { damping: 20, mass: 0.7 } })
+  /**
+   * v1.6.0: SABİT PLAKA — uzun soru metni plakayı BÜYÜTMEZ. Punto otomatik
+   * küçülür (52 → 30), en fazla 3 satır yazılır, kalanı "…" ile kısaltılır.
+   * Böylece plaka hiçbir zaman altındaki düello kartlarıyla çakışmaz.
+   */
+  const fit = fitText(text, { maxChars: 24, maxLines: 3, baseSize: 52, minSize: 30 })
   return (
     <div
       style={{
@@ -260,12 +272,17 @@ const QuestionPlate: React.FC<{ text: string }> = ({ text }) => {
         border: `7px solid ${COLORS.ink}`,
         boxShadow: `12px 12px 0 ${COLORS.ink}`,
         padding: '34px 36px',
+        height: 264,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
         transform: `translateY(${interpolate(s, [0, 1], [26, 0])}px)`,
         opacity: Math.max(0.001, s)
       }}
     >
-      <div style={{ ...display, fontSize: 52, lineHeight: 1.12 }}>
-        {wrapBalanced(text, 24).map((l, i) => (
+      <div style={{ ...display, fontSize: fit.fontSize, lineHeight: 1.12, textAlign: 'center', width: '100%', overflowWrap: 'anywhere' }}>
+        {fit.lines.map((l, i) => (
           <div key={i}>{l}</div>
         ))}
       </div>
@@ -307,10 +324,26 @@ const DuelCard: React.FC<{
   const win = phase === 'reveal' && isWinner
   const lose = phase === 'reveal' && !isWinner
 
+  /**
+   * v1.6.0: KART BOYUTU SABİTTİR (439 × 700 px). Uzun ad/değer metni kartı
+   * BÜYÜTMEZ ve komşu kartın üstüne TAŞMAZ:
+   *  • punto otomatik küçülür (ad 48→26, değer 92→34) — alt sınırın altına inilmez
+   *  • metin en fazla 2 satıra sarılır
+   *  • sığmayan kısım kesilmez, "…" ile kısaltılır
+   *  • her blok SABİT yükseklik alır → kazanan etiketi açılınca düzen kaymaz
+   * Şablondan yüklenen düellolar ile yapay zekâ üretimi düellolar aynı
+   * bileşeni kullandığı için birebir aynı görünür.
+   */
+  const labelFit = fitText(label || side, { maxChars: 14, maxLines: 2, baseSize: 48, minSize: 26 })
+  const valueFit = fitText(displayText, { maxChars: 8, maxLines: 2, baseSize: 92, minSize: 34 })
+
   return (
     <div
       style={{
         flex: 1,
+        minWidth: 0,
+        width: '50%',
+        height: '100%',
         boxSizing: 'border-box',
         backgroundColor: win ? COLORS.green : COLORS.white,
         border: `7px solid ${COLORS.ink}`,
@@ -319,8 +352,8 @@ const DuelCard: React.FC<{
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 26,
-        padding: 30,
+        gap: 20,
+        padding: '56px 24px 26px',
         opacity: s * (lose ? 0.45 : 1),
         transform: `translateY(${interpolate(s, [0, 1], [70, 0])}px)${win ? ` scale(${interpolate(valueSpring, [0, 1], [1, 1.03])})` : ''}`,
         position: 'relative',
@@ -344,40 +377,90 @@ const DuelCard: React.FC<{
       >
         {side}
       </div>
+      {/* AD BLOĞU — sabit 190 px, en fazla 2 satır */}
       <div
         style={{
-          ...display,
-          fontSize: label.length > 22 ? 40 : 48,
-          lineHeight: 1.08,
-          textAlign: 'center',
-          color: win ? COLORS.white : COLORS.ink
-        }}
-      >
-        {wrapBalanced(label || side, 14).map((l, i) => (
-          <div key={i}>{l}</div>
-        ))}
-      </div>
-      <div
-        style={{
-          ...display,
-          fontSize: 92,
-          lineHeight: 1,
-          color: win ? COLORS.white : COLORS.ink,
-          opacity: phase === 'reveal' ? valueSpring : 0,
-          transform: `scale(${interpolate(valueSpring, [0, 1], [1.5, 1])})`,
-          borderTop: `5px solid ${win ? COLORS.white : COLORS.ink}`,
-          paddingTop: 18,
+          height: 190,
           width: '100%',
-          textAlign: 'center'
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden'
         }}
       >
-        {phase === 'reveal' ? displayText : ''}
+        <div
+          style={{
+            ...display,
+            fontSize: labelFit.fontSize,
+            lineHeight: 1.1,
+            textAlign: 'center',
+            width: '100%',
+            overflowWrap: 'anywhere',
+            color: win ? COLORS.white : COLORS.ink
+          }}
+        >
+          {labelFit.lines.map((l, i) => (
+            <div key={i}>{l}</div>
+          ))}
+        </div>
       </div>
-      {win ? (
-        <div style={{ ...sans, fontWeight: 800, fontSize: 26, letterSpacing: '0.2em', color: COLORS.white, opacity: valueSpring }}>
+      {/* DEĞER BLOĞU — sabit 200 px, reveal'de açılır (yer ayrılmış) */}
+      <div
+        style={{
+          height: 200,
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderTop: `5px solid ${win ? COLORS.white : COLORS.ink}`,
+          paddingTop: 14,
+          boxSizing: 'border-box',
+          overflow: 'hidden'
+        }}
+      >
+        <div
+          style={{
+            ...display,
+            fontSize: valueFit.fontSize,
+            lineHeight: 1.05,
+            textAlign: 'center',
+            width: '100%',
+            overflowWrap: 'anywhere',
+            color: win ? COLORS.white : COLORS.ink,
+            opacity: phase === 'reveal' ? valueSpring : 0,
+            transform: `scale(${interpolate(valueSpring, [0, 1], [1.35, 1])})`
+          }}
+        >
+          {phase === 'reveal'
+            ? valueFit.lines.map((l, i) => <div key={i}>{l}</div>)
+            : ['\u00a0', '\u00a0'].map((l, i) => <div key={i}>{l}</div>)}
+        </div>
+      </div>
+      {/* KAZANAN ETİKETİ — yer her zaman ayrılmış (opacity ile görünür) */}
+      <div
+        style={{
+          height: 34,
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden'
+        }}
+      >
+        <div
+          style={{
+            ...sans,
+            fontWeight: 800,
+            fontSize: 24,
+            letterSpacing: '0.18em',
+            color: COLORS.white,
+            whiteSpace: 'nowrap',
+            opacity: win ? valueSpring : 0
+          }}
+        >
           {winnerLabel}
         </div>
-      ) : null}
+      </div>
     </div>
   )
 }

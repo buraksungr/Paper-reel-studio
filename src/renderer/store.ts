@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { channelFor, hostLines } from '@shared/i18n'
 import { defaultEdgeVoice } from '@shared/voices'
-import type { AppSettings, AnyProjectContent, Difficulty, ArrowwordProjectContent, ClueProjectContent, CrosswordProjectContent, DuelProjectContent, OrderProjectContent, PassaparolaProjectContent, QuizProjectContent, RenderProgressEvent, SettingsPatch, ShellProjectContent, TemplateId, QuizQuestion, QuizOption, CrosswordClue, DuelItem, OrderItem, OrderEntry, ShellRound, ClueItem, ArrowEntry, PassaparolaRound, ProverbProjectContent, MythProjectContent, OddProjectContent, MathProjectContent, AnagramProjectContent, MatchProjectContent, FlagProjectContent, ProverbItem, MythItem, OddItem, MathItem, AnagramItem, MatchItem, FlagItem, SyncedAudio, VoiceClipKind, ElementOffsets, VoiceLock } from '@shared/types'
+import type { AppSettings, AnyProjectContent, Difficulty, ArrowwordProjectContent, ClueProjectContent, CrosswordProjectContent, DuelProjectContent, OrderProjectContent, PassaparolaProjectContent, QuizProjectContent, RenderProgressEvent, SettingsPatch, ShellProjectContent, TemplateId, QuizQuestion, QuizOption, CrosswordClue, DuelItem, OrderItem, OrderEntry, ShellRound, ClueItem, ArrowEntry, PassaparolaRound, ProverbProjectContent, MythProjectContent, OddProjectContent, MathProjectContent, AnagramProjectContent, MatchProjectContent, FlagProjectContent, ProverbItem, MythItem, OddItem, MathItem, AnagramItem, MatchItem, FlagItem, SequenceProjectContent, RankProjectContent, WordleProjectContent, SudokuProjectContent, MapProjectContent, FalseOneProjectContent, SequenceItem, RankItem, RankEntry, WordleItem, SudokuItem, MapItem, FalseOneItem, SyncedAudio, VoiceClipKind, ElementOffsets, VoiceLock } from '@shared/types'
 import { TEMPLATE_IDS } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
@@ -19,7 +19,14 @@ import {
   SAMPLE_PASSAPAROLA,
   SAMPLE_PROVERB,
   SAMPLE_QUIZ,
-  SAMPLE_SHELL
+  SAMPLE_SHELL,
+  // v1.6.0 — altı yeni şablon
+  SAMPLE_SEQUENCE,
+  SAMPLE_RANK,
+  SAMPLE_WORDLE,
+  SAMPLE_SUDOKU,
+  SAMPLE_MAP,
+  SAMPLE_FALSE_ONE
 } from '@shared/demo'
 import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
@@ -27,6 +34,13 @@ import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellRoundChain } from '@shared/shell'
 import { generateMathItems, numberToEnglish, numberToTurkish, spokenForExpression } from '@shared/mathGen'
 import { generateFlagItems, resolveCountry } from '@shared/flags'
+/* v1.6.0 — altı yeni şablonun ÜRETİCİLERİ (hepsi yerel: API/internet YOK, ₺0) */
+import { generateSequenceItems } from '@shared/sequence'
+import { generateRankItems, rankItemSignature, rankOrder } from '@shared/rank'
+import { generateWordleItems, wordleUpper } from '@shared/wordle'
+import { generateSudokuItems } from '@shared/sudoku'
+import { generateMapItems } from '@shared/mapGame'
+import { generateFalseOneItems, falseOneItemSignature } from '@shared/falseOne'
 import { clampCountryClues, countryClueSpeechText, countryCluesFor } from '@shared/countryClues'
 import { fallbackProverbItems } from '@shared/proverbs'
 import { TEMPLATE_META, defaultCountFor, isLocalTemplate } from '@shared/templateMeta'
@@ -114,6 +128,13 @@ export interface ContentSlots {
   anagram: AnagramProjectContent
   match: MatchProjectContent
   flag: FlagProjectContent
+  /* v1.6.0 — altı yeni şablon (kendi yuvasında izole) */
+  sequence: SequenceProjectContent
+  rank: RankProjectContent
+  wordle: WordleProjectContent
+  sudoku: SudokuProjectContent
+  map: MapProjectContent
+  falseone: FalseOneProjectContent
 }
 
 interface StudioState extends ContentSlots {
@@ -202,6 +223,13 @@ interface StudioState extends ContentSlots {
   setAnagram: (c: AnagramProjectContent) => void
   setMatch: (c: MatchProjectContent) => void
   setFlag: (c: FlagProjectContent) => void
+  /* v1.6.0 — altı yeni şablonun setter'ları */
+  setSequence: (c: SequenceProjectContent) => void
+  setRank: (c: RankProjectContent) => void
+  setWordle: (c: WordleProjectContent) => void
+  setSudoku: (c: SudokuProjectContent) => void
+  setMap: (c: MapProjectContent) => void
+  setFalseOne: (c: FalseOneProjectContent) => void
   /**
    * v1.5.0: YEREL üretim (API/internet yok) — Hızlı İşlem ve Ülkeyi Bil.
    * Atasözü için de yerel YEDEK liste bu yoldan doldurulur (AI hata verirse).
@@ -329,7 +357,14 @@ function slotPick(s: StudioState): ContentSlots {
     math: s.math,
     anagram: s.anagram,
     match: s.match,
-    flag: s.flag
+    flag: s.flag,
+    // v1.6.0 — altı yeni şablon
+    sequence: s.sequence,
+    rank: s.rank,
+    wordle: s.wordle,
+    sudoku: s.sudoku,
+    map: s.map,
+    falseone: s.falseone
   }
 }
 
@@ -374,6 +409,19 @@ export function rawSlotFor(state: SlotsOnly): AnyProjectContent {
         return state.match
       case 'flag':
         return state.flag
+      // v1.6.0 — altı yeni şablon
+      case 'sequence':
+        return state.sequence
+      case 'rank':
+        return state.rank
+      case 'wordle':
+        return state.wordle
+      case 'sudoku':
+        return state.sudoku
+      case 'map':
+        return state.map
+      case 'falseone':
+        return state.falseone
       default:
         return state.quiz
   }
@@ -620,6 +668,93 @@ export function voiceItemsFor(
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(country, lang), lang }))
     })
+  } else if (state.template === 'sequence') {
+    // v1.6.0 SIRADAKİ SAYI: dizi OKUNUŞUYLA söylenir ("iki, dört, altı"),
+    // ardından kısa soru; cevap anında YALNIZCA sayı (doğru okunuşla).
+    asArray<SequenceItem>(state.sequence?.items).forEach((r, i) => {
+      const base = `sq${i + 1}`
+      const numbers = asArray<unknown>(r?.numbers as unknown).map((n) => Number(n)).filter((n) => Number.isFinite(n))
+      const say = (n: number) => (en ? numberToEnglish(n) : numberToTurkish(n))
+      const spoken = String(r?.spoken ?? '').trim() || numbers.map(say).join(en ? ', ' : ', ')
+      push(`${base}-question`, 'question', `${spoken}. ${H.sequenceAsk}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', `${say(Number(r?.answer ?? 0))}.`)
+    })
+  } else if (state.template === 'rank') {
+    // v1.6.0 BÜYÜKTEN KÜÇÜĞE SIRALA: yönerge + YÖN okunur; cevap anında doğru
+    // sıra KODDA hesaplanmış hâliyle sayılır (satır adları sırayla).
+    asArray<RankItem>(state.rank?.items).forEach((r, i) => {
+      const base = `rk${i + 1}`
+      const desc = String(r?.direction ?? 'desc') !== 'asc'
+      push(`${base}-question`, 'question', `${String(r?.prompt ?? '').trim()} ${H.rankDirectionVoice(desc)}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const entries = asArray<RankEntry>(r?.entries as unknown)
+      // doğru sıra KODDA hesaplanır (dosyadaki rank değerine güvenilmez)
+      const ranks =
+        rankOrder(
+          entries.map((e) => Number(e?.value ?? 0)),
+          desc ? 'desc' : 'asc'
+        ) ?? entries.map((_, i) => i + 1)
+      const ordered = entries
+        .map((e, i) => ({ e, rank: ranks[i] ?? i + 1 }))
+        .sort((a, b) => a.rank - b.rank)
+      const said = ordered
+        .map(({ e, rank }) => {
+          const display = String(e?.display ?? '').trim()
+          return `${rank}. ${String(e?.label ?? '').trim()}${display ? `, ${display}` : ''}.`
+        })
+        .join(' ')
+      push(`${base}-answer`, 'answer', said)
+    })
+  } else if (state.template === 'wordle') {
+    // v1.6.0 KELİME TAHMİNİ: ekrandaki hazır tahminler sırayla okunur (kategori
+    // OKUNMAZ); cevap anında YALNIZCA kelime normal yazımla söylenir.
+    asArray<WordleItem>(state.wordle?.items).forEach((r, i) => {
+      const base = `wd${i + 1}`
+      const guesses = asArray<{ word?: unknown }>(r?.guesses as unknown)
+        .map((g) => sentenceCase(String(g?.word ?? ''), lang))
+        .filter(Boolean)
+      if (guesses.length) push(`${base}-question`, 'question', `${guesses.map((w) => `${w}.`).join(' ')} ${H.wordleAsk}`)
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      push(`${base}-answer`, 'answer', `${sentenceCase(String(r?.answer ?? ''), lang)}.`)
+    })
+  } else if (state.template === 'sudoku') {
+    // v1.6.0 MİNİ SUDOKU: ÖĞE BAŞINA KONUŞMA YOKTUR — ızgara görseldir, süre
+    // animasyondan hesaplanır. Yalnızca ilk öğede kısa çağrı (beğen/takip) ve
+    // ortak kapanış üretilir; böylece kavram şeridi + kapanış da çalar.
+    const rows = asArray<SudokuItem>(state.sudoku?.items)
+    if (rows.length > 0) push('sd1-cta', 'cta', H.cta)
+  } else if (state.template === 'map') {
+    // v1.6.0 HARİTA TANI: Ülkeyi Bil ile AYNI akış — ipuçları varsayılan
+    // olarak konuşulmaz ("İpuçlarını da seslendir" açıkken tek klipte okunur),
+    // cevap anında YALNIZCA ülke adı söylenir.
+    const clueVoice = state.settings?.voice?.flagClueVoice === true
+    const clueCount = clampCountryClues(state.settings?.render?.countryClues)
+    const clueDifficulty = String((state.map as { introDifficulty?: string } | undefined)?.introDifficulty ?? 'medium')
+    asArray<MapItem>(state.map?.items).forEach((r, i) => {
+      const base = `mp${i + 1}`
+      if (clueVoice) {
+        const clues = countryCluesFor(r, clueDifficulty, en ? 'en' : 'tr', clueCount)
+        push(`${base}-question`, 'question', countryClueSpeechText(clues, en ? 'en' : 'tr'))
+      }
+      if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
+      const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
+      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(country, lang), lang }))
+    })
+  } else if (state.template === 'falseone') {
+    // v1.6.0 YANLIŞ HANGİSİ?: üç ifade sırayla okunur; cevap anında YALNIZCA
+    // harf söylenir ("C."). Düzeltme cümlesi SESLENDİRİLMEZ (yalnızca ekran).
+    const LETTERS3 = ['A', 'B', 'C']
+    asArray<FalseOneItem>(state.falseone?.items).forEach((r, i) => {
+      const base = `fo${i + 1}`
+      const statements = asArray<unknown>(r?.statements as unknown).map((x) => String(x ?? '').trim()).filter(Boolean)
+      if (statements.length) {
+        push(`${base}-question`, 'question', `${statements.map((x) => `${x}.`).join(' ')} ${H.falseOneAsk}`)
+      }
+      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      const falseIndex = Math.max(0, Math.min(statements.length - 1, Math.round(Number(r?.falseIndex ?? 0))))
+      push(`${base}-answer`, 'answer', H.falseOneAnswer(LETTERS3[falseIndex] ?? 'A'))
+    })
   } else {
     // v1.4.0 ÜNLÜ TANI SESLENDİRME AKIŞI:
     //  - ipucu KONUŞULMAZ (k*-question klibi yok; görsel akış aynı kalır,
@@ -637,7 +772,12 @@ export function voiceItemsFor(
   // Kapanış ekranı ("NE KADAR BİLDİN?") artık sessiz değil; süre bu klibin
   // gerçek uzunluğuna (+0.4 sn) senkronlanır (shared/timeline outroFramesFor).
   // v1.4.0: Ünlü Tanı kapanışı kendi cümlesini kullanır ("Sen kaç tanesini bildin?")
-  if (items.length > 0) push('outro', 'outro', state.template === 'clue' || state.template === 'flag' ? H.clueOutro : H.outro)
+  if (items.length > 0)
+    push(
+      'outro',
+      'outro',
+      state.template === 'clue' || state.template === 'flag' || state.template === 'map' ? H.clueOutro : H.outro
+    )
 
   // v1.4.1: PARÇA SONU GEÇİŞ KONUŞMALARI — video 2+ parçaya bölünüyorsa
   // ara parçaların kapanışı kendi klibinden konuşulur ('outro-part2',
@@ -883,6 +1023,13 @@ export const useStudio = create<StudioState>((set, get) => ({
   anagram: { ...clone(SAMPLE_ANAGRAM), audio: {} },
   match: { ...clone(SAMPLE_MATCH), audio: {} },
   flag: { ...clone(SAMPLE_FLAG), audio: {} },
+  // v1.6.0: yeni şablonlar da örnek içerikle açılır (kullanıcı ayar yapmadan önizleyebilir)
+  sequence: { ...clone(SAMPLE_SEQUENCE), audio: {} },
+  rank: { ...clone(SAMPLE_RANK), audio: {} },
+  wordle: { ...clone(SAMPLE_WORDLE), audio: {} },
+  sudoku: { ...clone(SAMPLE_SUDOKU), audio: {} },
+  map: { ...clone(SAMPLE_MAP), audio: {} },
+  falseone: { ...clone(SAMPLE_FALSE_ONE), audio: {} },
   synthByTemplate: emptySynthMap(),
   revisionByTemplate: emptyRevisionMap(),
   audioEpoch: 0,
@@ -1004,6 +1151,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       anagram: { ...clone(SAMPLE_ANAGRAM), audio: {} },
       match: { ...clone(SAMPLE_MATCH), audio: {} },
       flag: { ...clone(SAMPLE_FLAG), audio: {} },
+      sequence: { ...clone(SAMPLE_SEQUENCE), audio: {} },
+      rank: { ...clone(SAMPLE_RANK), audio: {} },
+      wordle: { ...clone(SAMPLE_WORDLE), audio: {} },
+      sudoku: { ...clone(SAMPLE_SUDOKU), audio: {} },
+      map: { ...clone(SAMPLE_MAP), audio: {} },
+      falseone: { ...clone(SAMPLE_FALSE_ONE), audio: {} },
       synthByTemplate: emptySynthMap(),
       revisionByTemplate: emptyRevisionMap(),
       scriptByTemplate: {},
@@ -1075,6 +1228,25 @@ export const useStudio = create<StudioState>((set, get) => ({
       case 'flag':
         get().setFlag(next as unknown as FlagProjectContent)
         break
+      /* v1.6.0 — altı yeni şablon */
+      case 'sequence':
+        get().setSequence(next as unknown as SequenceProjectContent)
+        break
+      case 'rank':
+        get().setRank(next as unknown as RankProjectContent)
+        break
+      case 'wordle':
+        get().setWordle(next as unknown as WordleProjectContent)
+        break
+      case 'sudoku':
+        get().setSudoku(next as unknown as SudokuProjectContent)
+        break
+      case 'map':
+        get().setMap(next as unknown as MapProjectContent)
+        break
+      case 'falseone':
+        get().setFalseOne(next as unknown as FalseOneProjectContent)
+        break
     }
   },
   /* v1.5.0 — yeni şablon setter'ları (yalnızca kendi yuvasına yazar) */
@@ -1085,6 +1257,13 @@ export const useStudio = create<StudioState>((set, get) => ({
   setAnagram: (anagram) => set(bumpPatch('anagram', { anagram })),
   setMatch: (match) => set(bumpPatch('match', { match })),
   setFlag: (flag) => set(bumpPatch('flag', { flag })),
+  /* v1.6.0 — yeni şablon setter'ları (yalnızca kendi yuvasına yazar) */
+  setSequence: (sequence) => set(bumpPatch('sequence', { sequence })),
+  setRank: (rank) => set(bumpPatch('rank', { rank })),
+  setWordle: (wordle) => set(bumpPatch('wordle', { wordle })),
+  setSudoku: (sudoku) => set(bumpPatch('sudoku', { sudoku })),
+  setMap: (map) => set(bumpPatch('map', { map })),
+  setFalseOne: (falseone) => set(bumpPatch('falseone', { falseone })),
   /**
    * Sunucu scripti satırını düzenler (yalnızca aktif şablon). Boş metin
    * satırı otomatik üretime geri döndürür.
@@ -1164,8 +1343,9 @@ export const useStudio = create<StudioState>((set, get) => ({
     // tekrar önleme: Kullanıldı geçmişi + mevcut öğeler + oturum listesi
     const usedEntries = get().usedHistory
     const usedKeys = usedEntries.map((e) => e.key)
+    // v1.6.0: Ülkeyi Bil ve Harita Tanı ülke KODUYLA tekrar önler
     const avoidCodes =
-      template === 'flag'
+      template === 'flag' || template === 'map'
         ? [
             ...usedEntries.map((e) => e.key),
             ...usedEntries.map((e) => e.qKey),
@@ -1175,6 +1355,36 @@ export const useStudio = create<StudioState>((set, get) => ({
             .map((v) => resolveCountry(String(v))?.code ?? '')
             .filter(Boolean)
         : []
+    /**
+     * v1.6.0: imzayla tekrar önleyen şablonlar. Her üretici kendi imzasını
+     * bekler (dizi → "2,4,6,8", sudoku → "12030…", kelime → büyük harfli
+     * cevap, sıralama/yanlış-hangisi → sıralı parça imzası).
+     */
+    const avoidSignatures: string[] = (() => {
+      const raw = rawItems(template, current)
+      const rows = raw.map((row) => row as Record<string, unknown>)
+      const fromView = [
+        ...currentView.map((v) => `${v.text} ${v.answer ?? ''}`),
+        ...(get().recentTexts[template] ?? [])
+      ]
+      switch (template) {
+        case 'sequence':
+          return [...rows.map((r) => asArray<unknown>(r.numbers).map((n) => String(n)).join(',')), ...fromView]
+        case 'sudoku':
+          return [...rows.map((r) => asArray<unknown>(r.puzzle).map((n) => String(n)).join('')), ...fromView]
+        case 'wordle':
+          return [
+            ...rows.map((r) => wordleUpper(String(r.answer ?? ''))),
+            ...fromView.map((v) => wordleUpper(v))
+          ]
+        case 'rank':
+          return [...rows.map((r) => rankItemSignature(r)), ...usedKeys]
+        case 'falseone':
+          return [...rows.map((r) => falseOneItemSignature(r)), ...usedKeys]
+        default:
+          return usedKeys
+      }
+    })()
     const seed = Date.now() % 99991
 
     let freshRows: Array<Record<string, unknown> & { id: string }> = []
@@ -1192,6 +1402,54 @@ export const useStudio = create<StudioState>((set, get) => ({
         items.length < want
           ? `Katalog tükendi: ${items.length} benzersiz ülke üretildi (tekrar eden ülke eklenmedi).`
           : `Yerel üretim: ${items.length} ülke (paket içi bayrak + olgu tablosu, API çağrısı yok).`
+    } else if (template === 'sequence') {
+      // v1.6.0: sayı dizisi KODDA üretilir ve TÜM kural aileleriyle doğrulanır
+      const items: SequenceItem[] = generateSequenceItems(want, difficulty, avoidSignatures, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Yerel üretim: ${items.length} dizi üretildi (tek doğru devamı olmayan dizi eklenmedi).`
+          : `Yerel üretim: ${items.length} sayı dizisi (kodda doğrulandı, API çağrısı yok).`
+    } else if (template === 'rank') {
+      // v1.6.0: sıra KODDA hesaplanır; yakın beraberlik içeren kayıt reddedilir
+      const items: RankItem[] = generateRankItems(want, difficulty, avoidSignatures, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Havuz tükendi: ${items.length} sıralama üretildi (belirsiz sıralama eklenmedi).`
+          : `Yerel üretim: ${items.length} sıralama (sıra kodda hesaplandı, API çağrısı yok).`
+    } else if (template === 'wordle') {
+      // v1.6.0: tahminler cevap kelimeyi TEK ANLAMLI belirler; değilse reddedilir
+      const items: WordleItem[] = generateWordleItems(want, difficulty, avoidSignatures, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Sözlük tükendi: ${items.length} bulmaca üretildi (belirsiz tahmin zinciri eklenmedi).`
+          : `Yerel üretim: ${items.length} kelime bulmacası (tahminler kodda çözüldü, API çağrısı yok).`
+    } else if (template === 'sudoku') {
+      // v1.6.0: her bulmacanın TEK çözümü olduğu kodda kanıtlanır
+      const items: SudokuItem[] = generateSudokuItems(want, difficulty, avoidSignatures, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Yerel üretim: ${items.length} bulmaca üretildi (çok çözümlü bulmaca eklenmedi).`
+          : `Yerel üretim: ${items.length} mini sudoku (tek çözüm kodda kanıtlandı, API çağrısı yok).`
+    } else if (template === 'map') {
+      // v1.6.0: siluet pakete gömülüdür (world-atlas/Natural Earth, kamu malı)
+      const items: MapItem[] = generateMapItems(want, difficulty, avoidCodes, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Katalog tükendi: ${items.length} benzersiz ülke üretildi (tekrar eden ülke eklenmedi).`
+          : `Yerel üretim: ${items.length} ülke silueti (paket içi harita verisi, API çağrısı yok).`
+    } else if (template === 'falseone') {
+      // v1.6.0: ifadeler elle denetlenmiş havuzdan gelir; yasaklı konu reddedilir
+      const items: FalseOneItem[] = generateFalseOneItems(want, difficulty, avoidSignatures, seed)
+      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
+      notice =
+        items.length < want
+          ? `Havuz tükendi: ${items.length} soru üretildi (tekrar eden kayıt eklenmedi).`
+          : `Yerel üretim: ${items.length} yanlış-hangisi sorusu (denetlenmiş havuz, API çağrısı yok).`
     } else if (template === 'proverb') {
       const usedProverbs = new Set(
         [...usedKeys, ...currentView.map((v) => v.text), ...(get().recentTexts[template] ?? [])].map((v) =>
@@ -1246,8 +1504,9 @@ export const useStudio = create<StudioState>((set, get) => ({
   generate: async (topic, count) => {
     const { template, difficulty } = get()
     // v1.5.0: Hızlı İşlem + Ülkeyi Bil TAMAMEN YERELDİR (0 API çağrısı, ₺0).
+    // v1.6.0: altı yeni şablon da yereldir → AI zincirine HİÇ girmez.
     // Atasözü de AI zinciri tükenirse çevrimdışı listeye düşer (aşağıda).
-    if (template === 'math' || template === 'flag') {
+    if (isLocalTemplate(template) && template !== 'proverb') {
       get().generateLocal(count, difficulty)
       return
     }
@@ -1473,8 +1732,10 @@ export const useStudio = create<StudioState>((set, get) => ({
         const missing = alpha.filter((l) => !covered.has(normalizeKey(l).charAt(0)))
         if (missing.length > 0) missingNote = ` · Eksik harfler: ${missing.join(' ')} (AI tamamlaması için Üret)`
       }
+      // v1.6.0: atlanan satırlar SESSİZCE düşmez — gerekçeleri gösterilir
+      const issueNote = built.issues && built.issues.length > 0 ? ` · ${built.issues.slice(0, 3).join(' ')}${built.issues.length > 3 ? ` (+${built.issues.length - 3} satır daha)` : ''}` : ''
       set({
-        toast: `Template yüklendi: ${built.accepted} öğe (${built.template})${built.skipped > 0 ? `, ${built.skipped} bozuk/boş satır atlandı` : ''}${composed.pinnedKept > 0 ? `, ${composed.pinnedKept} sabitli öğe korundu` : ''}${missingNote}.`
+        toast: `Template yüklendi: ${built.accepted} öğe (${built.template})${built.skipped > 0 ? `, ${built.skipped} bozuk/boş satır atlandı` : ''}${composed.pinnedKept > 0 ? `, ${composed.pinnedKept} sabitli öğe korundu` : ''}${missingNote}${issueNote}.`
       })
       if (get().settings.voice.enabled) await get().synthesize()
     } catch (err) {

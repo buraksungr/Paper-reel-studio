@@ -23,9 +23,21 @@ import type {
   QuizContent,
   ShellContent,
   ThemeSettings
+,
+  SequenceContent,
+  RankContent,
+  WordleContent,
+  SudokuContent,
+  MapContent,
+  FalseOneContent
 } from './types'
 import { scrambleWord } from './anagram'
 import { spokenForExpression } from './mathGen'
+import { generateSequenceItems } from './sequence'
+import { generateRankItems } from './rank'
+import { generateWordleItems } from './wordle'
+import { generateSudokuItems } from './sudoku'
+import { generateFalseOneItems } from './falseOne'
 import { COLORS, VIDEO } from './theme'
 import { DEFAULT_RENDER } from './timeline'
 
@@ -326,6 +338,56 @@ export const SAMPLE_FLAG: FlagContent = {
     { id: 'fl3', code: 'br', country: 'Brezilya', countryEn: 'Brazil', effect: 'zoom' },
     { id: 'fl4', code: 'no', country: 'Norveç', countryEn: 'Norway', effect: 'halftone' }
   ]
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.6.0 — altı yeni şablonun örnek içeriği                           */
+/*                                                                     */
+/* Örnekler YEREL ÜRETİCİLERDEN deterministik tohumlarla türetilir:     */
+/* böylece demo içeriği de üretimle AYNI doğrulama kapılarından geçer   */
+/* (tek anlamlı dizi, kodda hesaplanan sıra, tek çözümlü sudoku,        */
+/* benzersiz belirlenen kelime, doğrulanmış ifadeler).                  */
+/* ------------------------------------------------------------------ */
+
+/** Sıradaki Sayı — cevap kodda hesaplanır, belirsiz dizi örnek olamaz */
+export const SAMPLE_SEQUENCE: SequenceContent = {
+  title: 'SIRADAKİ SAYI',
+  items: generateSequenceItems(4, 'medium', [], 20260101)
+}
+
+/** Büyükten Küçüğe Sırala — sıra kodda hesaplanır (yakın beraberlik düşer) */
+export const SAMPLE_RANK: RankContent = {
+  title: 'BÜYÜKTEN KÜÇÜĞE',
+  items: generateRankItems(3, 'medium', [], 20260102)
+}
+
+/** Kelime Tahmini — renkler ve tek anlamlılık kodda hesaplanır */
+export const SAMPLE_WORDLE: WordleContent = {
+  title: 'KELİME TAHMİNİ',
+  items: generateWordleItems(4, 'medium', [], 20260103)
+}
+
+/** Mini Sudoku — çözümün tek olduğu kanıtlanmış bulmacalar */
+export const SAMPLE_SUDOKU: SudokuContent = {
+  title: 'MİNİ SUDOKU',
+  items: generateSudokuItems(3, 'medium', [], 20260104)
+}
+
+/** Harita Tanı — silueti pakette gömülü, tanınabilir ülkeler */
+export const SAMPLE_MAP: MapContent = {
+  title: 'HARİTA TANI',
+  items: [
+    { id: 'mp1', code: 'tr', country: 'Türkiye', countryEn: 'Turkey' },
+    { id: 'mp2', code: 'it', country: 'İtalya', countryEn: 'Italy' },
+    { id: 'mp3', code: 'jp', country: 'Japonya', countryEn: 'Japan' },
+    { id: 'mp4', code: 'no', country: 'Norveç', countryEn: 'Norway' }
+  ]
+}
+
+/** Yanlış Hangisi? — ifadeler doğrulanmış havuzdan, yanlış konumu karma */
+export const SAMPLE_FALSE_ONE: FalseOneContent = {
+  title: 'YANLIŞ HANGİSİ?',
+  items: generateFalseOneItems(4, 'medium', [], 20260105)
 }
 
 export const DEFAULT_THEME: ThemeSettings = {

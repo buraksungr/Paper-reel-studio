@@ -78,4 +78,31 @@ export {
   spellTld,
   FALLBACK_CLUE_TYPES
 } from '../../../src/shared/countryClues'
+// v1.6.0: ALTI YENİ ŞABLON — üretici/doğrulayıcı modüller + harita siluetleri
+export * from '../../../src/shared/sequence'
+export * from '../../../src/shared/rank'
+export * from '../../../src/shared/wordle'
+export {
+  WORDLE_ALPHABET,
+  WORDLE_WORDS,
+  WORDLE_BY_CATEGORY,
+  WORDLE_CATEGORY_BY_WORD
+} from '../../../src/shared/wordleWords'
+export * from '../../../src/shared/sudoku'
+export * from '../../../src/shared/mapGame'
+export {
+  MAP_SILHOUETTE_BOX,
+  mapShapeCodes,
+  hasMapShape,
+  mapShapeFor,
+  decodeMapPath,
+  mapShapeRings,
+  mapShapeSvgPath,
+  mapShapeCoverage,
+  mapPlayableCodes
+} from '../../../src/shared/mapShapes'
+export { MAP_SOURCE_VERSION, MAP_SOURCE_RETRIEVED, MAP_BOX, MAP_SHAPES } from '../../../src/shared/mapShapesData'
+export * from '../../../src/shared/falseOne'
+export { FALSE_ONE_SEEDS } from '../../../src/shared/falseOneData'
+export { RANK_SEEDS, RANK_DATA_SOURCES, RANK_DATA_RETRIEVED } from '../../../src/shared/rankData'
 export { voiceItemsFor, mixedVoiceKeysFor } from '../../../src/renderer/store'

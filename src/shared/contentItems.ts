@@ -7,6 +7,9 @@
  *
  * v1.5.0: yedi yeni şablonun hepsi `items` alanını kullanır
  * (proverb, myth, odd, math, anagram, match, flag).
+ *
+ * v1.6.0: altı yeni şablon da `items` alanını kullanır
+ * (sequence, rank, wordle, sudoku, map, falseone).
  */
 import type { AnyProjectContent, TemplateId } from './types'
 
@@ -90,6 +93,51 @@ export function extractItems(template: TemplateId | string, content: AnyProjectC
         text: String(r.country ?? ''),
         answer: String(r.country ?? '')
       }))
+    /* -------- v1.6.0: altı yeni şablon (hepsi yerel üretim) -------- */
+    case 'sequence':
+      return arr(content, 'items').map((r) => ({
+        id: String(r.id ?? ''),
+        text: Array.isArray(r.numbers) ? (r.numbers as unknown[]).map((n) => String(n)).join(', ') : '',
+        answer: String(r.answer ?? '')
+      }))
+    case 'rank':
+      return arr(content, 'items').map((r) => {
+        const entries = Array.isArray(r.entries) ? (r.entries as Array<{ label?: unknown }>) : []
+        return {
+          id: String(r.id ?? ''),
+          text: String(r.prompt ?? ''),
+          // Kullanıldı geçmişi: yönerge + satır adları (sıra KODDA hesaplanır)
+          answer: entries.map((e) => String(e?.label ?? '')).sort().join(' / ')
+        }
+      })
+    case 'wordle':
+      return arr(content, 'items').map((r) => ({
+        id: String(r.id ?? ''),
+        text: Array.isArray(r.guesses) ? (r.guesses as Array<{ word?: unknown }>).map((g) => String(g?.word ?? '')).join(' / ') : '',
+        answer: String(r.answer ?? '')
+      }))
+    case 'sudoku':
+      return arr(content, 'items').map((r) => ({
+        id: String(r.id ?? ''),
+        text: Array.isArray(r.puzzle) ? (r.puzzle as unknown[]).join('') : '',
+        answer: Array.isArray(r.solution) ? (r.solution as unknown[]).join('') : ''
+      }))
+    case 'map':
+      return arr(content, 'items').map((r) => ({
+        id: String(r.id ?? ''),
+        text: String(r.country ?? ''),
+        answer: String(r.country ?? '')
+      }))
+    case 'falseone':
+      return arr(content, 'items').map((r) => {
+        const statements = Array.isArray(r.statements) ? (r.statements as unknown[]).map((x) => String(x)) : []
+        const index = Math.max(0, Math.min(statements.length - 1, Number(r.falseIndex ?? 0)))
+        return {
+          id: String(r.id ?? ''),
+          text: statements.join(' / '),
+          answer: String(statements[index] ?? '')
+        }
+      })
     default:
       return []
   }
@@ -102,7 +150,7 @@ export function withItems(template: TemplateId | string, content: AnyProjectCont
   return { ...(content as unknown as Record<string, unknown>), [key]: items } as unknown as AnyProjectContent
 }
 
-/** Şablon → öğe listesi alanı (v1.5.0: 15 şablonun hepsi, TEK kaynak). */
+/** Şablon → öğe listesi alanı (v1.6.0: 21 şablonun hepsi, TEK kaynak). */
 export function listKeyFor(template: TemplateId | string): string | null {
   switch (template) {
     case 'quiz':
@@ -124,6 +172,13 @@ export function listKeyFor(template: TemplateId | string): string | null {
     case 'anagram':
     case 'match':
     case 'flag':
+    // v1.6.0
+    case 'sequence':
+    case 'rank':
+    case 'wordle':
+    case 'sudoku':
+    case 'map':
+    case 'falseone':
       return 'items'
     default:
       return null

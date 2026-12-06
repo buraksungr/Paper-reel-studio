@@ -27,6 +27,22 @@ export interface OrderVideoProps {
   voice: VoiceSettings
   /** v1.1.0: Nesne Taşıma Modu */
   layout?: LayoutProps
+  /**
+   * v1.6.0: audio anahtarı öneki (varsayılan 'o'). Büyükten Küçüğe Sırala
+   * şablonu bu bileşeni 'rk' önekiyle AYNEN kullanır: şerit animasyonu,
+   * süre modeli ve fazlar birebir aynıdır, yeni animasyon sistemi YOKTUR.
+   */
+  audioPrefix?: string
+  /**
+   * v1.6.0: alt durum şeridindeki "1 → N" yerine yazılacak metin ya da öğe
+   * indeksinden üreten fonksiyon (Büyükten Küçüğe Sırala'da yön etiketi:
+   * "BÜYÜKTEN KÜÇÜĞE" / "KÜÇÜKTEN BÜYÜĞE").
+   */
+  statusHint?: string | ((index: number) => string)
+  /** v1.6.0: giriş kartı/boş durum format etiketi (varsayılan KRONOLOJİK SIRALA) */
+  formatLabelOverride?: string
+  /** v1.6.0: boş içerik açıklaması (varsayılan emptyOrder) */
+  emptyHintOverride?: string
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
@@ -36,12 +52,27 @@ const ROW_H = 150
 const ROW_GAP = 24
 const LIST_TOP = 660
 
-export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, voice, lang, channel, layout }) => {
+export const OrderVideo: React.FC<OrderVideoProps> = ({
+  content,
+  theme,
+  render,
+  voice,
+  lang,
+  channel,
+  layout,
+  audioPrefix,
+  statusHint,
+  formatLabelOverride,
+  emptyHintOverride
+}) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const timeline = buildOrderTimeline(content, { render })
+  // v1.6.0: önek seçilebilir (Kronolojik Sıra 'o', Büyükten Küçüğe 'rk')
+  const prefix = (audioPrefix ?? 'o').trim() || 'o'
+  const formatLabel = (formatLabelOverride ?? '').trim() || T.orderFormat
+  const timeline = buildOrderTimeline(content, { render, audioPrefix: prefix })
   const { introFrames, items } = timeline
   const lastEnd = items[items.length - 1]?.end ?? introFrames
 
@@ -52,7 +83,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
   const orderItems = asArray<OrderItem>(content?.items)
   const order = orderItems[activeIndex] ?? orderItems[0]
   if (!orderItems.length || !order) {
-    return <EmptyState label={T.orderFormat} hint={T.emptyOrder} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={formatLabel} hint={emptyHintOverride || T.emptyOrder} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
   const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
@@ -74,8 +105,8 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
         <TopicCard
           lang={lang}
           channel={brand}
-          title={content.title || T.orderFormat}
-          formatLabel={T.orderFormat}
+          title={content.title || formatLabel}
+          formatLabel={formatLabel}
           topic={content.introTopic ?? content.topic}
           difficulty={content.introDifficulty}
           render={render}
@@ -120,7 +151,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
     <PaperBackground background={theme.background} fontColor={theme.fontColor}>
       <AbsoluteFill>
         <Movable id="title" layout={layout} style={{ position: 'absolute', left: PAD_X, right: 260, top: SAFE_ZONE.top - 46, borderBottom: `6px solid ${COLORS.ink}`, paddingBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || T.orderFormat}</div>
+          <div style={{ ...display, fontSize: 54, lineHeight: 0.9 }}>{content.title || formatLabel}</div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 21, letterSpacing: '0.16em', paddingBottom: 6 }}>
             {activeIndex + 1} / {orderItems.length}
           </div>
@@ -152,7 +183,10 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
           <div style={{ ...sans, fontWeight: 800, fontSize: 24, letterSpacing: '0.16em' }}>
             {phase === 'reveal' ? T.correctOrder : phase === 'cta' ? T.ctaChip : T.mixedOrder}
           </div>
-          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>1 → {order.entries.length}</div>
+          <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>
+            {(typeof statusHint === 'function' ? statusHint(Math.max(0, activeIndex)) : statusHint) ||
+              `1 → ${order.entries.length}`}
+          </div>
         </Movable>
 
         <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
@@ -174,7 +208,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
       </AbsoluteFill>
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
-        <VoiceClip audio={content.audio?.[`o${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
+        <VoiceClip audio={content.audio?.[`${prefix}${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
         {voice.sfxEnabled ? (
           <Sequence from={0} layout="none" durationInFrames={Math.max(2, Math.round(fps * 0.6))}>
             <Sfx file="pencil.wav" volume={voice.sfxVolume * 0.5} />
@@ -197,11 +231,11 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({ content, theme, render, 
       ) : null}
       {item.ctaStart !== undefined && item.ctaEnd !== undefined ? (
         <Sequence from={item.ctaStart} layout="none" durationInFrames={Math.max(2, item.ctaEnd - item.ctaStart)}>
-          <VoiceClip audio={content.audio?.['o1-cta']} volume={voice.enabled ? voice.volume : 0} />
+          <VoiceClip audio={content.audio?.[`${prefix}1-cta`]} volume={voice.enabled ? voice.volume : 0} />
         </Sequence>
       ) : null}
       <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
-        <VoiceClip audio={content.audio?.[`o${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
+        <VoiceClip audio={content.audio?.[`${prefix}${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
       <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
     </PaperBackground>

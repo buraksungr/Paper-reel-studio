@@ -143,6 +143,40 @@ const TR = {
   flagAsk: 'BU HANGİ ÜLKE?',
   flagFactsNote: 'Nüfus: Dünya Bankası {yıl} · diğer olgular: GeoNames',
   emptyFlag: 'Bu projede henüz ülke yok. Sağdaki panelden yerel seçim yapın.',
+
+  /* -------- v1.6.0: altı yeni şablon -------- */
+  sequenceFormat: 'SIRADAKİ SAYI',
+  sequenceAsk: 'SIRADAKİ SAYI KAÇ?',
+  sequenceStatus: 'DİZİYİ ÇÖZ',
+  sequenceDone: 'CEVAP',
+  sequenceNext: 'SIRADAKİ',
+  emptySequence: 'Bu projede henüz dizi yok. Sağdaki panelden yerel üretim yapın.',
+  rankFormat: 'BÜYÜKTEN KÜÇÜĞE SIRALA',
+  emptyRank: 'Bu projede henüz sıralama yok. Sağdaki panelden yerel üretim yapın.',
+  wordleFormat: 'KELİME TAHMİNİ',
+  wordleAsk: 'BEŞ HARFLİ KELİMEYİ BUL',
+  wordleStatus: 'RENKLERİ İZLE',
+  wordleDone: 'CEVAP',
+  wordleAnswerRow: 'CEVAP',
+  emptyWordle: 'Bu projede henüz kelime yok. Sağdaki panelden yerel üretim yapın.',
+  sudokuFormat: 'MİNİ SUDOKU',
+  sudokuAsk: 'BOŞ KUTULARI DOLDUR',
+  sudokuStatus: '4×4 · HER SATIR, SÜTUN VE KUTUDA 1-4',
+  sudokuDone: 'ÇÖZÜLDÜ',
+  emptySudoku: 'Bu projede henüz bulmaca yok. Sağdaki panelden yerel üretim yapın.',
+  mapFormat: 'HARİTA TANI',
+  mapAsk: 'BU HANGİ ÜLKE?',
+  mapStatus: 'İPUÇLARINI İZLE',
+  mapDone: 'ÜLKE AÇIKLANDI',
+  mapCaption: 'SİLUET',
+  mapFactsNote: 'Siluet: Natural Earth (kamu malı) · nüfus: Dünya Bankası {yıl}',
+  emptyMap: 'Bu projede henüz ülke yok. Sağdaki panelden yerel seçim yapın.',
+  falseOneFormat: 'YANLIŞ HANGİSİ?',
+  falseOneAsk: 'YANLIŞ OLANI BUL',
+  falseOneStatus: 'İFADELERİ OKU',
+  falseOneDone: 'YANLIŞ AÇIKLANDI',
+  falseOneCorrection: 'DOĞRUSU',
+  emptyFalseOne: 'Bu projede henüz ifade yok. Sağdaki panelden yerel üretim yapın.',
   introTopic: 'Konu',
   introDifficulty: 'Zorluk',
   diffEasy: 'Kolay',
@@ -278,6 +312,40 @@ const EN: Record<LabelKey, string> = {
   flagAsk: 'WHICH COUNTRY IS IT?',
   flagFactsNote: 'Population: World Bank {yıl} · other facts: GeoNames',
   emptyFlag: 'No countries yet. Pick them locally from the panel on the right.',
+
+  /* -------- v1.6.0: six new templates -------- */
+  sequenceFormat: 'NEXT NUMBER',
+  sequenceAsk: 'WHAT COMES NEXT?',
+  sequenceStatus: 'SOLVE THE SEQUENCE',
+  sequenceDone: 'ANSWER',
+  sequenceNext: 'NEXT',
+  emptySequence: 'No sequences yet. Generate them locally from the panel on the right.',
+  rankFormat: 'LARGEST TO SMALLEST',
+  emptyRank: 'No rankings yet. Generate them locally from the panel on the right.',
+  wordleFormat: 'WORD GUESS',
+  wordleAsk: 'FIND THE FIVE-LETTER WORD',
+  wordleStatus: 'WATCH THE COLOURS',
+  wordleDone: 'ANSWER',
+  wordleAnswerRow: 'ANSWER',
+  emptyWordle: 'No words yet. Generate them locally from the panel on the right.',
+  sudokuFormat: 'MINI SUDOKU',
+  sudokuAsk: 'FILL THE EMPTY CELLS',
+  sudokuStatus: '4×4 · 1-4 IN EVERY ROW, COLUMN AND BOX',
+  sudokuDone: 'SOLVED',
+  emptySudoku: 'No puzzles yet. Generate them locally from the panel on the right.',
+  mapFormat: 'GUESS THE MAP',
+  mapAsk: 'WHICH COUNTRY IS IT?',
+  mapStatus: 'WATCH THE CLUES',
+  mapDone: 'COUNTRY REVEALED',
+  mapCaption: 'SILHOUETTE',
+  mapFactsNote: 'Silhouette: Natural Earth (public domain) · population: World Bank {yıl}',
+  emptyMap: 'No countries yet. Pick them locally from the panel on the right.',
+  falseOneFormat: 'WHICH ONE IS WRONG?',
+  falseOneAsk: 'FIND THE WRONG ONE',
+  falseOneStatus: 'READ THE STATEMENTS',
+  falseOneDone: 'WRONG ONE REVEALED',
+  falseOneCorrection: 'THE TRUTH',
+  emptyFalseOne: 'No statements yet. Generate them locally from the panel on the right.',
   introTopic: 'Topic',
   introDifficulty: 'Difficulty',
   diffEasy: 'Easy',
@@ -385,6 +453,26 @@ export function hostLines(lang?: string, channel?: string) {
      */
     duelChoices: (a: string, b: string) =>
       en ? `Is it ${a}, or ${b}?` : `${a} ${trQuestion(a)}, yoksa ${b} ${trQuestion(b)}?`,
+    /**
+     * v1.6.0 SIRADAKİ SAYI: dizi okunduktan sonra sorulan kısa soru ve cevap
+     * girişi. Cevap YALNIZCA sayıdır (okunuşla), sabit dolgu cümlesi yoktur.
+     */
+    sequenceAsk: en ? 'What number comes next?' : 'Sıradaki sayı kaç?',
+    sequenceAnswer: en ? 'The next number is' : 'Sıradaki sayı',
+    /**
+     * v1.6.0 BÜYÜKTEN KÜÇÜĞE SIRALA: yönerge EKRANDA yazılıdır, ses de aynı
+     * yönü söyler (izleyici kulaklıkla izlerken yönü kaçırmaz).
+     */
+    rankDirectionVoice: (desc: boolean) =>
+      en ? (desc ? 'From the largest to the smallest.' : 'From the smallest to the largest.') : desc ? 'Büyükten küçüğe.' : 'Küçükten büyüğe.',
+    /** v1.6.0 KELİME TAHMİNİ: cevap yalnızca kelimedir (kategori OKUNMAZ) */
+    wordleAnswer: en ? 'The word is' : 'Kelime',
+    /** v1.6.0 KELİME TAHMİNİ: tahminler okunduktan sonra sorulan kısa soru */
+    wordleAsk: en ? 'Which word is it?' : 'Hangi kelime?',
+    /** v1.6.0 YANLIŞ HANGİSİ?: üç ifade okunduktan sonra sorulan kısa soru */
+    falseOneAsk: en ? 'Which one is wrong?' : 'Yanlış hangisi?',
+    /** v1.6.0 YANLIŞ HANGİSİ?: cevap anında YALNIZCA harf söylenir */
+    falseOneAnswer: (letter: string) => (en ? `${letter}.` : `${letter}.`),
     arrowAnswer: en ? 'The answer is' : 'Doğru cevap',
     /** Bilgi Çarkı: "B harfiyle başlar: ..." / "Starts with B: ..." */
     passStartsWith: (letter: string) => (en ? `Starts with ${letter}` : `${letter} harfiyle başlar`),

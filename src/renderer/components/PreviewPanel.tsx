@@ -19,7 +19,13 @@ import {
   buildPassaparolaTimeline,
   buildProverbTimeline,
   buildQuizTimeline,
-  buildShellTimeline
+  buildShellTimeline,
+  buildSequenceTimeline,
+  buildRankTimeline,
+  buildWordleTimeline,
+  buildSudokuTimeline,
+  buildMapTimeline,
+  buildFalseOneTimeline
 } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
 import { CrosswordVideo } from '@video/CrosswordVideo'
@@ -38,6 +44,13 @@ import { MathVideo } from '@video/MathVideo'
 import { AnagramVideo } from '@video/AnagramVideo'
 import { MatchVideo } from '@video/MatchVideo'
 import { FlagVideo } from '@video/FlagVideo'
+// v1.6.0 — altı yeni şablon
+import { SequenceVideo } from '@video/SequenceVideo'
+import { RankVideo } from '@video/RankVideo'
+import { WordleVideo } from '@video/WordleVideo'
+import { SudokuVideo } from '@video/SudokuVideo'
+import { MapVideo } from '@video/MapVideo'
+import { FalseOneVideo } from '@video/FalseOneVideo'
 import { contentFor, useStudio } from '../store'
 import { stopAllPreviewAudio } from '../audioGuard'
 
@@ -59,7 +72,14 @@ const COMPOSITIONS: Record<TemplateId, AnyComp> = {
   math: MathVideo as unknown as AnyComp,
   anagram: AnagramVideo as unknown as AnyComp,
   match: MatchVideo as unknown as AnyComp,
-  flag: FlagVideo as unknown as AnyComp
+  flag: FlagVideo as unknown as AnyComp,
+  // v1.6.0 — altı yeni şablon
+  sequence: SequenceVideo as unknown as AnyComp,
+  rank: RankVideo as unknown as AnyComp,
+  wordle: WordleVideo as unknown as AnyComp,
+  sudoku: SudokuVideo as unknown as AnyComp,
+  map: MapVideo as unknown as AnyComp,
+  falseone: FalseOneVideo as unknown as AnyComp
 }
 
 /* ------------------------------------------------------------------ */
@@ -168,6 +188,13 @@ export const PreviewPanel: React.FC = () => {
     if (template === 'anagram') return buildAnagramTimeline(content as never, opts)
     if (template === 'match') return buildMatchTimeline(content as never, opts)
     if (template === 'flag') return buildFlagTimeline(content as never, opts)
+    // v1.6.0: altı yeni şablon — bölünmüş modda seçili PART'ın çizelgesi
+    if (template === 'sequence') return buildSequenceTimeline(content as never, opts)
+    if (template === 'rank') return buildRankTimeline(content as never, opts)
+    if (template === 'wordle') return buildWordleTimeline(content as never, opts)
+    if (template === 'sudoku') return buildSudokuTimeline(content as never, opts)
+    if (template === 'map') return buildMapTimeline(content as never, opts)
+    if (template === 'falseone') return buildFalseOneTimeline(content as never, opts)
     return buildClueTimeline(state.clue, opts)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [

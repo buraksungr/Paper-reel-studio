@@ -211,9 +211,9 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.5.5' && /APP_VERSION = '1\.5\.5'/.test(ver), 'sürüm 1.5.5')
-  ok(/Paper-Reel-Studio-Setup-v1\.5.5/.test(ver), 'kurulum adı v1.5.5')
-  ok(M.APP_VERSION === '1.5.5', 'bundle APP_VERSION 1.5.5')
+  ok(pkg.version === '1.6.0' && /APP_VERSION = '1\.6\.0'/.test(ver), 'sürüm 1.6.0')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.0/.test(ver), 'kurulum adı v1.6.0')
+  ok(M.APP_VERSION === '1.6.0', 'bundle APP_VERSION 1.6.0')
   ok(/Paper Reel Studio v\$\{APP_VERSION\}/.test(read('src/main/index.ts')), 'pencere başlığında sürüm')
 }
 

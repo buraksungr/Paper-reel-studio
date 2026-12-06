@@ -198,11 +198,94 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     defaultCount: 5, minCount: 1, maxCount: 12,
     countLabelTr: 'Ülke sayısı', countLabelEn: 'Country count',
     audioPrefix: 'fl', itemsKey: 'items', fileStem: 'Ulkeyi-Bil', compositionId: 'FlagReel', source: 'local'
+  },
+
+  /* -------- v1.6.0: altı yeni şablon (HEPSİ tamamen yerel, ₺0) -------- */
+  sequence: {
+    id: 'sequence', nameTr: 'Sıradaki Sayı', nameEn: 'Next Number',
+    descTr: 'Sayı dizisi ve "?" kutusu; süre bitince kutu yeşil olur ve kodda hesaplanan tek doğru sayı açılır.',
+    descEn: 'A number sequence with a "?" box; when time runs out the box turns green and the single computed answer opens.',
+    titleTr: 'SIRADAKİ SAYI', titleEn: 'NEXT NUMBER',
+    formatTr: 'SIRADAKİ SAYI', formatEn: 'NEXT NUMBER',
+    defaultCount: 6, minCount: 1, maxCount: 12,
+    countLabelTr: 'Dizi sayısı', countLabelEn: 'Sequence count',
+    audioPrefix: 'sq', itemsKey: 'items', fileStem: 'Siradaki-Sayi', compositionId: 'SequenceReel', source: 'local'
+  },
+  rank: {
+    id: 'rank', nameTr: 'Büyükten Küçüğe', nameEn: 'Largest to Smallest',
+    descTr: 'Yönerge ekranda: 4 satır karışık gelir, değerler kodda sıralanır ve şeritler doğru sıraya akar.',
+    descEn: 'The instruction is on screen: 4 mixed rows, values sorted in code, strips flow into the correct order.',
+    titleTr: 'BÜYÜKTEN KÜÇÜĞE', titleEn: 'LARGEST TO SMALLEST',
+    formatTr: 'BÜYÜKTEN KÜÇÜĞE', formatEn: 'LARGEST TO SMALLEST',
+    defaultCount: 3, minCount: 1, maxCount: 12,
+    countLabelTr: 'Sıralama sayısı', countLabelEn: 'Ranking count',
+    audioPrefix: 'rk', itemsKey: 'items', fileStem: 'Buyukten-Kucuge', compositionId: 'RankReel', source: 'local'
+  },
+  wordle: {
+    id: 'wordle', nameTr: 'Kelime Tahmini', nameEn: 'Word Guess',
+    descTr: '5 harfli kelime: hazır tahmin karoları yeşil/sarı/gri renkleriyle, son kutu doğru cevapla açılır.',
+    descEn: 'A 5-letter word: ready guess tiles in green/yellow/grey, the last box opens with the answer.',
+    titleTr: 'KELİME TAHMİNİ', titleEn: 'WORD GUESS',
+    formatTr: 'KELİME TAHMİNİ', formatEn: 'WORD GUESS',
+    defaultCount: 5, minCount: 1, maxCount: 12,
+    countLabelTr: 'Kelime sayısı', countLabelEn: 'Word count',
+    audioPrefix: 'wd', itemsKey: 'items', fileStem: 'Kelime-Tahmini', compositionId: 'WordleReel', source: 'local'
+  },
+  sudoku: {
+    id: 'sudoku', nameTr: 'Mini Sudoku', nameEn: 'Mini Sudoku',
+    descTr: '4×4 gazete ızgarası; hücreler tek tek dolar, tamamlanınca yeşile döner. Tek çözüm kodda kanıtlı.',
+    descEn: 'A 4×4 newspaper grid; cells fill one by one and turn green when complete. Unique solution proven in code.',
+    titleTr: 'MİNİ SUDOKU', titleEn: 'MINI SUDOKU',
+    formatTr: 'MİNİ SUDOKU', formatEn: 'MINI SUDOKU',
+    defaultCount: 4, minCount: 1, maxCount: 8,
+    countLabelTr: 'Bulmaca sayısı', countLabelEn: 'Puzzle count',
+    audioPrefix: 'sd', itemsKey: 'items', fileStem: 'Mini-Sudoku', compositionId: 'SudokuReel', source: 'local'
+  },
+  map: {
+    id: 'map', nameTr: 'Harita Tanı', nameEn: 'Guess the Map',
+    descTr: 'Ülke silueti baştan görünür; ipuçları sırayla damgalanır, cevap anında ülke adı açılır.',
+    descEn: 'The country silhouette is visible from the start; clues stamp in one by one, then the country name reveals.',
+    titleTr: 'HARİTA TANI', titleEn: 'GUESS THE MAP',
+    formatTr: 'HARİTA TANI', formatEn: 'GUESS THE MAP',
+    defaultCount: 5, minCount: 1, maxCount: 12,
+    countLabelTr: 'Ülke sayısı', countLabelEn: 'Country count',
+    audioPrefix: 'mp', itemsKey: 'items', fileStem: 'Harita-Tani', compositionId: 'MapReel', source: 'local'
+  },
+  falseone: {
+    id: 'falseone', nameTr: 'Yanlış Hangisi?', nameEn: 'Which One Is Wrong?',
+    descTr: 'Üç kısa ifade (A/B/C); yanlış olan kırmızı çarpı alır, diğerleri yeşillenir, düzeltme cümlesi açılır.',
+    descEn: 'Three short statements (A/B/C); the wrong one gets a red cross, the others turn green, a correction opens.',
+    titleTr: 'YANLIŞ HANGİSİ?', titleEn: 'WHICH ONE IS WRONG?',
+    formatTr: 'YANLIŞ HANGİSİ?', formatEn: 'WHICH ONE IS WRONG?',
+    defaultCount: 6, minCount: 1, maxCount: 12,
+    countLabelTr: 'Soru sayısı', countLabelEn: 'Question count',
+    audioPrefix: 'fo', itemsKey: 'items', fileStem: 'Yanlis-Hangisi', compositionId: 'FalseOneReel', source: 'local'
   }
 }
 
-/** v1.5.0 eklenen şablonlar (sıra = seçicideki sıra) */
-export const NEW_TEMPLATE_IDS: TemplateId[] = ['proverb', 'myth', 'odd', 'math', 'anagram', 'match', 'flag']
+/**
+ * Kayıt defterinden yönetilen şablonlar (v1.5.0 + v1.6.0; sıra = seçicideki
+ * sıra). RightPanel sayaç etiketini/alt-üst sınırları ve üretim akışını bu
+ * listeden okur; legacy 8 şablonun davranışı değişmemiştir.
+ */
+export const NEW_TEMPLATE_IDS: TemplateId[] = [
+  'proverb',
+  'myth',
+  'odd',
+  'math',
+  'anagram',
+  'match',
+  'flag',
+  'sequence',
+  'rank',
+  'wordle',
+  'sudoku',
+  'map',
+  'falseone'
+]
+
+/** v1.6.0'da eklenen şablonlar (hepsi tamamen yerel üretimdir). */
+export const V16_TEMPLATE_IDS: TemplateId[] = ['sequence', 'rank', 'wordle', 'sudoku', 'map', 'falseone']
 
 /** Yerel (API/internet gerektirmeyen) şablonlar */
 export function isLocalTemplate(id: TemplateId | string): boolean {

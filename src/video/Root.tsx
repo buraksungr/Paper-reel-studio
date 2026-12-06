@@ -19,7 +19,13 @@ import type {
   RenderSettings,
   ShellProjectContent,
   ThemeSettings,
-  VoiceSettings
+  VoiceSettings,
+  SequenceProjectContent,
+  RankProjectContent,
+  WordleProjectContent,
+  SudokuProjectContent,
+  MapProjectContent,
+  FalseOneProjectContent
 } from '@shared/types'
 
 interface BaseCompositionProps {
@@ -77,6 +83,25 @@ interface MatchCompositionProps extends BaseCompositionProps {
 interface FlagCompositionProps extends BaseCompositionProps {
   content: FlagProjectContent
 }
+/* v1.6.0 — altı yeni şablon */
+interface SequenceCompositionProps extends BaseCompositionProps {
+  content: SequenceProjectContent
+}
+interface RankCompositionProps extends BaseCompositionProps {
+  content: RankProjectContent
+}
+interface WordleCompositionProps extends BaseCompositionProps {
+  content: WordleProjectContent
+}
+interface SudokuCompositionProps extends BaseCompositionProps {
+  content: SudokuProjectContent
+}
+interface MapCompositionProps extends BaseCompositionProps {
+  content: MapProjectContent
+}
+interface FalseOneCompositionProps extends BaseCompositionProps {
+  content: FalseOneProjectContent
+}
 
 import { QuizVideo } from './QuizVideo'
 import { CrosswordVideo } from './CrosswordVideo'
@@ -93,6 +118,12 @@ import { MathVideo } from './MathVideo'
 import { AnagramVideo } from './AnagramVideo'
 import { MatchVideo } from './MatchVideo'
 import { FlagVideo } from './FlagVideo'
+import { SequenceVideo } from './SequenceVideo'
+import { RankVideo } from './RankVideo'
+import { WordleVideo } from './WordleVideo'
+import { SudokuVideo } from './SudokuVideo'
+import { MapVideo } from './MapVideo'
+import { FalseOneVideo } from './FalseOneVideo'
 import {
   SAMPLE_ANAGRAM,
   SAMPLE_ARROWWORD,
@@ -109,6 +140,12 @@ import {
   SAMPLE_PROVERB,
   SAMPLE_QUIZ,
   SAMPLE_SHELL,
+  SAMPLE_SEQUENCE,
+  SAMPLE_RANK,
+  SAMPLE_WORDLE,
+  SAMPLE_SUDOKU,
+  SAMPLE_MAP,
+  SAMPLE_FALSE_ONE,
   DEFAULT_SETTINGS
 } from '@shared/demo'
 import {
@@ -126,7 +163,13 @@ import {
   buildOrderTimeline,
   buildPassaparolaTimeline,
   buildQuizTimeline,
-  buildShellTimeline
+  buildShellTimeline,
+  buildSequenceTimeline,
+  buildRankTimeline,
+  buildWordleTimeline,
+  buildSudokuTimeline,
+  buildMapTimeline,
+  buildFalseOneTimeline
 } from '@shared/timeline'
 import { CHANNEL_DEFAULTS } from '@shared/i18n'
 import { prepareCrossword } from '@shared/puzzle'
@@ -341,6 +384,86 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={{ ...baseProps, content: SAMPLE_FLAG } satisfies FlagCompositionProps}
         calculateMetadata={({ props }) => {
           const t = buildFlagTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+
+      {/* -------- v1.6.0: altı yeni şablon -------- */}
+      <Composition
+        id="SequenceReel"
+        component={SequenceVideo as unknown as React.ComponentType<SequenceCompositionProps>}
+        durationInFrames={buildSequenceTimeline(SAMPLE_SEQUENCE, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_SEQUENCE } satisfies SequenceCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildSequenceTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="RankReel"
+        component={RankVideo as unknown as React.ComponentType<RankCompositionProps>}
+        durationInFrames={buildRankTimeline(SAMPLE_RANK, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_RANK } satisfies RankCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildRankTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="WordleReel"
+        component={WordleVideo as unknown as React.ComponentType<WordleCompositionProps>}
+        durationInFrames={buildWordleTimeline(SAMPLE_WORDLE, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_WORDLE } satisfies WordleCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildWordleTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="SudokuReel"
+        component={SudokuVideo as unknown as React.ComponentType<SudokuCompositionProps>}
+        durationInFrames={buildSudokuTimeline(SAMPLE_SUDOKU, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_SUDOKU } satisfies SudokuCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildSudokuTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="MapReel"
+        component={MapVideo as unknown as React.ComponentType<MapCompositionProps>}
+        durationInFrames={buildMapTimeline(SAMPLE_MAP, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_MAP } satisfies MapCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildMapTimeline(props.content, { render: props.render })
+          return { durationInFrames: t.totalFrames, fps: t.fps, props }
+        }}
+      />
+      <Composition
+        id="FalseOneReel"
+        component={FalseOneVideo as unknown as React.ComponentType<FalseOneCompositionProps>}
+        durationInFrames={buildFalseOneTimeline(SAMPLE_FALSE_ONE, { render: DEFAULT_SETTINGS.render }).totalFrames}
+        fps={VIDEO.fps}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        defaultProps={{ ...baseProps, content: SAMPLE_FALSE_ONE } satisfies FalseOneCompositionProps}
+        calculateMetadata={({ props }) => {
+          const t = buildFalseOneTimeline(props.content, { render: props.render })
           return { durationInFrames: t.totalFrames, fps: t.fps, props }
         }}
       />

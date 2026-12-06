@@ -359,6 +359,160 @@ export interface FlagContent {
   items: FlagItem[]
 }
 
+/* ------------------------------------------------------------------ */
+/* v1.6.0 — YENİ ŞABLONLAR                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 1) SIRADAKİ SAYI — tamamen yerel üretim (AI YOK).
+ *
+ * Ekranda bir sayı dizisi ve sonunda "?" kutusu görünür; süre bitince "?"
+ * YEŞİL olur ve doğru sayı açılır. Cevap KODDA hesaplanır ve dizinin
+ * BELİRSİZ olmaması doğrulanır: `shared/sequence` içindeki kural aileleri
+ * diziyi birden fazla farklı devamla açıklayabiliyorsa öğe REDDEDİLİR.
+ */
+export interface SequenceItem {
+  id: string
+  /** Ekranda görünen dizi (en çok 6 sayı, "?" hariç) */
+  numbers: number[]
+  /** Kodda hesaplanan TEK doğru devam */
+  answer: number
+  /** Kuralın kısa insan-okur açıklaması (editörde görünür, videoda gösterilmez) */
+  rule: string
+  /** Seslendirme için dizinin Türkçe/İngilizce okunuşu */
+  spoken: string
+}
+export interface SequenceContent {
+  title: string
+  items: SequenceItem[]
+}
+
+/**
+ * 2) BÜYÜKTEN KÜÇÜĞE SIRALA — Kronolojik Sırala'nın şerit animasyonunu
+ * birebir kullanır (yeni sistem YOK). Her satırda yön EKRANDA yazılıdır.
+ * Değerler sayısal olmak zorundadır; sıra KODDA doğrulanır ve yakın
+ * beraberlikler (belirsiz sıralama) öğeyi düşürür.
+ */
+export type RankDirection = 'desc' | 'asc'
+export interface RankEntry {
+  id: string
+  label: string
+  /** Karşılaştırılan sayısal değer (kodda sıralanır) */
+  value: number
+  /** Ekranda açılacak gösterim ("1.4 milyon", "12 kg"…) */
+  display: string
+  /** 1'den başlayan doğru sıra (yöne göre kodda hesaplanır) */
+  rank: number
+}
+export interface RankItem {
+  id: string
+  /** "Bu ülkeleri nüfusuna göre sırala" */
+  prompt: string
+  direction: RankDirection
+  entries: RankEntry[]
+}
+export interface RankContent {
+  title: string
+  items: RankItem[]
+}
+
+/**
+ * 3) KELİME TAHMİNİ — 5 harfli Türkçe kelime + 2-3 HAZIR tahmin.
+ *
+ * Kutu renkleri (yeşil/sarı/gri) KODDA hesaplanır: önce yeşiller, sonra
+ * sarılar (mükerrer harf kuralıyla). Hazır tahminler, pakete gömülü çevrimdışı
+ * 5-harfli kelime listesine göre cevabı TEK ANLAMLI belirleyecek biçimde
+ * seçilir; belirlemiyorsa tahmin eklenir (en çok 5), yine olmuyorsa öğe düşer.
+ * Türkçe karolar doğrudur: İ ve I AYRI harftir.
+ */
+export type WordleMark = 'green' | 'yellow' | 'grey'
+export interface WordleGuess {
+  /** 5 harfli tahmin (büyük harf saklanır) */
+  word: string
+  /** Harf başına renk — KODDA hesaplanır, asla elle yazılmaz */
+  marks: WordleMark[]
+}
+export interface WordleItem {
+  id: string
+  /** 5 harfli cevap kelime */
+  answer: string
+  /** 2-5 hazır tahmin (renkleriyle) */
+  guesses: WordleGuess[]
+  /** Kategori ipucu (cevabı İÇERMEZ; seslendirilmez) */
+  category: string
+}
+export interface WordleContent {
+  title: string
+  items: WordleItem[]
+}
+
+/**
+ * 4) MİNİ SUDOKU (4×4) — yerel üretici + çözücü.
+ *
+ * Her bulmaca kodda üretilir ve ÇÖZÜMÜNÜN TEK olduğu kanıtlanır (çözücü
+ * 1'den fazla çözüm bulursa bulmaca reddedilir). İpucu sayısı zorluğa göre
+ * değişir. Video: gazete ızgarası, hücreler teker teker dolar, tamamlanınca
+ * yeşile döner. Seslendirme YOKTUR (kavram cümlesi + kapanış hariç).
+ */
+export interface SudokuItem {
+  id: string
+  /** 16 hücre (satır satır); 0 = boş */
+  puzzle: number[]
+  /** 16 hücrelik TEK çözüm */
+  solution: number[]
+  /** Zorluk etiketi (editörde görünür) */
+  givens: number
+}
+export interface SudokuContent {
+  title: string
+  items: SudokuItem[]
+}
+
+/**
+ * 5) YANLIŞ HANGİSİ? — üç ifade (A/B/C), biri YANLIŞ.
+ *
+ * Yanlış olan kırmızı ✗ alır, diğerleri yeşil olur ve tek cümlelik düzeltme
+ * açılır. İfadeler en çok 10 kelimedir; doğrulanabilir genel kültür dışına
+ * çıkılmaz (siyaset/din/tartışmalı konu/sağlık tavsiyesi YOK). Yanlışın
+ * konumu her öğede KARMA'dır. Seslendirme üç ifadeyi okur, cevap anında
+ * YALNIZCA harfi söyler.
+ */
+export interface FalseOneItem {
+  id: string
+  /** Opsiyonel başlık satırı (boş olabilir) */
+  question: string
+  /** Tam 3 kısa ifade */
+  statements: [string, string, string]
+  /** Yanlış olanın 0 tabanlı indeksi */
+  falseIndex: number
+  /** Tek cümlelik düzeltme (yalnızca ekranda) */
+  correction: string
+}
+export interface FalseOneContent {
+  title: string
+  items: FalseOneItem[]
+}
+
+/**
+ * 6) HARİTA TANI — ülke silueti (bulanıklaştırma YOK) + kademeli ipuçları.
+ *
+ * Siluetler Natural Earth (kamu malı) sınır verisinden PAKETE GÖMÜLÜ,
+ * tek renk + siyah kontur, gazete baskısı görünümünde üretilir. İpuçları
+ * Ülkeyi Bil'in olgu tablosundan gelir (`shared/countryClues`); ipuçlarında
+ * cevap SIZMAZ. Küçük ada/ince ülkeler için çerçeve otomatik yakınlaşır.
+ */
+export interface MapItem {
+  id: string
+  /** ISO 3166-1 alpha-2 (küçük harf) */
+  code: string
+  country: string
+  countryEn: string
+}
+export interface MapContent {
+  title: string
+  items: MapItem[]
+}
+
 export type TemplateId =
   | 'quiz'
   | 'crossword'
@@ -376,6 +530,13 @@ export type TemplateId =
   | 'anagram'
   | 'match'
   | 'flag'
+  // v1.6.0 — altı yeni şablon (öncelik sırası)
+  | 'sequence'
+  | 'rank'
+  | 'wordle'
+  | 'sudoku'
+  | 'map'
+  | 'falseone'
 
 /** Tüm şablon kimlikleri (sıra = soldaki paneldeki sıra). */
 export const TEMPLATE_IDS: TemplateId[] = [
@@ -393,7 +554,13 @@ export const TEMPLATE_IDS: TemplateId[] = [
   'math',
   'anagram',
   'match',
-  'flag'
+  'flag',
+  'sequence',
+  'rank',
+  'wordle',
+  'sudoku',
+  'map',
+  'falseone'
 ]
 
 export interface VoiceSettings {
@@ -637,6 +804,38 @@ export interface FlagProjectContent extends FlagContent, IntroMeta {
   audio?: Record<string, SyncedAudio>
 }
 
+/* -------- v1.6.0: altı yeni şablon -------- */
+
+export interface SequenceProjectContent extends SequenceContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface RankProjectContent extends RankContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface WordleProjectContent extends WordleContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface SudokuProjectContent extends SudokuContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface MapProjectContent extends MapContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
+export interface FalseOneProjectContent extends FalseOneContent, IntroMeta {
+  topic?: string
+  audio?: Record<string, SyncedAudio>
+}
+
 export type AnyProjectContent =
   | QuizProjectContent
   | CrosswordProjectContent
@@ -653,6 +852,12 @@ export type AnyProjectContent =
   | AnagramProjectContent
   | MatchProjectContent
   | FlagProjectContent
+  | SequenceProjectContent
+  | RankProjectContent
+  | WordleProjectContent
+  | SudokuProjectContent
+  | MapProjectContent
+  | FalseOneProjectContent
 
 /* ------------------------------------------------------------------ */
 /* Değerlendirme (bulmaca doğrulama)                                   */

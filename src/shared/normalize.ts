@@ -13,6 +13,12 @@ import { normalizeMatchItem, MATCH_PAIRS } from './matching'
 import { canonicalExpression, evaluateExpression, isValidMathResult, spokenForExpression } from './mathGen'
 import { resolveCountry, COUNTRY_BY_CODE } from './flags'
 import { effectLabelKey } from './clueEffects'
+import { normalizeSequenceItem } from './sequence'
+import { normalizeRankItem } from './rank'
+import { normalizeWordleItem } from './wordle'
+import { normalizeSudokuItem } from './sudoku'
+import { normalizeMapItem } from './mapGame'
+import { normalizeFalseOneItem } from './falseOne'
 import { TEMPLATE_META } from './templateMeta'
 import type { ProviderId, RoutingMode } from './providers'
 import type {
@@ -46,7 +52,19 @@ import type {
   ProverbItem,
   MathItem,
   MythItem,
-  FlagItem
+  FlagItem,
+  SequenceProjectContent,
+  SequenceItem,
+  RankProjectContent,
+  RankItem,
+  WordleProjectContent,
+  WordleItem,
+  SudokuProjectContent,
+  SudokuItem,
+  MapProjectContent,
+  MapItem,
+  FalseOneProjectContent,
+  FalseOneItem
 } from './types'
 
 const audioMap = (raw: unknown): Record<string, SyncedAudio> => {
@@ -626,6 +644,129 @@ export function normalizeFlagContent(raw: unknown): FlagProjectContent {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* v1.6.0 — altı yeni şablon (hepsi YEREL üretim; doğrulama kodda)      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Sıradaki Sayı — dizinin devamı KODDA hesaplanır; birden fazla farklı devam
+ * öngören (belirsiz) dizi düşer.
+ */
+export function normalizeSequenceContent(raw: unknown): SequenceProjectContent {
+  const c = asRecord(raw)
+  const items: SequenceItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.sequence.maxCount)) {
+    const item = normalizeSequenceItem(r, items.length)
+    if (!item) continue
+    items.push(item)
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.sequence.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/**
+ * Büyükten Küçüğe Sırala — sıra KODDA hesaplanır (dosyadaki `rank` yok
+ * sayılır); yakın beraberlikler düşer.
+ */
+export function normalizeRankContent(raw: unknown): RankProjectContent {
+  const c = asRecord(raw)
+  const items: RankItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.rank.maxCount)) {
+    const item = normalizeRankItem(r, items.length)
+    if (!item) continue
+    items.push(item)
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.rank.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/**
+ * Kelime Tahmini — kutu renkleri KODDA hesaplanır ve tahminler cevabı gömülü
+ * hazne içinde TEK ANLAMLI belirlemiyorsa öğe düşer.
+ */
+export function normalizeWordleContent(raw: unknown): WordleProjectContent {
+  const c = asRecord(raw)
+  const items: WordleItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.wordle.maxCount)) {
+    const item = normalizeWordleItem(r, items.length)
+    if (!item) continue
+    items.push(item)
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.wordle.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/**
+ * Mini Sudoku — çözümün TEK olduğu kanıtlanmayan bulmaca düşer; çözüm her
+ * zaman kodda hesaplanır (dosyadaki çözüme güvenilmez).
+ */
+export function normalizeSudokuContent(raw: unknown): SudokuProjectContent {
+  const c = asRecord(raw)
+  const items: SudokuItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.sudoku.maxCount)) {
+    const item = normalizeSudokuItem(r, items.length)
+    if (!item) continue
+    items.push(item)
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.sudoku.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/** Harita Tanı — silueti olmayan/çok ince ülke düşer; aynı ülke tekrar etmez. */
+export function normalizeMapContent(raw: unknown): MapProjectContent {
+  const c = asRecord(raw)
+  const items: MapItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.map.maxCount)) {
+    const item = normalizeMapItem(r, items.length)
+    if (!item) continue
+    items.push(item)
+  }
+  const seen = new Set<string>()
+  const unique = items.filter((it) => (seen.has(it.code) ? false : (seen.add(it.code), true)))
+  return {
+    title: asString(c.title, TEMPLATE_META.map.titleTr).toLocaleUpperCase('tr-TR'),
+    items: unique,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
+/**
+ * Yanlış Hangisi? — tam 3 ifade, ≤10 kelime, yasaklı konu yok; yanlışın
+ * indeksi doğrulanır, uymayan öğe düşer.
+ */
+export function normalizeFalseOneContent(raw: unknown): FalseOneProjectContent {
+  const c = asRecord(raw)
+  const items: FalseOneItem[] = []
+  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.falseone.maxCount)) {
+    const item = normalizeFalseOneItem(r, items.length)
+    if (!item) continue
+    items.push(item)
+  }
+  return {
+    title: asString(c.title, TEMPLATE_META.falseone.titleTr).toLocaleUpperCase('tr-TR'),
+    items,
+    ...introMeta(c),
+    audio: audioMap(c.audio)
+  }
+}
+
 /** Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır. */
 export function normalizeContent(template: TemplateId, raw: unknown): never {
   switch (template) {
@@ -660,6 +801,19 @@ export function normalizeContent(template: TemplateId, raw: unknown): never {
       return normalizeMatchContent(raw) as never
     case 'flag':
       return normalizeFlagContent(raw) as never
+    // v1.6.0: altı yeni şablon
+    case 'sequence':
+      return normalizeSequenceContent(raw) as never
+    case 'rank':
+      return normalizeRankContent(raw) as never
+    case 'wordle':
+      return normalizeWordleContent(raw) as never
+    case 'sudoku':
+      return normalizeSudokuContent(raw) as never
+    case 'map':
+      return normalizeMapContent(raw) as never
+    case 'falseone':
+      return normalizeFalseOneContent(raw) as never
     default:
       return normalizeClueContent(raw) as never
   }

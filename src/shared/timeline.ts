@@ -10,6 +10,8 @@ import { VIDEO } from './theme'
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import { duelWinner } from './duelBalance'
 import { clampCountryClues, countryClueWindowSeconds } from './countryClues'
+import { rankToOrderContent } from './rank'
+import { SUDOKU_CELLS, SUDOKU_FILL_SECONDS, SUDOKU_SETTLE_SECONDS } from './sudoku'
 import { conceptClipSeconds, conceptExtraFrames } from './concept'
 import type {
   CrosswordClue,
@@ -220,6 +222,12 @@ export interface TimelineOptions {
   render: RenderSettings
   /** Önizleme performansı için kare sayısını sınırla */
   maxSeconds?: number
+  /**
+   * v1.6.0: audio anahtarı öneki. Yalnızca aynı zaman çizelgesini paylaşan
+   * şablonlarda kullanılır (Büyükten Küçüğe Sırala → Kronolojik Sıra mantığı,
+   * önek 'rk'). Verilmezse şablonun kendi öneki kullanılır.
+   */
+  audioPrefix?: string
 }
 
 /** Çoktan seçmeli yarışma zaman çizelgesi */
@@ -485,10 +493,10 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
+  const prefix = options?.audioPrefix ?? 'o'
   asArray<unknown>(content?.items).forEach((_item, index) => {
-    const prefix = 'o'
-    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `o${index + 1}-question`), fps)
-    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `o${index + 1}-answer`), fps)
+    const qAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `${prefix}${index + 1}-question`), fps)
+    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `${prefix}${index + 1}-answer`), fps)
     // v1.0.5: klipsiz modda otomatik okuma süresi
     const oRec = asRecord(_item)
     const oEntries = asArray<Record<string, unknown>>(oRec.entries)
@@ -981,7 +989,16 @@ export function buildMatchTimeline(content: { items?: unknown } | null | undefin
  */
 export const FLAG_MIN_PROMPT_FRAMES = 58
 
-export function buildFlagTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+/**
+ * Ülkeyi Bil ve Harita Tanı ORTAK çekirdeği: gizli/açık görsel + kademeli
+ * ipucu damgaları. Yalnızca audio öneki değişir ('fl' / 'mp'); süre modeli
+ * birebir aynıdır, böylece iki şablon da önizleme ≡ MP4 garantisini korur.
+ */
+function buildCountryGuessTimeline(
+  content: { items?: unknown } | null | undefined,
+  options: TimelineOptions,
+  prefix: string
+): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
   const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
@@ -998,8 +1015,8 @@ export function buildFlagTimeline(content: { items?: unknown } | null | undefine
     const rec = asRecord(rawItem)
     const n = index + 1
     const audio = content as unknown as { audio?: Record<string, SyncedAudio> }
-    const qAudio = audioFrames(content2audio(audio, `fl${n}-question`), fps)
-    const aAudio = audioFrames(content2audio(audio, `fl${n}-answer`), fps)
+    const qAudio = audioFrames(content2audio(audio, `${prefix}${n}-question`), fps)
+    const aAudio = audioFrames(content2audio(audio, `${prefix}${n}-answer`), fps)
     // ipuçları konuşuluyorsa süre klipten, yoksa ipucu sayısından gelir
     const prompt =
       qAudio > 0
@@ -1012,7 +1029,7 @@ export function buildFlagTimeline(content: { items?: unknown } | null | undefine
         : clampFrames(autoReadFrames(answerText, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf), Math.round(1.7 * fps), Math.round(2.8 * fps))
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, 'fl', fps, tf) : 0
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
     const ctaStart = cta > 0 ? countdownStart + countdown : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
     const revealStart = ctaEnd ?? countdownStart + countdown
@@ -1025,4 +1042,171 @@ export function buildFlagTimeline(content: { items?: unknown } | null | undefine
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
   return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.6.0 — ALTI YENİ ŞABLON                                           */
+/* ------------------------------------------------------------------ */
+
+/** Ülkeyi Bil (v1.5.4'e kadar "Bayrak Tanı") — bayrak gizli başlar, ipuçları damgalanır */
+export function buildFlagTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildCountryGuessTimeline(content, options, 'fl')
+}
+
+/**
+ * Harita Tanı — ülke SİLUETİ baştan görünür (bulanıklaştırma yok), ipuçları
+ * Ülkeyi Bil ile AYNI motifle damgalanır, cevap anında ülke adı açılır.
+ * Süre modeli birebir aynıdır: ipuçları seslendiriliyorsa klipten, değilse
+ * ipucu sayısından (`countryClueWindowSeconds`) hesaplanır.
+ */
+export function buildMapTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildCountryGuessTimeline(content, options, 'mp')
+}
+
+/**
+ * Sıradaki Sayı — dizi okunur, süre bitince "?" kutusu YEŞİLE döner ve
+ * kodda hesaplanan tek doğru sayı açılır.
+ */
+export function buildSequenceTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'sq',
+    promptText: (it) => asString(it.spoken) || asArray<unknown>(it.numbers).map((n) => asString(n)).join(', '),
+    answerText: (it) => String(asNumber(it.answer, 0)),
+    // kutunun yeşile dönmesi + sayının açılması için zemin
+    revealFloorSeconds: 2.1
+  })
+}
+
+/**
+ * Büyükten Küçüğe Sırala — Kronolojik Sırala'nın şerit animasyonu ve süre
+ * modeli BİREBİR yeniden kullanılır (yeni zaman çizelgesi YOK). Tek fark:
+ * audio öneki 'rk' ve öğeler `shared/rank` üzerinden order biçimine çevrilir.
+ */
+export function buildRankTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  const rec = asRecord(content)
+  const mapped = { ...rec, items: rankToOrderContent(rec as never).items }
+  return buildOrderTimeline(mapped as never, { ...options, audioPrefix: 'rk' })
+}
+
+/** Kelime Tahmini: her hazır tahmin satırının okuma payı (sn) */
+export const WORDLE_ROW_SECONDS = 0.8
+/** Kelime Tahmini: soru fazının alt sınırı (sn) */
+export const WORDLE_MIN_PROMPT_SECONDS = 2.2
+/** Kelime Tahmini: son kutunun açılma zemini (sn) */
+export const WORDLE_REVEAL_FLOOR_SECONDS = 2.2
+
+/**
+ * Kelime Tahmini — soru fazı TAHMİN SATIRI SAYISINDAN hesaplanır (her satır
+ * okunur); cevap anında son kutu doğru kelimeyle yeşil açılır.
+ */
+export function buildWordleTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  const rs = sanitizeRender(options?.render)
+  const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
+  const introFrames = introFramesFor(content, rs, fps)
+  const outroBase = Math.round(2.6 * fps)
+  const revealBase = Math.round(rs.revealSeconds * fps)
+  const revealFloor = Math.round(WORDLE_REVEAL_FLOOR_SECONDS * fps)
+  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs)
+  const prefix = options?.audioPrefix ?? 'wd'
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  asArray<unknown>(content?.items).forEach((rawItem, index) => {
+    const rec = asRecord(rawItem)
+    const n = index + 1
+    const audio = content as unknown as { audio?: Record<string, SyncedAudio> }
+    const qAudio = audioFrames(content2audio(audio, `${prefix}${n}-question`), fps)
+    const aAudio = audioFrames(content2audio(audio, `${prefix}${n}-answer`), fps)
+    const rows = Math.max(1, asArray<unknown>(rec.guesses).length)
+    const rowsSeconds = WORDLE_MIN_PROMPT_SECONDS + WORDLE_ROW_SECONDS * rows
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.5 * fps), Math.round(WORDLE_MIN_PROMPT_SECONDS * fps), Math.round(14 * fps))
+        : clampFrames(Math.round(rowsSeconds * tf * fps), Math.round(WORDLE_MIN_PROMPT_SECONDS * fps), Math.round(7 * fps))
+    const reveal =
+      aAudio > 0
+        ? clampFrames(Math.max(revealBase, revealFloor, aAudio + Math.round(0.8 * fps)), Math.round(1.8 * fps), Math.round(20 * fps))
+        : clampFrames(
+            Math.max(revealFloor, autoReadFrames(asString(rec.answer), fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf)),
+            Math.round(1.8 * fps),
+            Math.round(3.2 * fps)
+          )
+    const start = cursor
+    const countdownStart = start + prompt
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
+    cursor = end
+  })
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+}
+
+/** Mini Sudoku: ızgaranın okunma zemini (sn) — bu şablonda öğe seslendirmesi YOK */
+export const SUDOKU_MIN_PROMPT_SECONDS = 2.6
+/** Mini Sudoku: ızgara tamamlandıktan sonraki yeşil mühür payı (sn) */
+export const SUDOKU_GREEN_SECONDS = 0.6
+
+/**
+ * Mini Sudoku (4×4) — ÖĞE SESLENDİRMESİ YOKTUR (kavram cümlesi + kapanış
+ * hariç). Süreler tamamen animasyondan hesaplanır:
+ *   soru fazı   = sabit okuma zemini (tempo çarpanıyla),
+ *   cevap fazı  = boş hücre sayısı × hücre dolma süresi + oturma + yeşil mühür.
+ * Böylece önizleme ile MP4 aynı kare matematiğini kullanır.
+ */
+export function buildSudokuTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  const rs = sanitizeRender(options?.render)
+  const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
+  const introFrames = introFramesFor(content, rs, fps)
+  const outroBase = Math.round(2.6 * fps)
+  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const tf = tempoFactor(rs)
+  const prefix = options?.audioPrefix ?? 'sd'
+
+  const items: ItemTimeline[] = []
+  let cursor = introFrames
+  asArray<unknown>(content?.items).forEach((_raw, index) => {
+    const rec = asRecord(_raw)
+    const puzzle = asArray<unknown>(rec.puzzle).slice(0, SUDOKU_CELLS).map((v) => asNumber(v, 0))
+    const empties = Math.max(1, puzzle.filter((v) => !(v >= 1 && v <= 4)).length)
+    const prompt = clampFrames(Math.round(SUDOKU_MIN_PROMPT_SECONDS * tf * fps), Math.round(2 * fps), Math.round(6 * fps))
+    const fillSeconds = empties * SUDOKU_FILL_SECONDS + SUDOKU_SETTLE_SECONDS + SUDOKU_GREEN_SECONDS
+    const reveal = clampFrames(Math.round(fillSeconds * fps), Math.round(2.4 * fps), Math.round(9 * fps))
+    const start = cursor
+    const countdownStart = start + prompt
+    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
+    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
+    const revealStart = ctaEnd ?? countdownStart + countdown
+    const end = revealStart + reveal
+    items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
+    cursor = end
+  })
+  const outroStart = items.length ? cursor : introFrames
+  const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
+  const outroEnd = outroStart + outroFrames
+  const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
+  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+}
+
+/**
+ * Yanlış Hangisi? — üç ifade okunur; cevap anında YALNIZCA harf söylenir,
+ * ekranda yanlış kırmızı çarpı alır, diğerleri yeşillenir ve düzeltme cümlesi
+ * açılır (düzeltme SESLENDİRİLMEZ, bu yüzden cevap zemini onu okutacak kadar).
+ */
+export function buildFalseOneTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
+  return buildSimpleTimeline(content as never, options, {
+    prefix: 'fo',
+    promptText: (it) => asArray<unknown>(it.statements).map((x) => asString(x)).join('. '),
+    // harf seslendirilir ama düzeltme cümlesi ekranda okunur → zemin ondan
+    answerText: (it) => asString(it.correction) || asString('ABCÇ'[Math.max(0, Math.min(2, asNumber(it.falseIndex, 0)))]),
+    revealFloorSeconds: 2.6
+  })
 }

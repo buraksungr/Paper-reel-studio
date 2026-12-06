@@ -6,7 +6,7 @@
  *      Düzeltme: `rawSlotFor` (ham yuva referansı — yalnızca setter'da yenilenir).
  *   2) ÇALIŞAN KANIT (DEV React, minified değil, jsdom): eski kalıp döngüye
  *      GİRER (harness'ın hatayı yakaladığı kanıtlanır), yeni kalıp GİRMEZ;
- *      gerçek RightPanel 15 şablonun hepsinde hatasız monte edilir.
+ *      gerçek RightPanel 21 şablonun hepsinde hatasız monte edilir.
  *   3) STATİK TARAMA: renderer'da hiçbir seçicide contentFor/voiceItemsFor/
  *      normalizeContent veya seçici içinde nesne/dizi üreten kalıp yok.
  *   4) HATA SINIRI: main.tsx ErrorBoundary ile sarılı; "Yeniden dene" ve
@@ -133,7 +133,7 @@ const require_ = createRequire(import.meta.url)
   const U = require_(path.resolve('.verify/uiloop.cjs'))
   const { React, createRoot, useStudio, contentFor, rawSlotFor, installMockStudio, RightPanel, TEMPLATE_IDS } = U
   if (!dom.window.studio) installMockStudio()
-  eq(TEMPLATE_IDS.length, 15, '15 şablon kimliği')
+  eq(TEMPLATE_IDS.length, 21, '21 şablon kimliği (v1.6.0: +6 yerel şablon)')
 
   const LOOP_RE = /Maximum update depth|#185|getSnapshot/i
 
@@ -174,7 +174,7 @@ const require_ = createRequire(import.meta.url)
   eq(fixed.loop, 0, 'rawSlotFor seçicisi döngü üretmez')
   ok(fixed.renders <= 10, `rawSlotFor render sayısı sınırlı (${fixed.renders} ≤ 10)`)
 
-  // c) GERÇEK RightPanel 15 şablonun hepsinde temiz monte edilir
+  // c) GERÇEK RightPanel 21 şablonun hepsinde temiz monte edilir
   const errors = []
   const orig = console.error
   console.error = (...a) => errors.push(a.map(String).join(' '))
@@ -193,7 +193,7 @@ const require_ = createRequire(import.meta.url)
   }
   console.error = orig
   const loops = errors.filter((e) => LOOP_RE.test(e))
-  eq(loops.length, 0, `RightPanel 15 şablonda döngüsüz${loops[0] ? ' → ' + loops[0].slice(0, 140) : ''}`)
+  eq(loops.length, 0, `RightPanel 21 şablonda döngüsüz${loops[0] ? ' → ' + loops[0].slice(0, 140) : ''}`)
   eq(thrown, '', `RightPanel mount çökmedi${thrown ? ' → ' + thrown.slice(0, 140) : ''}`)
 
   // d) ErrorBoundary çöken çocuğu yakalar: siyah ekran yerine uyarı çizer
@@ -271,11 +271,11 @@ const require_ = createRequire(import.meta.url)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.5.5', 'package.json 1.5.5')
-  ok(/APP_VERSION = '1\.5\.5'/.test(ver), 'version.ts 1.5.5 (uygulama rozeti + pencere başlığı buradan okur)')
-  ok(/Paper-Reel-Studio-Setup-v1\.5.5/.test(ver), 'kurulum dosyası adı v1.5.5')
+  eq(pkg.version, '1.6.0', 'package.json 1.6.0')
+  ok(/APP_VERSION = '1\.6\.0'/.test(ver), 'version.ts 1.6.0 (uygulama rozeti + pencere başlığı buradan okur)')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.0/.test(ver), 'kurulum dosyası adı v1.6.0')
   const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
-  eq(M.APP_VERSION, '1.5.5', 'bundle APP_VERSION 1.5.5')
+  eq(M.APP_VERSION, '1.6.0', 'bundle APP_VERSION 1.6.0')
   const mi = read('src/main/index.ts')
   ok(/title: `Paper Reel Studio v\$\{APP_VERSION\}`/.test(mi), 'pencere başlığı sürümü gösterir')
   const wf = read('.github/workflows/release-windows.yml')

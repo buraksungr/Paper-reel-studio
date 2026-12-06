@@ -13,6 +13,13 @@ import { isValidAnagramWord, scrambleWord, trUpperWord } from './anagram'
 import { derangement } from './matching'
 import { flagAssetPath, resolveCountry } from './flags'
 import { effectLabelKey } from './clueEffects'
+/* v1.6.0: altı yeni şablonun satır→öğe kurucuları + doğrulayıcıları */
+import { sequenceItemFromRow } from './sequence'
+import { rankEntriesFromRows, verifyRankItem, normalizeRankDirection } from './rank'
+import { wordleItemFromRow } from './wordle'
+import { sudokuItemFromRow } from './sudoku'
+import { mapItemFromRow } from './mapGame'
+import { falseOneItemFromRow } from './falseOne'
 import { TEMPLATE_META } from './templateMeta'
 
 export type RowsMatrix = string[][]
@@ -34,11 +41,27 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
    */
   topic: ['konu', 'topic', 'konu basligi', 'giris konusu', 'intro topic', 'video konusu'],
   year: ['yil', 'year', 'tarih', 'deger', 'value', 'yil degeri'],
+  /**
+   * v1.6.0 — Büyükten Küçüğe'nin SAYISAL değer sütunu. "Değer" hem `year` hem
+   * `value` olarak eşlenir (Kronolojik Sıra dosyaları bozulmasın diye); iki
+   * şablonu ayıran işaret Gösterim/Yön sütunları ve hücre İÇERİĞİDİR.
+   */
+  value: ['deger', 'value', 'sayisal deger', 'sayi degeri', 'miktar', 'olcu', 'buyukluk'],
   label: ['etiket', 'label', 'oge', 'madde'],
   name: ['unlu', 'ad soyad', 'name', 'kisi', 'isim'],
-  prompt: ['komut', 'prompt', 'gorev', 'siralama komutu', 'sort prompt'],
-  valueA: ['a deger', 'a_deger', 'deger a', 'value a', 'a'],
-  valueB: ['b deger', 'b_deger', 'deger b', 'value b', 'b'],
+  prompt: ['komut', 'prompt', 'gorev', 'siralama komutu', 'sort prompt', 'yonerge', 'yonerge metni', 'siralama yonergesi', 'talimat'],
+  /**
+   * v1.6.0 — İKİLİ DÜELLO sütun aileleri.
+   * ÖNEMLİ: çıplak "A"/"B" başlıkları DEĞER değil, AD sütunudur (aName/bName).
+   * Eski sürümde 'a' → valueA eşlendiği için içe aktarılan düellolarda kartlar
+   * "A"/"B" kalıyor ve iki değer alanı aynı sayıyı alıyordu.
+   */
+  valueA: ['a deger', 'a_deger', 'deger a', 'value a', 'a degeri', 'a sayi', 'a number'],
+  valueB: ['b deger', 'b_deger', 'deger b', 'value b', 'b degeri', 'b sayi', 'b number'],
+  aName: ['a', 'a ad', 'a adi', 'a isim', 'a etiket', 'a baslik', 'a metin', 'a name', 'a label', 'a title', 'a text', 'a taraf'],
+  bName: ['b', 'b ad', 'b adi', 'b isim', 'b etiket', 'b baslik', 'b metin', 'b name', 'b label', 'b title', 'b text', 'b taraf'],
+  aDisplay: ['a gosterim', 'a gorunen', 'a deger metni', 'a display', 'a shown', 'a visible', 'a yazi'],
+  bDisplay: ['b gosterim', 'b gorunen', 'b deger metni', 'b display', 'b shown', 'b visible', 'b yazi'],
   /* ---- v1.5.0: yedi yeni şablonun sütun adları ---- */
   // Atasözü Tamamla: "prompt" (yarım atasözü) + "answer" sütunları yeterli
   proverb: ['atasozu', 'atasözü', 'deyim', 'proverb', 'yarim atasozu'],
@@ -48,7 +71,7 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   note: ['aciklama', 'note', 'not', 'ek bilgi', 'explanation'],
   // Farklı Olanı Bul: 4 kelime (pipe ile) + farklı indeks + grup adı
   words: ['kelimeler', 'words', 'dort kelime', 'secenekler kelimeler'],
-  oddIndex: ['farkli', 'farkli olan', 'odd', 'oddindex', 'tek kelime'],
+  oddIndex: ['farkli', 'farkli olan', 'odd', 'oddindex', 'tek kelime', 'yanlis', 'yanlis hangisi', 'yanlis ifade', 'wrong', 'false'],
   group: ['grup', 'group', 'grup adi'],
   // Hızlı İşlem: işlem metni (cevap KODDA hesaplanır; sütun varsa denetlenir)
   expression: ['islem', 'expression', 'matematik', 'hesap', 'islem metni'],
@@ -84,7 +107,22 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   code: ['kod', 'code', 'ulke kodu', 'iso', 'iso kodu'],
   country: ['ulke', 'country', 'ulke adi'],
   countryEn: ['ulke en', 'country en', 'ingilizce ulke', 'ulkeler en'],
-  effect: ['efekt', 'effect', 'efekt turu']
+  effect: ['efekt', 'effect', 'efekt turu'],
+  /* ---- v1.6.0: altı yeni şablonun sütun adları ---- */
+  // Sıradaki Sayı: dizi (pipe/virgül/boşluk ayracı) + isteğe bağlı Cevap (kodda denetlenir)
+  numbers: ['dizi', 'sayi dizisi', 'sayilar', 'numbers', 'number sequence', 'sequence', 'sayi listesi'],
+  // Büyükten Küçüğe: yönerge + satır adı + sayısal değer (+ gösterim, yön)
+  display: ['gosterim', 'gorunum', 'display', 'deger metni', 'shown', 'visible value'],
+  // Kelime Tahmini: cevap kelime + hazır tahminler (pipe/virgül) + kategori
+  guesses: ['tahminler', 'tahmin', 'guesses', 'satirlar', 'rows', 'tahmin satirlari'],
+  // Mini Sudoku: 16 hücrelik ızgara (boşlar 0 . - ? x) + isteğe bağlı çözüm
+  puzzle: ['bulmaca', 'izgara', 'grid', 'puzzle', 'baslangic', 'baslangic izgarasi', 'verilenler'],
+  solution: ['cozum', 'solution', 'tamamlanmis', 'tam izgara', 'cevap izgarasi'],
+  // Yanlış Hangisi?: üç ifade + yanlışın işareti + düzeltme cümlesi
+  statement1: ['ifade 1', 'ifade1', 'cumle 1', 'cumle1', 'statement 1', 'a ifadesi', 'secenek 1'],
+  statement2: ['ifade 2', 'ifade2', 'cumle 2', 'cumle2', 'statement 2', 'b ifadesi', 'secenek 2'],
+  statement3: ['ifade 3', 'ifade3', 'cumle 3', 'cumle3', 'statement 3', 'c ifadesi', 'secenek 3'],
+  correction: ['duzeltme', 'dogrusu', 'correction', 'duzeltme cumlesi', 'gercek bilgi']
 }
 
 /** Başlık satırını kanonik alanlara eşler (bulunamayan alanlar yok sayılır). */
@@ -172,6 +210,44 @@ export function optionIndexFromValue(value: string, options: string[]): number {
   return -1
 }
 
+/**
+ * v1.6.0: hücre metninden SAYI çözer. Türkçe biçimler kabul edilir:
+ * "1.234", "1.234,5", "1,5", "120", "-3". Boşluklar yok sayılır.
+ * Sayıya çevrilemiyorsa null (çağıran satırı GEREKÇESİYLE atlar).
+ */
+export function parseNumericCell(raw: string): number | null {
+  const s = String(raw ?? '').trim().replace(/\s+/g, '').replace(/\u00a0/g, '')
+  if (!s) return null
+  const withThousands = /^[-+]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(s)
+  const commaDecimal = /^[-+]?\d+(?:,\d+)?$/.test(s)
+  const dotDecimal = /^[-+]?\d+(?:\.\d+)?$/.test(s)
+  if (!withThousands && !commaDecimal && !dotDecimal) return null
+  const normalized = withThousands
+    ? s.replace(/\./g, '').replace(',', '.')
+    : commaDecimal
+      ? s.replace(',', '.')
+      : s
+  const n = Number(normalized)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * v1.6.0: düello "Yön" hücresi → kazanan kuralı.
+ * "Büyük"/"Büyük kazanır"/"higher"/"max" → higher; "Küçük"/"Küçük kazanır"/
+ * "lower"/"min" → lower. Boş/tanınmayan → higher (varsayılan).
+ */
+export function duelCompareFromCell(raw: string): 'higher' | 'lower' {
+  const v = foldTr(String(raw ?? '').replace(/\s+/g, ' ').trim())
+  if (!v) return 'higher'
+  const LOWER = ['kucuk', 'kucuk kazanir', 'kucuk olan', 'az', 'en az', 'dusuk', 'lower', 'less', 'smaller', 'min', 'minimum', 'early', 'erken', 'older']
+  const HIGHER = ['buyuk', 'buyuk kazanir', 'buyuk olan', 'fazla', 'en fazla', 'yuksek', 'higher', 'more', 'greater', 'max', 'maximum', 'bigger', 'larger']
+  if (LOWER.includes(v)) return 'lower'
+  if (HIGHER.includes(v)) return 'higher'
+  if (LOWER.some((k) => v.includes(k))) return 'lower'
+  if (HIGHER.some((k) => v.includes(k))) return 'higher'
+  return 'higher'
+}
+
 export interface BuildOutcome {
   template: TemplateId
   content: AnyProjectContent
@@ -184,6 +260,11 @@ export interface BuildOutcome {
   skipped: number
   /** Kabul edilen satır sayısı */
   accepted: number
+  /**
+   * v1.6.0: atlanan satırların GEREKÇELERİ (satır numarasıyla). Sessiz düşüş
+   * yok: kullanıcı nedenini görür (toast'ta ilk birkaçı gösterilir).
+   */
+  issues: string[]
 }
 
 /**
@@ -219,7 +300,14 @@ const TEMPLATE_ALIASES: Record<string, TemplateId> = (() => {
     anagram: ['karisik harfler', 'anagram', 'scrambled letters'],
     match: ['eslestir', 'eslestirme', 'match them', 'matching'],
     // v1.5.4: "Ülkeyi Bil" (eski ad: Bayrak Tanı) — eski adlar da tanınır
-    flag: ['ulkeyi bil', 'ulke bil', 'ulke', 'guess the country', 'country', 'bayrak tani', 'bayrak', 'guess the flag', 'flag']
+    flag: ['ulkeyi bil', 'ulke bil', 'ulke', 'guess the country', 'country', 'bayrak tani', 'bayrak', 'guess the flag', 'flag'],
+    /* v1.6.0 — altı yeni şablon (dosyadaki "Şablon" sütunu için takma adlar) */
+    sequence: ['siradaki sayi', 'sayi dizisi', 'dizi', 'next number', 'number sequence', 'sequence'],
+    rank: ['buyukten kucuge', 'buyukten kucuge sirala', 'kucukten buyuge', 'sirala', 'largest to smallest', 'rank', 'ranking'],
+    wordle: ['kelime tahmini', 'kelime tahmin', 'bes harf', 'word guess', 'wordle'],
+    sudoku: ['mini sudoku', 'sudoku 4x4', 'sudoku'],
+    map: ['harita tani', 'harita', 'siluet', 'guess the map', 'map', 'country silhouette'],
+    falseone: ['yanlis hangisi', 'yanlis hangisidir', 'hangisi yanlis', 'which one is wrong', 'false one', 'odd statement']
   }
   for (const m of Object.values(TEMPLATE_META)) {
     out[foldTr(m.id)] = m.id
@@ -235,8 +323,31 @@ export function resolveTemplateAlias(raw: unknown): TemplateId | null {
   return key ? TEMPLATE_ALIASES[key] ?? null : null
 }
 
+/**
+ * Değer sütunu TARİH/YIL gibi mi görünüyor? Kronolojik Sıra ile Büyükten
+ * Küçüğe aynı temel başlıkları paylaşır (Yönerge/Komut + Etiket + Değer/Yıl);
+ * ayırt etmek için hücrelere bakılır: yıl biçimi (MÖ 1200, 1923, 4. yy) →
+ * Kronolojik Sıra; birimli/ondalık/büyük sayılar (139.820 km, 1,5 milyon) →
+ * Büyükten Küçüğe. `rows` verilmediğinde yalnızca başlıklara bakılır.
+ */
+const YEARISH = /^(m\.?\s?ö\.?|m\.?\s?s\.?|mö\.?|ms\.?|bce|ce|ad|bc)?\s*-?\s*\d{1,4}\s*(\.\s*yüzyıl|\.?\s*yuzyil|\.?\s*yy\.?|yıl|yil|sene)?\.?$/i
+function valueCellsLookLikeYears(rows: RowsMatrix | undefined, cols: Record<string, number>): boolean {
+  if (!rows || !rows.length) return false
+  const idx = cols.year ?? cols.value
+  if (idx === undefined) return false
+  const cells = rows.map((r) => String(r?.[idx] ?? '').trim()).filter((c) => c.length > 0)
+  if (cells.length < 2) return false
+  const yearish = cells.filter((c) => YEARISH.test(c.replace(/\s+/g, ' ')))
+  if (yearish.length / cells.length < 0.6) return false
+  // 2100'den büyük ya da ondalıklı değerler yıl değil ölçüdür
+  return cells.every((c) => {
+    const digits = c.replace(/[^0-9]/g, '')
+    return digits.length > 0 && Number(digits) <= 2100 && !/[.,]\d/.test(c)
+  })
+}
+
 /** Sütun haritası + mevcut şablondan hedef şablonu seçer. */
-export function detectTemplate(cols: Record<string, number>, current: TemplateId): TemplateId | null {
+export function detectTemplate(cols: Record<string, number>, current: TemplateId, rows?: RowsMatrix): TemplateId | null {
   const has = (...f: string[]) => f.every((x) => cols[x] !== undefined)
   // v1.5.2: ayrı şık sütunları (A/B/C/D, Şık A-D, Yanlış 1-3, Doğru Şık)
   const hasOptionCols = has('optA', 'optB') && (has('optC') || has('optD') || has('correctOption') || has('answer'))
@@ -248,11 +359,24 @@ export function detectTemplate(cols: Record<string, number>, current: TemplateId
     has('question', 'answer') &&
     !has('clue') && !has('direction') && !has('letter') && !has('name') &&
     current !== 'crossword' && current !== 'arrowword' && current !== 'passaparola' && current !== 'clue'
+  // v1.6.0: A/B DEĞER sütunları çift olarak varsa dosya DÜELLODUR (quiz
+  // şık sezgisinin önüne geçer); çıplak "A"/"B" ad sütunları da düello sayılır
+  // ama yalnızca Soru ile birlikte.
+  const duelStrong = has('valueA', 'valueB') && !has('optC') && !has('optD') && !has('correctOption')
   const requirements: Array<[TemplateId, boolean]> = [
+    ['duel', duelStrong],
+    /*
+     * v1.6.0: Büyükten Küçüğe, Kronolojik Sıra'dan ÖNCE denenir. Ayırt edici
+     * işaretler: Gösterim (Kronolojik Sıra gösterimi yıldan türetir, ayrı
+     * sütunu yoktur), Yön (Kronolojik Sıra hep eskiden yeniye dizer) ya da
+     * yıl biçiminde OLMAYAN değer hücreleri.
+     */
+    ['rank', has('prompt', 'label') && (has('display') || has('direction') || (has('value') && !valueCellsLookLikeYears(rows, cols)))],
     ['order', has('prompt', 'label', 'year')],
     // v1.5.2: şık sütunları olan dosya DÜELLO sanılmaz (A/B değer sütunlarıyla çakışma)
     ['quiz', quizLike],
-    ['duel', has('question', 'valueA', 'valueB') && !has('optC') && !has('optD') && !has('correctOption') && !has('wrong1')],
+    // v1.6.0: çıplak "A"/"B" başlıkları AD sütunudur → aName/bName de düello sayılır
+    ['duel', has('question') && (has('valueA', 'valueB') || has('aName', 'bName')) && !has('optC') && !has('optD') && !has('correctOption') && !has('wrong1')],
     ['quiz', has('question', 'options')],
     ['quiz', quizBare],
     // v1.5.0: yeni şablonlar — AYIRT EDİCİ sütunları olanlar önce denenir
@@ -260,7 +384,14 @@ export function detectTemplate(cols: Record<string, number>, current: TemplateId
     ['match', has('left1', 'right1')],
     ['myth', has('claim')],
     ['odd', has('words')],
-    ['flag', has('code') || (current === 'flag' && has('country'))],
+    ['flag', (has('code') || (current === 'flag' && has('country'))) && current !== 'map'],
+    /* ---- v1.6.0: altı yeni şablon (ayırt edici sütunlar) ---- */
+    ['sequence', has('numbers')],
+    ['rank', current === 'rank' && has('prompt', 'label')],
+    ['wordle', has('guesses') || (current === 'wordle' && has('word'))],
+    ['sudoku', has('puzzle')],
+    ['map', has('code') || (current === 'map' && has('country'))],
+    ['falseone', has('statement1', 'statement2', 'statement3')],
     ['anagram', has('word') && (current === 'anagram' || !has('clue', 'answer'))],
     ['proverb', has('proverb') || (has('prompt', 'answer') && !has('label'))],
     ['clue', has('name') && (has('clue') || has('question'))],
@@ -297,7 +428,7 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
       }
     }
   }
-  const template = explicit ?? detectTemplate(cols, opts.current)
+  const template = explicit ?? detectTemplate(cols, opts.current, rows)
   if (!template) return null
   // Bardakta Top yerel/deterministiktir — içe aktarma desteklenmez
   if (template === 'shell') return null
@@ -323,6 +454,8 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
   }
 
   let skipped = 0
+  /** v1.6.0: atlanan satırların gerekçeleri (sessiz düşüş yok) */
+  const issues: string[] = []
   const content: AnyProjectContent = (() => {
     switch (template) {
       case 'quiz': {
@@ -436,18 +569,47 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
         const items: Array<Record<string, unknown>> = []
         rows.forEach((r, i) => {
           const question = cell(r, cols, 'question') || cell(r, cols, 'clue')
-          const av = Number(cell(r, cols, 'valueA'))
-          const bv = Number(cell(r, cols, 'valueB'))
-          if (!question || !Number.isFinite(av) || !Number.isFinite(bv)) {
+          // v1.6.0: A/B AD sütunları (çıplak "A"/"B" başlıkları da buraya düşer)
+          const aNameRaw = cell(r, cols, 'aName')
+          const bNameRaw = cell(r, cols, 'bName')
+          const aValueRaw = cell(r, cols, 'valueA')
+          const bValueRaw = cell(r, cols, 'valueB')
+          // Eski dosya biçimi (Soru + A + B, sayılar ad sütununda) desteklenir:
+          // değer sütunu YOKSA ve ad hücresi sayıysa hücre değer sayılır.
+          const aNum = aValueRaw !== '' ? parseNumericCell(aValueRaw) : parseNumericCell(aNameRaw)
+          const bNum = bValueRaw !== '' ? parseNumericCell(bValueRaw) : parseNumericCell(bNameRaw)
+          const aIsValueOnly = aValueRaw === '' && aNum !== null
+          const bIsValueOnly = bValueRaw === '' && bNum !== null
+          if (!question) {
             skipped++
+            issues.push(`Satır ${i + 2}: "Soru" boş — düello öğesi kurulamadı.`)
             return
           }
+          if (aNum === null || bNum === null) {
+            skipped++
+            const bad: string[] = []
+            if (aNum === null) bad.push(aValueRaw !== '' ? `A Değer="${aValueRaw}"` : `A="${aNameRaw}"`)
+            if (bNum === null) bad.push(bValueRaw !== '' ? `B Değer="${bValueRaw}"` : `B="${bNameRaw}"`)
+            issues.push(
+              `Satır ${i + 2}: ${bad.join(' ve ')} SAYI değil (örn. 120 / 95 / 1,5). Karşılaştırma sayısal yapılır; satır atlandı.`
+            )
+            return
+          }
+          if (aNum === bNum) {
+            skipped++
+            issues.push(`Satır ${i + 2}: A ve B değerleri eşit (${aNum}) — kazananı belirsiz, satır atlandı.`)
+            return
+          }
+          const aLabel = aIsValueOnly ? '' : aNameRaw
+          const bLabel = bIsValueOnly ? '' : bNameRaw
+          const aDisplay = cell(r, cols, 'aDisplay') || (aIsValueOnly ? '' : aValueRaw) || String(aNum)
+          const bDisplay = cell(r, cols, 'bDisplay') || (bIsValueOnly ? '' : bValueRaw) || String(bNum)
           items.push({
             id: `d${i + 1}`,
             question,
-            compare: 'higher',
-            a: { label: cell(r, cols, 'label') || 'A', value: av, display: String(av) },
-            b: { label: cell(r, cols, 'label') ? `${cell(r, cols, 'label')} B` : 'B', value: bv, display: String(bv) }
+            compare: duelCompareFromCell(cell(r, cols, 'direction')),
+            a: { label: aLabel || 'A', value: aNum, display: aDisplay },
+            b: { label: bLabel || 'B', value: bNum, display: bDisplay }
           })
         })
         return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
@@ -626,6 +788,160 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
         })
         return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
       }
+      /* ---------------- v1.6.0: altı yeni şablon ---------------- */
+      case 'sequence': {
+        // Dizi dosyadan gelir; DEVAM SAYISI KODDA hesaplanır ve doğrulanır.
+        // "Cevap" sütunu varsa yalnızca DENETLENİR (uyuşmazsa satır atlanır).
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const raw = cell(r, cols, 'numbers') || cell(r, cols, 'question') || cell(r, cols, 'prompt')
+          if (!raw) {
+            skipped++
+            issues.push(`Satır ${i + 2}: "Dizi" sütunu boş — öğe kurulamadı.`)
+            return
+          }
+          const stated = cell(r, cols, 'answer')
+          const res = sequenceItemFromRow(raw, stated || null, items.length)
+          if (!res.item) {
+            skipped++
+            issues.push(`Satır ${i + 2}: ${res.reason}.`)
+            return
+          }
+          items.push(res.item as unknown as Record<string, unknown>)
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'rank': {
+        // Kronolojik Sıra gibi SATIR GRUPLARI: aynı yönergeye 3-4 satır.
+        // Sıra KODDA hesaplanır; yakın beraberlik içeren grup reddedilir.
+        const groups = new Map<string, { direction: string; labels: string[]; values: string[]; displays: string[] }>()
+        rows.forEach((r, i) => {
+          const prompt = cell(r, cols, 'prompt') || cell(r, cols, 'question')
+          const label = cell(r, cols, 'label') || cell(r, cols, 'name')
+          const value = cell(r, cols, 'value') || cell(r, cols, 'year') || cell(r, cols, 'display')
+          if (!prompt || !label || !value) {
+            skipped++
+            issues.push(`Satır ${i + 2}: Yönerge + Etiket + Değer dolu olmalı.`)
+            return
+          }
+          const g = groups.get(prompt) ?? { direction: cell(r, cols, 'direction'), labels: [], values: [], displays: [] }
+          if (!g.direction) g.direction = cell(r, cols, 'direction')
+          g.labels.push(label)
+          g.values.push(value)
+          g.displays.push(cell(r, cols, 'display') || value)
+          groups.set(prompt, g)
+        })
+        const items: Array<Record<string, unknown>> = []
+        for (const [prompt, g] of groups) {
+          const built = rankEntriesFromRows(g.labels, g.values, g.displays)
+          if (!built.entries.length) {
+            skipped += g.labels.length
+            issues.push(`"${prompt}": ${built.reason} — grup atlandı.`)
+            continue
+          }
+          const verdict = verifyRankItem(prompt, normalizeRankDirection(g.direction), built.entries)
+          if (!verdict.ok) {
+            skipped += g.labels.length
+            issues.push(`"${prompt}": ${verdict.reason} — grup atlandı.`)
+            continue
+          }
+          items.push({
+            id: `rk${items.length + 1}`,
+            prompt,
+            direction: normalizeRankDirection(g.direction),
+            entries: verdict.entries
+          })
+        }
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'wordle': {
+        // Cevap kelime + hazır tahminler. TAHMİNLERİN tutarlılığı ve kelimenin
+        // sözlükte olması KODDA denetlenir; tutmayan satır GEREKÇESİYLE düşer.
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const answer = cell(r, cols, 'word') || cell(r, cols, 'answer')
+          const guesses = cell(r, cols, 'guesses')
+          if (!answer || !guesses) {
+            skipped++
+            issues.push(`Satır ${i + 2}: "Kelime" + "Tahminler" (pipe | ayracıyla) dolu olmalı.`)
+            return
+          }
+          const res = wordleItemFromRow(answer, guesses, cell(r, cols, 'category'), items.length)
+          if (!res.item) {
+            skipped++
+            issues.push(`Satır ${i + 2}: ${res.reason}.`)
+            return
+          }
+          items.push(res.item as unknown as Record<string, unknown>)
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'sudoku': {
+        // 16 hücrelik ızgara; ÇÖZÜM sütunu yoksa kod çözer ve TEK çözüm
+        // olduğunu kanıtlar (çok çözümlü bulmaca reddedilir).
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const puzzle = cell(r, cols, 'puzzle')
+          if (!puzzle) {
+            skipped++
+            issues.push(`Satır ${i + 2}: "Bulmaca" sütunu boş (16 hücre: 1-4, boşlar 0/. /-/?).`)
+            return
+          }
+          const res = sudokuItemFromRow(puzzle, cell(r, cols, 'solution'), items.length)
+          if (!res.item) {
+            skipped++
+            issues.push(`Satır ${i + 2}: ${res.reason}.`)
+            return
+          }
+          items.push(res.item as unknown as Record<string, unknown>)
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'map': {
+        // Kod VEYA ülke adı; siluetin pakette olması ve ekranda tanınabilir
+        // olması (doluluk oranı) KODDA denetlenir.
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const raw = cell(r, cols, 'code') || cell(r, cols, 'country') || cell(r, cols, 'countryEn')
+          if (!raw) {
+            skipped++
+            issues.push(`Satır ${i + 2}: "Kod" veya "Ülke" sütunu dolu olmalı.`)
+            return
+          }
+          const res = mapItemFromRow(raw, items.length)
+          if (!res.item) {
+            skipped++
+            issues.push(`Satır ${i + 2}: ${res.reason}.`)
+            return
+          }
+          items.push(res.item as unknown as Record<string, unknown>)
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
+      case 'falseone': {
+        // Üç ifade + yanlışın işareti (A/B/C ya da 1/2/3) + düzeltme cümlesi.
+        // İfade uzunluğu, yasaklı konu ve yıl iddiaları KODDA denetlenir.
+        const items: Array<Record<string, unknown>> = []
+        rows.forEach((r, i) => {
+          const a = cell(r, cols, 'statement1')
+          const b = cell(r, cols, 'statement2')
+          const c = cell(r, cols, 'statement3')
+          const which = cell(r, cols, 'oddIndex')
+          if (!a || !b || !c) {
+            skipped++
+            issues.push(`Satır ${i + 2}: İfade 1 + İfade 2 + İfade 3 dolu olmalı.`)
+            return
+          }
+          const res = falseOneItemFromRow([a, b, c], which, cell(r, cols, 'correction') || cell(r, cols, 'note'), items.length)
+          if (!res.item) {
+            skipped++
+            issues.push(`Satır ${i + 2}: ${res.reason}.`)
+            return
+          }
+          items.push(res.item as unknown as Record<string, unknown>)
+        })
+        return { title: title.toUpperCase(), items } as unknown as AnyProjectContent
+      }
       default:
         return null as unknown as AnyProjectContent
     }
@@ -633,7 +949,7 @@ export function buildFromRows(matrix: RowsMatrix, opts: { current: TemplateId; t
   if (!content) return null
   const accepted = rows.length - skipped
   if (accepted <= 0) return null
-  return { template, content, topic, skipped, accepted }
+  return { template, content, topic, skipped, accepted, issues }
 }
 
 /* ------------------------------------------------------------------ */
@@ -645,7 +961,7 @@ const ROW_RULES: Partial<Record<TemplateId, string>> = {
   quiz: 'Çoktan Seçmeli: "Soru" + şıklar ("Şıklar" pipe’lı, ayrı A/B/C/D sütunları veya Cevap + Yanlış 1-3). En az 2 şık ve dolu soru gerekir.',
   crossword: 'Kare Bulmaca: "İpucu" + "Cevap" (tek kelime) dolu olmalı; "Yön" opsiyonel.',
   arrowword: 'Çengel Bulmaca: "İpucu" + "Cevap" dolu olmalı (Çengel şablonu seçiliyken).',
-  duel: 'İkili Düello: "Soru" + "A Değer" + "B Değer" SAYI olmalı (örn. 120 / 95).',
+  duel: 'İkili Düello: "Soru" + "A Değer" + "B Değer" SAYI olmalı (örn. 120 / 95, "1,5" ve "1.234" kabul). Çıplak "A"/"B" başlıkları AD sütunudur; adlar yoksa kartlarda "A"/"B" yazar.',
   order: 'Kronolojik Sıra: "Komut" + "Etiket" + "Yıl" (sayı); aynı komuta tam 4 satır gerekir.',
   passaparola: 'Bilgi Çarkı: "Harf" + "İpucu" + "Cevap" dolu olmalı.',
   clue: 'Ünlüyü Tanı: "İpucu" + "Ad Soyad" dolu olmalı.',
@@ -656,16 +972,27 @@ const ROW_RULES: Partial<Record<TemplateId, string>> = {
   anagram: 'Karışık Harfler: "Kelime" 4-8 Türkçe harf olmalı (boşluk/rakam yok).',
   match: 'Eşleştir: Sol 1-4 + Sağ 1-4 sütunlarının HEPSİ dolu olmalı (satır başına 4 çift).',
   flag: 'Ülkeyi Bil: "Kod" (örn. tr) veya "Ülke" adı paketteki 178 ülkeden çözülmeli. İpuçları (kıta, nüfus, para, dil…) paketteki olgu tablosundan otomatik gelir; ayrı sütun GEREKMEZ.',
-  shell: 'Bardakta Top yerel/deterministik üretilir — içe aktarma desteklenmez.'
+  shell: 'Bardakta Top yerel/deterministik üretilir — içe aktarma desteklenmez.',
+  /* v1.6.0 — altı yeni şablon */
+  sequence: 'Sıradaki Sayı: "Dizi" en az 4 tam sayı içermeli (pipe/virgül/boşluk ayracı). Devam sayısı KODDA hesaplanır; birden fazla kurala uyan (belirsiz) dizi atlanır. "Cevap" sütunu varsa hesaplanan değerle AYNI olmalı.',
+  rank: 'Büyükten Küçüğe: aynı "Yönerge"ye 3-4 satır ("Etiket" + sayısal "Değer"). Sıra KODDA hesaplanır; eşit/aşırı yakın değerler (belirsiz sıralama) grubu düşürür. "Yön" (Büyükten küçüğe / Küçükten büyüğe) ve "Gösterim" opsiyonel.',
+  wordle: 'Kelime Tahmini: "Kelime" 5 harfli ve paket sözlüğünde olmalı; "Tahminler" 2-3 adet 5 harfli kelime (pipe | ayracıyla). Tahminler cevabı TEK ANLAMLI belirlemiyorsa satır atlanır. Kategori opsiyoneldir ve EKRANDA GÖSTERİLMEZ.',
+  sudoku: 'Mini Sudoku: "Bulmaca" 16 hücre (1-4; boşlar 0, ., -, ? veya x). Çözüm sütunu yoksa kod çözer; TEK çözümü olmayan ya da kuralları çiğneyen ızgara atlanır.',
+  map: 'Harita Tanı: "Kod" (örn. tr) veya "Ülke" adı paketteki 178 ülkeden çözülmeli ve silueti ekranda tanınabilir olmalı. İpuçları paketteki olgu tablosundan otomatik gelir; ayrı sütun GEREKMEZ.',
+  falseone: 'Yanlış Hangisi?: "İfade 1-3" (her biri ≤10 kelime, birbirinden farklı) + "Yanlış" (A/B/C ya da 1/2/3) + "Düzeltme" (≤90 karakter). Yıl/tarih iddiası ve yasaklı konu (siyaset, din, sağlık tavsiyesi…) içeren satır atlanır.'
 }
 
 /** Beklenen sütunların kısa özeti (hiç şablon sezilemediğinde gösterilir). */
 const EXPECT_SUMMARY =
   'Beklenen sütunlar (örnek): Çoktan Seçmeli → Soru + A/B/C/D (veya "Şıklar" pipe’lı, veya Cevap + Yanlış 1-3); ' +
   'Kare/Çengel Bulmaca → İpucu + Cevap (+ Yön); Bilgi Çarkı → Harf + İpucu + Cevap; Ünlüyü Tanı → İpucu + Ad Soyad; ' +
-  'İkili Düello → Soru + A Değer + B Değer; Kronolojik Sıra → Komut + Etiket + Yıl; ' +
+  'İkili Düello → Soru + A Değer + B Değer (+ A Ad / B Ad / A Gösterim / B Gösterim / Yön); ' +
+  'Kronolojik Sıra → Komut + Etiket + Yıl; ' +
   'Atasözü → Atasözü + Cevap; Mit → İddia + Karar; Farklı → Kelimeler + Farklı + Grup; İşlem → İşlem; ' +
-  'Anagram → Kelime + Kategori; Eşleştir → Sol 1-4 + Sağ 1-4; Bayrak → Kod (veya Ülke).'
+  'Anagram → Kelime + Kategori; Eşleştir → Sol 1-4 + Sağ 1-4; Ülkeyi Bil → Kod (veya Ülke); ' +
+  'Sıradaki Sayı → Dizi (+ Cevap); Büyükten Küçüğe → Yönerge + Etiket + Değer (+ Yön); ' +
+  'Kelime Tahmini → Kelime + Tahminler; Mini Sudoku → Bulmaca (+ Çözüm); Harita Tanı → Kod (veya Ülke); ' +
+  'Yanlış Hangisi? → İfade 1-3 + Yanlış + Düzeltme.'
 
 /**
  * v1.5.2: "Dosya çözümlenemedi" yerine AYRINTILI rapor: bulunan başlıklar,
@@ -759,13 +1086,15 @@ export const IMPORT_COLUMN_DOC: Partial<Record<TemplateId, ImportColumnDoc>> = {
     optional: 'Yön, Kategori, Konu, Şablon'
   },
   duel: {
-    sampleHeader: ['Soru', 'A Değer', 'B Değer', 'Konu'],
+    sampleHeader: ['Soru', 'A Ad', 'B Ad', 'A Değer', 'B Değer', 'A Gösterim', 'B Gösterim', 'Yön', 'Konu'],
     sampleRows: [
-      ['Hangisi daha fazla?', '120', '95', 'Sayılar'],
-      ['Hangisi daha uzun?', '38', '42', 'Sayılar']
+      ['Hangisinde daha fazla kafein var?', 'Espresso', 'Filtre kahve', '63', '95', '63 mg', '95 mg', 'Büyük kazanır', 'Kahve'],
+      ['Hangisi daha eski bir içecek?', 'Çay', 'Kahve', '-2700', '850', 'MÖ 2700', 'MS 850', 'Küçük kazanır', 'Kahve'],
+      ['Hangi ülke kişi başı daha çok kahve içiyor?', 'Finlandiya', 'Türkiye', '12', '1,1', '12 kg', '1,1 kg', 'Büyük', 'Kahve'],
+      ['Hangisi daha uzundur?', 'Nil Nehri', 'Amazon Nehri', '6650', '6400', '6.650 km', '6.400 km', 'Büyük kazanır', 'Coğrafya']
     ],
-    required: 'Soru + A Değer + B Değer (sayı)',
-    optional: 'Etiket, Konu, Şablon'
+    required: 'Soru + A Değer + B Değer (sayı; "1,5" ve "1.234" kabul, eşit değerler atlanır)',
+    optional: 'A Ad / B Ad (çıplak "A"/"B" başlıkları da AD sütunudur), A Gösterim / B Gösterim (yoksa sayının kendisi), Yön (Büyük/Küçük, "Büyük kazanır"…), Konu, Şablon'
   },
   order: {
     sampleHeader: ['Komut', 'Etiket', 'Yıl', 'Konu'],
@@ -858,6 +1187,65 @@ export const IMPORT_COLUMN_DOC: Partial<Record<TemplateId, ImportColumnDoc>> = {
     ],
     required: 'Kod (ISO alpha-2) veya Ülke adı',
     optional: 'Ülke (EN), Konu, Şablon — ipuçları paketteki olgu tablosundan gelir'
+  },
+  /* ---------------- v1.6.0: altı yeni şablon ---------------- */
+  sequence: {
+    sampleHeader: ['Dizi', 'Cevap', 'Konu'],
+    sampleRows: [
+      ['2 | 4 | 6 | 8', '10', 'Sayı Dizileri'],
+      ['3, 6, 12, 24', '', 'Sayı Dizileri'],
+      ['1 4 9 16 25', '36', 'Sayı Dizileri']
+    ],
+    required: 'Dizi (en az 4 tam sayı; ayracı | , ; veya boşluk)',
+    optional: 'Cevap (yazılırsa kodda hesaplanan değerle karşılaştırılır), Konu, Şablon — devam sayısı KODDA hesaplanır ve doğrulanır'
+  },
+  rank: {
+    sampleHeader: ['Yönerge', 'Etiket', 'Değer', 'Gösterim', 'Yön', 'Konu'],
+    sampleRows: [
+      ['Bu ülkeleri nüfusuna göre sırala', 'Çin', '1410000000', '1,41 milyar', 'Büyükten küçüğe', 'Ülkeler'],
+      ['Bu ülkeleri nüfusuna göre sırala', 'Hindistan', '1380000000', '1,38 milyar', 'Büyükten küçüğe', 'Ülkeler'],
+      ['Bu ülkeleri nüfusuna göre sırala', 'Türkiye', '85300000', '85,3 milyon', 'Büyükten küçüğe', 'Ülkeler'],
+      ['Bu gezegenleri Güneş’e uzaklığına göre sırala', 'Venüs', '108,2', '108,2 milyon km', 'Küçükten büyüğe', 'Uzay']
+    ],
+    required: 'Yönerge + Etiket + sayısal Değer (aynı yönergeye 3-4 satır)',
+    optional: 'Gösterim (ekranda yazan metin; yoksa sayı), Yön (Büyükten küçüğe / Küçükten büyüğe), Konu, Şablon — doğru sıra KODDA hesaplanır'
+  },
+  wordle: {
+    sampleHeader: ['Kelime', 'Tahminler', 'Kategori', 'Konu'],
+    sampleRows: [
+      ['KİTAP', 'SALON | BEYAZ', 'Okul', 'Kelimeler'],
+      ['PENCERE', 'MORAL | KAPI ', 'Ev', 'Kelimeler']
+    ],
+    required: 'Kelime (5 Türkçe harf) + Tahminler (2-3 adet 5 harfli kelime, pipe | ayracıyla)',
+    optional: 'Kategori (yalnızca editörde görünür, EKRANDA YOKTUR ve SESLENDİRİLMEZ), Konu, Şablon — renkler ve çözülebilirlik KODDA denetlenir'
+  },
+  sudoku: {
+    sampleHeader: ['Bulmaca', 'Çözüm', 'Konu'],
+    sampleRows: [
+      ['1 2 0 0 3 0 0 0 0 0 2 1 0 0 0 3', '', 'Bulmaca'],
+      ['0.3-0002??00', '1234341221434321', 'Bulmaca']
+    ],
+    required: 'Bulmaca (16 hücre: 1-4, boşlar 0 . - ? veya x)',
+    optional: 'Çözüm (yazılırsa denetlenir; boşsa kod çözer), Konu, Şablon — TEK çözümü olmayan ızgara atlanır'
+  },
+  map: {
+    sampleHeader: ['Kod', 'Ülke', 'Konu'],
+    sampleRows: [
+      ['tr', 'Türkiye', 'Ülkeler'],
+      ['jp', '', 'Ülkeler'],
+      ['', 'Norveç', 'Ülkeler']
+    ],
+    required: 'Kod (ISO alpha-2) veya Ülke adı',
+    optional: 'Ülke (EN), Konu, Şablon — ipuçları ve siluet paketteki veriden gelir'
+  },
+  falseone: {
+    sampleHeader: ['İfade 1', 'İfade 2', 'İfade 3', 'Yanlış', 'Düzeltme', 'Konu'],
+    sampleRows: [
+      ['Bal arıları dans ederek yön tarif eder.', 'Karıncalar kokuya iz bırakır.', 'Örümcekler böcektir.', 'C', 'Örümcekler böcek değil, örümcekgiller sınıfındandır.', 'Doğa'],
+      ['Kavun bir meyvedir.', 'Domates bir sebzedir.', 'Havuç bir meyvedir.', 'C', 'Havuç sebzedir; meyve değil.', 'Mutfak']
+    ],
+    required: 'İfade 1 + İfade 2 + İfade 3 (her biri ≤10 kelime) + Yanlış (A/B/C ya da 1/2/3)',
+    optional: 'Düzeltme (≤90 karakter; SESLENDİRİLMEZ, yalnızca ekranda), Konu, Şablon — yıl iddiası ve yasaklı konu içeren satır atlanır'
   }
 }
 

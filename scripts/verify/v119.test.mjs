@@ -20,7 +20,7 @@
  *      atasözünde "___" okunmaz ("…").
  *  10) TEMPLATE YÜKLE: importBuilder 7 yeni şablonu sütunlardan sezer ve
  *      kurar; math satırında dosya cevabı DENETLENİR (uyuşmazsa satır atlanır).
- *  11) UI KABLOLAMASI: LeftPanel 15 şablon, PreviewPanel 15 kompozisyon,
+ *  11) UI KABLOLAMASI: LeftPanel 21 şablon, PreviewPanel 21 kompozisyon,
  *      RightPanel yerel üretim kartı + 7 editör, store generateLocal rotası.
  *  12) SÜRÜM: 1.5.0 her yerde.
  *
@@ -49,7 +49,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
 
 /* ---------- 1) KAYIT DEFTERİ ---------- */
 {
-  eq(Object.keys(M.TEMPLATE_META).length, 15, 'TEMPLATE_META 15 şablon tanımlar')
+  eq(Object.keys(M.TEMPLATE_META).length, 21, 'TEMPLATE_META 21 şablon tanımlar (v1.6.0: +6 yerel şablon)')
   for (const id of ALL_IDS) ok(Boolean(M.TEMPLATE_META[id]), `TEMPLATE_META[${id}] var`)
   eq(M.TEMPLATE_META.math.source, 'local', 'Hızlı İşlem yereldir')
   eq(M.TEMPLATE_META.flag.source, 'local', 'Ülkeyi Bil yereldir')
@@ -443,7 +443,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   }
 
   const rp = read('src/renderer/components/RightPanel.tsx')
-  ok(rp.includes('Yerel Üretim (API çağrısı yok)'), 'RightPanel yerel üretim kartı')
+  ok(rp.includes('Yerel Üretim — ${meta.nameTr} (API çağrısı yok)'), 'RightPanel yerel üretim kartı (v1.6.0: şablon adıyla)')
   ok(rp.includes('generateLocal(count, difficulty)'), 'yerel üretim düğmesi generateLocal çağırır')
   for (const ed of ['ProverbEditor', 'MythEditor', 'OddEditor', 'MathEditor', 'AnagramEditor', 'MatchEditor', 'FlagEditor']) {
     ok(rp.includes(`const ${ed}`) && rp.includes(`<${ed} />`), `RightPanel ${ed} tanımlı ve bağlı`)
@@ -456,7 +456,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
 
   const store = read('src/renderer/store.ts')
   ok(store.includes('isLocalTemplate'), 'store: isLocalTemplate rotası içe aktarıldı')
-  ok(/template === 'math' \|\| template === 'flag'[\s\S]{0,120}generateLocal\(count, difficulty\)/.test(store), 'store: math+flag generate() içinde generateLocal’a yönlenir (AI yolu YOK)')
+  ok(/isLocalTemplate\(template\)[\s\S]{0,120}generateLocal\(count, difficulty\)/.test(store), 'store: yerel şablonlar generate() içinde generateLocal’a yönlenir (AI yolu YOK)')
   ok(store.includes('generateFlagItems') && store.includes('generateMathItems'), 'store yerel üreticileri çağırır')
   ok(store.includes('fallbackProverbItems'), 'store: atasözü çevrimdışı yedeği')
 
@@ -480,10 +480,10 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.5.5', 'package.json 1.5.5')
-  eq(M.APP_VERSION, '1.5.5', 'bundle APP_VERSION 1.5.5')
-  ok(/APP_VERSION = '1\.5\.5'/.test(ver), 'version.ts 1.5.5')
-  ok(/Paper-Reel-Studio-Setup-v1\.5.5/.test(ver), 'kurulum adı v1.5.5')
+  eq(pkg.version, '1.6.0', 'package.json 1.6.0')
+  eq(M.APP_VERSION, '1.6.0', 'bundle APP_VERSION 1.6.0')
+  ok(/APP_VERSION = '1\.6\.0'/.test(ver), 'version.ts 1.6.0')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.0/.test(ver), 'kurulum adı v1.6.0')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v119.test.mjs'), 'workflow v119 kapısını koşuyor')
   ok(/Gate \d+\/\d+:/.test(wf), 'workflow kapı etiketleri sayısal')

@@ -57,6 +57,13 @@
  *  24) v124.test.mjs        — v1.5.5: giriş kartında KAVRAM ŞERİDİ (ayar/metin/
  *                              15 zaman çizelgesi/ses satırı/bölme/miks) +
  *                              Mit mi Gerçek mi? KARAR MÜHRÜ sesleri
+ *  25) v125.test.mjs        — v1.6.0: ALTI YENİ YEREL ŞABLON (Sıradaki Sayı,
+ *                              Büyükten Küçüğe, Kelime Tahmini, Mini Sudoku,
+ *                              Harita Tanı, Yanlış Hangisi?) — kayıt defteri,
+ *                              deterministik üreticiler, kodda kanıtlanan
+ *                              doğruluk (tek devam/tek çözüm/tek kelime/sıra),
+ *                              veri paketleri + atıf, 6 zaman çizelgesi, ses
+ *                              önekleri, Template Yükle, UI kablolaması
  *
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).
@@ -74,7 +81,7 @@ const outDir = process.env.VERIFY_DIR ?? path.join(root, '.verify')
 await import('./build.mjs')
 fs.mkdirSync(outDir, { recursive: true })
 
-const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'v110.test.mjs', 'v111.test.mjs', 'v112.test.mjs', 'v113.test.mjs', 'v114.test.mjs', 'v115.test.mjs', 'v116.test.mjs', 'v117.test.mjs', 'v118.test.mjs', 'v119.test.mjs', 'v120.test.mjs', 'v121.test.mjs', 'v122.test.mjs', 'v123.test.mjs', 'v124.test.mjs', 'render-phases.test.mjs']
+const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'v110.test.mjs', 'v111.test.mjs', 'v112.test.mjs', 'v113.test.mjs', 'v114.test.mjs', 'v115.test.mjs', 'v116.test.mjs', 'v117.test.mjs', 'v118.test.mjs', 'v119.test.mjs', 'v120.test.mjs', 'v121.test.mjs', 'v122.test.mjs', 'v123.test.mjs', 'v124.test.mjs', 'v125.test.mjs', 'render-phases.test.mjs']
 let failed = 0
 for (const t of tests) {
   const code = await new Promise((resolve) => {

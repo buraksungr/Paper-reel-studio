@@ -6,11 +6,11 @@
  *      70 karakter tavanı); `voice.conceptVoice` bozuk kayıtlarda kapanmaz.
  *   2) METİN: TR/EN varsayılan konsept cümlesi; kullanıcı metni kazanır;
  *      seslendirme metni asla sistem etiketi taşımaz.
- *   3) ZAMAN ÇİZELGESİ (15 ŞABLON): kavram klibi YOKSA giriş süresi v1.5.4 ile
+ *   3) ZAMAN ÇİZELGESİ (21 ŞABLON): kavram klibi YOKSA giriş süresi v1.5.4 ile
  *      BİREBİR aynı; klip VARSA giriş = temel + klip + 0.3 sn pay (tavan 6 sn),
  *      `items[0].start === introFrames` korunur, toplam süre uzar, şerit
  *      kapalıyken klip olsa bile UZAMAZ. Builder saf/deterministiktir.
- *   4) SESLENDİRME: `concept` satırı 15 şablonun hepsinde İLK sıradadır ve tam
+ *   4) SESLENDİRME: `concept` satırı 21 şablonun hepsinde İLK sıradadır ve tam
  *      bir kez üretilir; şerit/ses kapalıyken, Sadece SFX modunda ve BOŞ
  *      içerikte üretilmez; script düzenlemesi kavram satırını da değiştirir.
  *   5) BÖLME: kavram klibi her parçaya (genel splitContent + Passaparola
@@ -24,7 +24,7 @@
  *   8) UI KABLOLAMASI: RightPanel'de şerit aç/kapa + metin + seslendirme;
  *      TopicCard şeridi çizer ve klibi kare 0'da oynatır; 9 giriş kartı çağrısı
  *      `render` + `audio` geçirir.
- *   9) SÜRÜM: 1.5.5 her yerde.
+ *   9) SÜRÜM: 1.6.0 her yerde.
  *
  * Çalıştırma: node scripts/verify/build.mjs && VERIFY_DIR=.verify node scripts/verify/v124.test.mjs
  */
@@ -49,7 +49,7 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 const V = await import(pathToFileURL(path.resolve('.verify/vo.mjs')).href)
 const X = require(path.resolve('.verify/media.cjs'))
 
-// TEMPLATE_META kayıt defteri (15 şablon) — types.ts'teki TEMPLATE_IDS ile aynı küme
+// TEMPLATE_META kayıt defteri (21 şablon) — types.ts'teki TEMPLATE_IDS ile aynı küme
 const TEMPLATE_IDS = Object.keys(M.TEMPLATE_META)
 const SAMPLES = {
   quiz: M.SAMPLE_QUIZ,
@@ -66,9 +66,16 @@ const SAMPLES = {
   math: M.SAMPLE_MATH,
   anagram: M.SAMPLE_ANAGRAM,
   match: M.SAMPLE_MATCH,
-  flag: M.SAMPLE_FLAG
+  flag: M.SAMPLE_FLAG,
+  /* v1.6.0: altı yeni yerel şablon */
+  sequence: M.SAMPLE_SEQUENCE,
+  rank: M.SAMPLE_RANK,
+  wordle: M.SAMPLE_WORDLE,
+  sudoku: M.SAMPLE_SUDOKU,
+  map: M.SAMPLE_MAP,
+  falseone: M.SAMPLE_FALSE_ONE
 }
-eq(TEMPLATE_IDS.length, 15, 'kayıt defteri: 15 şablon')
+eq(TEMPLATE_IDS.length, 21, 'kayıt defteri: 21 şablon (v1.6.0: +6 yerel şablon)')
 ok(TEMPLATE_IDS.every((id) => SAMPLES[id]), 'her şablonun örnek içeriği var')
 
 const RENDER = M.sanitizeRender({ fps: 30 })
@@ -131,7 +138,7 @@ const withConcept = (content, seconds) => ({
   eq(M.CONCEPT_AUDIO_KEY, 'concept', 'ses anahtarı: concept')
 }
 
-/* ---------- 3) ZAMAN ÇİZELGESİ — 15 ŞABLON ---------- */
+/* ---------- 3) ZAMAN ÇİZELGESİ — 21 ŞABLON ---------- */
 {
   eq(M.conceptExtraFrames(undefined, FPS), 0, 'klip yoksa ek süre 0')
   eq(M.conceptExtraFrames(0, FPS), 0, 'sıfır saniyelik klip → ek süre 0')
@@ -184,6 +191,9 @@ const withConcept = (content, seconds) => ({
     shell: M.SAMPLE_SHELL, clue: M.SAMPLE_CLUE, arrowword: M.SAMPLE_ARROWWORD, passaparola: M.SAMPLE_PASSAPAROLA,
     proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD, math: M.SAMPLE_MATH,
     anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH, flag: M.SAMPLE_FLAG,
+    /* v1.6.0: altı yeni yerel şablonun yuvaları */
+    sequence: M.SAMPLE_SEQUENCE, rank: M.SAMPLE_RANK, wordle: M.SAMPLE_WORDLE,
+    sudoku: M.SAMPLE_SUDOKU, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE,
     ...(content ? { [template]: content } : {}),
     scriptByTemplate: {}
   })
@@ -424,10 +434,12 @@ const nameOf = (c) => path.basename(c.file)
     ok(/audio=\{content\?\.audio\}/.test(block), `${f}: TopicCard'a ses haritası geçiriliyor`)
   }
 
-  // zaman çizelgesi motoru: 10 builder da ortak introFramesFor'u kullanır
+  // zaman çizelgesi motoru: 12 builder da ortak introFramesFor'u kullanır
+  // (v1.6.0: buildSimpleTimeline + buildCountryGuessTimeline çekirdekleri eklendi;
+  //  altı yeni şablon bu iki çekirdeği ve buildOrderTimeline'ı paylaşıyor)
   const tl = read('src/shared/timeline.ts')
   const uses = (tl.match(/introFramesFor\(content, rs, fps\)/g) ?? []).length
-  eq(uses, 10, 'timeline.ts: 10 builder ortak giriş süresini kullanıyor')
+  eq(uses, 12, 'timeline.ts: 12 builder çekirdeği ortak giriş süresini kullanıyor')
   ok(/export function introFramesFor/.test(tl), 'timeline.ts: introFramesFor dışa açık')
   ok(!/const introFrames = Math\.round\(rs\.introSeconds \* fps\)/.test(tl), 'timeline.ts: eski sabit giriş satırı kalmadı')
 
@@ -444,13 +456,13 @@ const nameOf = (c) => path.basename(c.file)
   ok(/pushVoice\(CONCEPT_AUDIO_KEY, 0, voiceVolume\)/.test(ea), 'exportAudio: kavram klibi kare 0')
   ok(/conceptLineEnabled\(render\)/.test(ea), 'exportAudio: şerit kapalıyken kavram sesi yok')
 
-  // UI: şerit aç/kapa + metin + seslendirme (15 editörün hepsinde görünür)
+  // UI: şerit aç/kapa + metin + seslendirme (21 editörün hepsinde görünür)
   const rp = read('src/renderer/components/RightPanel.tsx')
   ok(/conceptLine: true/.test(rp) && /conceptLine: false/.test(rp), 'RightPanel: şerit aç/kapa düğmeleri')
   ok(/render: \{ conceptText: e\.target\.value \}/.test(rp), 'RightPanel: konsept metni düzenlenebilir')
   ok(/voice: \{ conceptVoice: true \}/.test(rp) && /voice: \{ conceptVoice: false \}/.test(rp), 'RightPanel: kavram seslendirmesi aç/kapa')
   ok(/CONCEPT_TEXT_MAX/.test(rp), 'RightPanel: metin tavanı görünür')
-  eq((rp.match(/<IntroFields \/>/g) ?? []).length, 15, 'RightPanel: 15 editörün hepsinde giriş kartı alanları')
+  eq((rp.match(/<IntroFields \/>/g) ?? []).length, 21, 'RightPanel: 21 editörün hepsinde giriş kartı alanları')
   const types = read('src/shared/types.ts')
   ok(/'concept'/.test(types) && /conceptLine\?: boolean/.test(types) && /conceptText\?: string/.test(types) && /conceptVoice\?: boolean/.test(types), 'types: yeni alanlar tanımlı')
 }
@@ -458,14 +470,16 @@ const nameOf = (c) => path.basename(c.file)
 /* ---------- 9) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
-  eq(pkg.version, '1.5.5', 'package.json 1.5.5')
-  eq(M.APP_VERSION, '1.5.5', 'bundle APP_VERSION 1.5.5')
-  ok(/APP_VERSION = '1\.5\.5'/.test(read('src/shared/version.ts')), 'version.ts 1.5.5')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.5/.test(read('src/shared/version.ts')), 'kurulum adı v1.5.5')
+  eq(pkg.version, '1.6.0', 'package.json 1.6.0')
+  eq(M.APP_VERSION, '1.6.0', 'bundle APP_VERSION 1.6.0')
+  ok(/APP_VERSION = '1\.6\.0'/.test(read('src/shared/version.ts')), 'version.ts 1.6.0')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.0/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.0')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v124.test.mjs'), 'workflow v124 kapısını koşuyor')
   ok(wf.includes('v123.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')
-  ok(/Gate 24\/24/.test(wf), 'workflow 24 kapı etiketliyor')
+  // v1.6.0: kapı sayısı 25'e çıktı — bu kapı artık "en az 24 kapı etiketli" diye denetler
+  ok(/Gate 24\/25/.test(wf), 'workflow v1.6.0 kapısını 24/25 olarak etiketliyor')
+  ok(/Gate 25\/25/.test(wf), 'workflow 25 kapı etiketliyor')
 }
 
 fs.rmSync(tmp, { recursive: true, force: true })

@@ -46,6 +46,12 @@ import {
   buildProverbTimeline,
   buildQuizTimeline,
   buildShellTimeline,
+  buildSequenceTimeline,
+  buildRankTimeline,
+  buildWordleTimeline,
+  buildSudokuTimeline,
+  buildMapTimeline,
+  buildFalseOneTimeline,
   type Timeline
 } from '@shared/timeline'
 import { prepareCrossword } from '@shared/puzzle'
@@ -94,6 +100,19 @@ export function timelineFor(template: TemplateId, content: AnyProjectContent, re
       return buildMatchTimeline(content as never, opts)
     case 'flag':
       return buildFlagTimeline(content as never, opts)
+    // v1.6.0: altı yeni şablon (hepsi yerel üretim)
+    case 'sequence':
+      return buildSequenceTimeline(content as never, opts)
+    case 'rank':
+      return buildRankTimeline(content as never, opts)
+    case 'wordle':
+      return buildWordleTimeline(content as never, opts)
+    case 'sudoku':
+      return buildSudokuTimeline(content as never, opts)
+    case 'map':
+      return buildMapTimeline(content as never, opts)
+    case 'falseone':
+      return buildFalseOneTimeline(content as never, opts)
     default:
       return buildQuizTimeline(content as never, opts)
   }
