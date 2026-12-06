@@ -314,9 +314,12 @@ export const SAMPLE_MATCH: MatchContent = {
   ]
 }
 
-/** Bayrak Tanı — görseller pakete gömülü (assets/flags/*.png), internetsiz */
+/**
+ * Ülkeyi Bil — bayrak görselleri (assets/flags/*.png) ve ülke olguları
+ * (src/shared/countryFactsData.ts) PAKETE GÖMÜLÜDÜR: internetsiz, API'siz, ₺0.
+ */
 export const SAMPLE_FLAG: FlagContent = {
-  title: 'BAYRAK TANI',
+  title: 'ÜLKEYİ BİL',
   items: [
     { id: 'fl1', code: 'tr', country: 'Türkiye', countryEn: 'Turkey', effect: 'halftone' },
     { id: 'fl2', code: 'jp', country: 'Japonya', countryEn: 'Japan', effect: 'pixel' },

@@ -16,6 +16,7 @@ import { audioMapFor, rawSlotFor, useStudio, voiceItemsFor } from '../store'
 import { TEMPLATE_META, NEW_TEMPLATE_IDS, defaultCountFor } from '@shared/templateMeta'
 import { evaluateExpression, spokenForExpression, verifyMathPair } from '@shared/mathGen'
 import { COUNTRIES, resolveCountry } from '@shared/flags'
+import { clampCountryClues, countryCluesFor, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from '@shared/countryClues'
 import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } from '@shared/anagram'
 import { derangement, isValidRightOrder } from '@shared/matching'
 import { offlineProverbItems } from '@shared/proverbs'
@@ -219,7 +220,7 @@ export const RightPanel: React.FC = () => {
           : 'Öğe sayısı'
   const countMax = NEW_TEMPLATES.includes(template) ? meta.maxCount : template === 'shell' ? 3 : template === 'arrowword' ? 10 : template === 'passaparola' ? MAX_WHEEL_SIZE : 12
   const countMin = NEW_TEMPLATES.includes(template) ? meta.minCount : template === 'passaparola' ? MIN_WHEEL_SIZE : 1
-  /** v1.5.0: Hızlı İşlem + Bayrak Tanı yereldir (API/internet yok, ₺0) */
+  /** v1.5.0: Hızlı İşlem + Ülkeyi Bil yereldir (API/internet yok, ₺0) */
   const localTemplate = template === 'math' || template === 'flag'
 
   const difficultySegmented = (
@@ -242,7 +243,7 @@ export const RightPanel: React.FC = () => {
     <div className="col">
       <div className="card">
         {localTemplate ? (
-          /* v1.5.0: HIZLI İŞLEM + BAYRAK TANI — TAMAMEN YEREL ÜRETİM (₺0) */
+          /* v1.5.0: HIZLI İŞLEM + ÜLKEYİ BİL — TAMAMEN YEREL ÜRETİM (₺0) */
           <>
             <h2>{en ? 'Local Generation (no API)' : 'Yerel Üretim (API çağrısı yok)'}</h2>
             <p className="hint">
@@ -251,8 +252,8 @@ export const RightPanel: React.FC = () => {
                   ? 'Quick Math is generated LOCALLY: no internet, no API call, zero cost. Difficulty sets the operation type and number range; every result is computed and verified in code (positive whole numbers, exact division, no repeated problem).'
                   : 'Hızlı İşlem TAMAMEN YEREL üretilir: internet ve API çağrısı yok, maliyet ₺0. Zorluk; işlem türünü ve sayı aralığını belirler. Her sonuç kodda hesaplanır ve doğrulanır (pozitif tam sayı, tam bölünme, tekrar eden işlem yok).'
                 : en
-                  ? 'Guess the Flag uses flags BUNDLED with the app (MIT-licensed flag-icons, rasterized at 1200×900): no internet, no API call, zero cost. Difficulty selects the country pool (Hard/Ultra = lesser-known and look-alike flags); no country repeats.'
-                  : 'Bayrak Tanı, uygulamayla BİRLİKTE PAKETLENEN bayrakları kullanır (MIT lisanslı flag-icons, 1200×900 raster): internet ve API çağrısı yok, maliyet ₺0. Zorluk ülke havuzunu seçer (Zor/Ultra = az bilinen + birbirine benzeyen bayraklar); ülke tekrar etmez.'}
+                  ? 'Guess the Country is fully LOCAL: flag images (MIT-licensed flag-icons, 1200×900) AND the country facts table (GeoNames CC BY 4.0 + World Bank population 2025) ship with the app — no internet, no API call, zero cost. Difficulty selects both the country pool and which clues are used (Easy: continent/region/capital · Ultra: currency, calling code, TLD). Clues never leak the country name; no country repeats.'
+                  : 'Ülkeyi Bil TAMAMEN YERELDİR: bayrak görselleri (MIT lisanslı flag-icons, 1200×900) VE ülke olguları tablosu (GeoNames CC BY 4.0 + Dünya Bankası nüfus 2025) uygulamayla birlikte paketlenir — internet ve API çağrısı yok, maliyet ₺0. Zorluk hem ülke havuzunu hem ipucu türlerini seçer (Kolay: kıta/bölge/başkent · Ultra: para birimi, telefon kodu, TLD). İpuçları ülke adını asla sızdırmaz; ülke tekrar etmez.'}
             </p>
             <label className="label">{countLabel}</label>
             <input
@@ -456,6 +457,35 @@ export const RightPanel: React.FC = () => {
               ? 'Voiceover clips are synthesized with free Gemini TTS keys; effects play alongside.'
               : 'Seslendirme klipleri ücretsiz Gemini TTS ile üretilir; efektler eşlik eder.'}
         </p>
+        {/* v1.5.4: Ülkeyi Bil — ipuçları da seslendirilsin mi? (varsayılan KAPALI) */}
+        {template === 'flag' && !settings.voice.sfxOnly ? (
+          <>
+            <label className="label" style={{ marginTop: 10 }}>
+              {en ? 'Voice the clues too' : 'İpuçlarını da seslendir'}
+            </label>
+            <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Clue voiceover' : 'İpucu seslendirmesi'}>
+              <button
+                className={!settings.voice.flagClueVoice ? 'on' : ''}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => patchSettings({ voice: { flagClueVoice: false } })}
+              >
+                {en ? 'Off (on-screen only)' : 'Kapalı (yalnızca ekranda)'}
+              </button>
+              <button
+                className={settings.voice.flagClueVoice ? 'on' : ''}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => patchSettings({ voice: { flagClueVoice: true } })}
+              >
+                {en ? 'Read clues aloud' : 'İpuçlarını oku'}
+              </button>
+            </div>
+            <p className="hint">
+              {en
+                ? 'Off: clues are only stamped on screen (shorter video, fewer TTS clips). On: one clip per country reads all clues in order and the prompt phase syncs to its real length.'
+                : 'Kapalı: ipuçları yalnızca ekranda damgalanır (daha kısa video, daha az TTS klibi). Açık: ülke başına tek klip tüm ipuçlarını sırayla okur ve soru fazı bu klibin gerçek süresine senkronlanır.'}
+            </p>
+          </>
+        ) : null}
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn small block" disabled={synth.status === 'working' || settings.voice.sfxOnly} onClick={synthesize}>
             {synth.status === 'working'
@@ -507,9 +537,10 @@ export const RightPanel: React.FC = () => {
             : 'Ses klibi olmayan ekranların otomatik beklemelerini yönetir: soru 1,1-2,2 sn, cevap 1,7-2,2 sn, giriş 1,6-1,9 sn, CTA 2,3-2,6 sn (Dengeli).'}
         </p>
 
-        {/* v1.1.0: Ünlüyü Tanı — kademeli netleşme süresi (önizleme = MP4)
-            v1.5.0: Bayrak Tanı aynı efekt altyapısını kullanır → aynı seçici */}
-        {template === 'clue' || template === 'flag' ? (
+        {/* v1.1.0: Ünlüyü Tanı — kademeli netleşme süresi (önizleme = MP4).
+            v1.5.4: Ülkeyi Bil'de netleşme YOK (ipucu damgaları var) → seçici
+            yalnızca Ünlü Tanı'da görünür. */}
+        {template === 'clue' ? (
           <>
             <label className="label" style={{ marginTop: 12 }}>{en ? 'Unblur duration (s)' : 'Netleşme süresi (sn)'}</label>
             <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Unblur duration' : 'Netleşme süresi'}>
@@ -528,6 +559,33 @@ export const RightPanel: React.FC = () => {
               {en
                 ? 'The blurred photo clears gradually over this many seconds; preview and MP4 share the same frame math.'
                 : 'Bulanık fotoğraf bu süre boyunca kademeli olarak netleşir; önizleme ile MP4 aynı kare matematiğini kullanır.'}
+            </p>
+          </>
+        ) : null}
+
+        {/* v1.5.4: ÜLKEYİ BİL — ipucu sayısı (3..6). Önizleme ile MP4 aynı
+            damga karelerini kullanır (countryClueStamps). */}
+        {template === 'flag' ? (
+          <>
+            <label className="label" style={{ marginTop: 12 }}>
+              {en ? 'Clues per country' : 'Ülke başına ipucu'}
+            </label>
+            <div className="segmented" style={{ width: '100%' }} role="group" aria-label={en ? 'Clue count' : 'İpucu sayısı'}>
+              {[3, 4, 5, 6].map((v) => (
+                <button
+                  key={v}
+                  className={clampCountryClues(settings.render.countryClues) === v ? 'on' : ''}
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={() => patchSettings({ render: { countryClues: v } })}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+            <p className="hint">
+              {en
+                ? `Clues stamp one by one from general to specific (${COUNTRY_CLUE_MIN}-${COUNTRY_CLUE_MAX}). The flag stays hidden until time is up, then it wipes in sharp with the country name. Preview and MP4 share the same frame math.`
+                : `İpuçları genelden özele tek tek damgalanır (${COUNTRY_CLUE_MIN}-${COUNTRY_CLUE_MAX}). Bayrak süre bitene kadar gizli kalır, sonra keskin biçimde silinerek açılır ve ülke adı görünür. Önizleme ile MP4 aynı kare matematiğini kullanır.`}
             </p>
           </>
         ) : null}
@@ -1903,35 +1961,36 @@ const MatchEditor: React.FC = () => {
   )
 }
 
+/**
+ * v1.5.4 ÜLKEYİ BİL editörü: ülke kodu + adlar. GÖRSEL EFEKT SEÇİCİSİ YOKTUR
+ * (bulanıklaştırma/pikselleştirme/yakın kesit kaldırıldı). İpuçları
+ * PAKETTEKİ olgu tablosundan otomatik üretilir; editör yalnızca ÖNİZLEME
+ * satırı gösterir (kıta, nüfus, para birimi…) — elle ipucu girilmez, çünkü
+ * tüm sayısal veriler doğrulanmış kaynaklardan gelir (₺0, internetsiz).
+ */
 const FlagEditor: React.FC = () => {
   const { content, max, patchTitle, patchItem, removeItem, addItem } = useItemEditor<never, FlagItem>('flag')
   const items = (content as unknown as { items: FlagItem[] }).items
   const en = useStudio((s) => s.settings.language) === 'en'
+  const difficulty = useStudio((s) => s.difficulty)
+  const clueCount = useStudio((s) => clampCountryClues(s.settings.render.countryClues))
   return (
     <>
       <IntroFields />
-      <label className="label">Başlık</label>
+      <label className="label">{en ? 'Title' : 'Başlık'}</label>
       <input type="text" value={(content as unknown as { title: string }).title} onChange={(e) => patchTitle(e.target.value)} />
       {items.map((k, ki) => {
         const resolved = resolveCountry(k.code)
         const name = en ? k.countryEn || resolved?.countryEn || '' : k.country || resolved?.country || ''
+        const clues = countryCluesFor({ code: k.code, country: k.country, countryEn: k.countryEn }, difficulty, en ? 'en' : 'tr', clueCount)
         return (
           <div className="q-item" key={k.id}>
             <div className="head">
-              <span className="num">Bayrak {ki + 1}</span>
+              <span className="num">{en ? `Country ${ki + 1}` : `Ülke ${ki + 1}`}</span>
               <ItemFlags id={k.id} text={k.code} answer={name} />
-              <select
-                style={{ width: 130 }}
-                value={k.effect}
-                onChange={(e) => patchItem(k.id, { effect: e.target.value as FlagItem['effect'] })}
-              >
-                <option value="halftone">Nokta baskı</option>
-                <option value="pixel">Pikselli</option>
-                <option value="zoom">Yakın kesit</option>
-              </select>
               <div style={{ flex: 1 }} />
               <button className="btn small" disabled={items.length <= 1} onClick={() => removeItem(k.id)}>
-                Sil
+                {en ? 'Delete' : 'Sil'}
               </button>
             </div>
             <div className="row" style={{ gap: 6 }}>
@@ -1949,15 +2008,28 @@ const FlagEditor: React.FC = () => {
               <input type="text" placeholder="Ülke adı (TR)" style={{ flex: 1 }} value={k.country} onChange={(e) => patchItem(k.id, { country: e.target.value })} />
               <input type="text" placeholder="Country (EN)" style={{ flex: 1 }} value={k.countryEn} onChange={(e) => patchItem(k.id, { countryEn: e.target.value })} />
             </div>
-            <div className="row" style={{ marginTop: 6 }}>
+            <div className="row" style={{ marginTop: 6, alignItems: 'flex-start' }}>
               {resolved ? (
                 <img className="photo-thumb" style={{ width: 72, height: 44, objectFit: 'cover' }} src={`${window.__ASSET_BASE__ ?? './'}flags/${k.code}.png`} alt={k.code} />
               ) : (
                 <p className="hint" style={{ color: '#E6392E', margin: 0 }}>
-                  "{k.code}" paket bayrak listesinde yok — geçerli ISO kodu girin.
+                  {en ? `"${k.code}" is not in the bundled country list — enter a valid ISO code.` : `"${k.code}" paket ülke listesinde yok — geçerli ISO kodu girin.`}
                 </p>
               )}
             </div>
+            {/* üretilen ipuçlarının önizlemesi (paketteki olgu tablosundan) */}
+            {clues.length ? (
+              <p className="hint" style={{ margin: '6px 0 0' }}>
+                {en ? 'Clues (automatic, from the bundled facts table): ' : 'İpuçları (otomatik, paketteki olgu tablosundan): '}
+                {clues.map((c) => c.text).join(' · ')}
+              </p>
+            ) : resolved ? (
+              <p className="hint" style={{ color: '#E6392E', margin: '6px 0 0' }}>
+                {en
+                  ? 'This code has no facts row in the bundled table — clues cannot be generated.'
+                  : 'Bu kodun paketteki olgu tablosunda kaydı yok — ipucu üretilemiyor.'}
+              </p>
+            ) : null}
           </div>
         )
       })}
@@ -1966,10 +2038,10 @@ const FlagEditor: React.FC = () => {
         disabled={items.length >= max}
         onClick={() => {
           const pick = COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)]
-          addItem({ id: uid(), code: pick.code, country: pick.country, countryEn: pick.countryEn, effect: 'halftone', photo: `flags/${pick.code}.png` } as unknown as FlagItem)
+          addItem({ id: uid(), code: pick.code, country: pick.country, countryEn: pick.countryEn } as unknown as FlagItem)
         }}
       >
-        + Bayrak Ekle (max {max})
+        {en ? `+ Add Country (max ${max})` : `+ Ülke Ekle (max ${max})`}
       </button>
     </>
   )

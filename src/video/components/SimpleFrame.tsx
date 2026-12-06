@@ -2,7 +2,7 @@
  * v1.5.0 — YEDİ YENİ ŞABLONUN ORTAK SAHNE İSKELETİ.
  *
  * Atasözü Tamamla, Mit mi Gerçek mi, Farklı Olanı Bul, Hızlı İşlem,
- * Karışık Harfler, Eşleştir ve Bayrak Tanı aynı akışı paylaşır:
+ * Karışık Harfler, Eşleştir ve Ülkeyi Bil aynı akışı paylaşır:
  *
  *   giriş kartı (Konu & Zorluk) → ifade/soru → geri sayım →
  *   (yalnızca 1. öğede beğen/takip CTA'sı) → cevap → kapanış

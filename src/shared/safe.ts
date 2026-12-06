@@ -28,6 +28,7 @@ export function asObject<T extends object>(value: unknown, fallback: T): T {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as T) : fallback
 }
 
+import { COUNTRY_CLUE_DEFAULT, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from './countryClues'
 import type { RenderSettings } from './types'
 
 export const DEFAULT_RENDER: RenderSettings = {
@@ -50,6 +51,8 @@ export function sanitizeRender(raw: unknown): RenderSettings {
     // v1.0.6: tempo seçici — bozuk kayıtlarda geçerli üç değerden birine düşer
     tempo: r.tempo === 'fast' || r.tempo === 'slow' ? r.tempo : 'balanced',
     // v1.1.0: kademeli netleşme süresi (Ünlüyü Tanı) — 2..10 sn dışına çıkmaz
-    unblurSeconds: Math.max(2, Math.min(10, asNumber(r.unblurSeconds, 5)))
+    unblurSeconds: Math.max(2, Math.min(10, asNumber(r.unblurSeconds, 5))),
+    // v1.5.4: Ülkeyi Bil ipucu sayısı — 3..6 dışına çıkmaz (varsayılan 4)
+    countryClues: Math.max(COUNTRY_CLUE_MIN, Math.min(COUNTRY_CLUE_MAX, asNumber(r.countryClues, COUNTRY_CLUE_DEFAULT)))
   }
 }

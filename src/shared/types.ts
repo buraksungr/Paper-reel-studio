@@ -331,17 +331,28 @@ export interface MatchContent {
   items: MatchItem[]
 }
 
-/** 7) Bayrak Tanı (yerel, paket içi telifsiz SVG bayraklar) */
+/**
+ * 7) Ülkeyi Bil (v1.5.4'e kadar "Bayrak Tanı") — yerel, paket içi veriler.
+ *
+ * Bayrak başta GİZLİDİR ("?" çerçevesi); ekrana sırayla ülke ipuçları
+ * damgalanır (kıta → nüfus → yüzölçümü → komşu → renkler → para → dil →
+ * başkent → telefon kodu → TLD). İpuçlar `shared/countryClues` tarafından
+ * PAKETE GÖMÜLÜ olgu tablosundan üretilir: internetsiz, API'siz, ₺0.
+ */
 export interface FlagItem {
   id: string
-  /** ISO 3166-1 alpha-2 ülke kodu (küçük harf dosya adı: flags/tr.svg) */
+  /** ISO 3166-1 alpha-2 ülke kodu (küçük harf dosya adı: flags/tr.png) */
   code: string
   /** Türkçe ülke adı */
   country: string
   /** İngilizce ülke adı (EN modu için) */
   countryEn: string
-  /** Ünlü Tanı efekt altyapısı yeniden kullanılır */
-  effect: ClueEffect
+  /**
+   * v1.5.4: görsel efekt KALDIRILDI (bulanıklaştırma/pikselleştirme/yakın
+   * kesit yok). Alan yalnızca eski projeler/CSV dosyaları için OPSIYONELDİR;
+   * video bileşeni bu alanı artık okumaz.
+   */
+  effect?: ClueEffect
 }
 export interface FlagContent {
   title: string
@@ -414,6 +425,13 @@ export interface VoiceSettings {
    * tüm ses efektleri (whoosh, tik, gong, kapanış) çalmaya devam eder.
    */
   sfxOnly?: boolean
+  /**
+   * v1.5.4: Ülkeyi Bil — "İpuçlarını da seslendir". VARSAYILAN KAPALI:
+   * ipuçları yalnızca ekranda damgalanır (soru klibi üretilmez). Açıkken her
+   * ülke için ipuçları tek klipte sırayla okunur (`fl{n}-question`) ve soru
+   * fazı bu klibin GERÇEK süresine senkronlanır.
+   */
+  flagClueVoice?: boolean
 }
 
 /** v1.0.6: video temposu çarpanı seçici (Hızlı ~%20 kısaltır, Yavaş ~%25 uzatır). */
@@ -434,6 +452,12 @@ export interface RenderSettings {
    * Önizleme ve FFmpeg render aynı kare matematiğini kullanır (2..10 sn).
    */
   unblurSeconds?: number
+  /**
+   * v1.5.4: Ülkeyi Bil — ekrana damgalanan İPUCU SAYISI (3..6, varsayılan 4).
+   * Zaman çizelgesi soru fazını bu sayıya göre uzatır; önizleme ile MP4 aynı
+   * damga karelerini kullanır (`countryClueStampFrames`).
+   */
+  countryClues?: number
 }
 
 /**

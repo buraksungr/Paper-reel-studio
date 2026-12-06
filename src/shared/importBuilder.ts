@@ -80,7 +80,7 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   explanation: ['bilgi notu', 'aciklama', 'explanation', 'not', 'ek bilgi', 'bilgi'],
   // Açık şablon sütunu: "Çoktan Seçmeli", "quiz"… (katlanmış eşleşme)
   template: ['sablon', 'template', 'format', 'sablon adi', 'template name', 'oyun', 'oyun turu'],
-  // Bayrak Tanı: kod VEYA ülke adı (ikisi de resolveCountry ile çözülür)
+  // Ülkeyi Bil: kod VEYA ülke adı (ikisi de resolveCountry ile çözülür)
   code: ['kod', 'code', 'ulke kodu', 'iso', 'iso kodu'],
   country: ['ulke', 'country', 'ulke adi'],
   countryEn: ['ulke en', 'country en', 'ingilizce ulke', 'ulkeler en'],
@@ -218,7 +218,8 @@ const TEMPLATE_ALIASES: Record<string, TemplateId> = (() => {
     math: ['hizli islem', 'matematik', 'quick math', 'math'],
     anagram: ['karisik harfler', 'anagram', 'scrambled letters'],
     match: ['eslestir', 'eslestirme', 'match them', 'matching'],
-    flag: ['bayrak tani', 'bayrak', 'guess the flag', 'flag']
+    // v1.5.4: "Ülkeyi Bil" (eski ad: Bayrak Tanı) — eski adlar da tanınır
+    flag: ['ulkeyi bil', 'ulke bil', 'ulke', 'guess the country', 'country', 'bayrak tani', 'bayrak', 'guess the flag', 'flag']
   }
   for (const m of Object.values(TEMPLATE_META)) {
     out[foldTr(m.id)] = m.id
@@ -654,7 +655,7 @@ const ROW_RULES: Partial<Record<TemplateId, string>> = {
   math: 'Hızlı İşlem: "İşlem" pozitif tam sonuç vermeli (+ − × ÷, tam bölme); "Cevap" sütunu varsa sonuçla AYNI olmalı.',
   anagram: 'Karışık Harfler: "Kelime" 4-8 Türkçe harf olmalı (boşluk/rakam yok).',
   match: 'Eşleştir: Sol 1-4 + Sağ 1-4 sütunlarının HEPSİ dolu olmalı (satır başına 4 çift).',
-  flag: 'Bayrak Tanı: "Kod" (örn. tr) veya "Ülke" adı paketteki listeden çözülmeli.',
+  flag: 'Ülkeyi Bil: "Kod" (örn. tr) veya "Ülke" adı paketteki 178 ülkeden çözülmeli. İpuçları (kıta, nüfus, para, dil…) paketteki olgu tablosundan otomatik gelir; ayrı sütun GEREKMEZ.',
   shell: 'Bardakta Top yerel/deterministik üretilir — içe aktarma desteklenmez.'
 }
 
@@ -849,13 +850,14 @@ export const IMPORT_COLUMN_DOC: Partial<Record<TemplateId, ImportColumnDoc>> = {
     optional: 'Kategori, Konu, Şablon'
   },
   flag: {
-    sampleHeader: ['Kod', 'Ülke', 'Efekt', 'Konu'],
+    sampleHeader: ['Kod', 'Ülke', 'Konu'],
     sampleRows: [
-      ['tr', 'Türkiye', 'pixel', 'Bayraklar'],
-      ['jp', '', 'zoom', 'Bayraklar']
+      ['tr', 'Türkiye', 'Ülkeler'],
+      ['jp', '', 'Ülkeler'],
+      ['', 'Brezilya', 'Ülkeler']
     ],
     required: 'Kod (ISO alpha-2) veya Ülke adı',
-    optional: 'Ülke (EN), Efekt (halftone/pixel/zoom), Konu, Şablon'
+    optional: 'Ülke (EN), Konu, Şablon — ipuçları paketteki olgu tablosundan gelir'
   }
 }
 

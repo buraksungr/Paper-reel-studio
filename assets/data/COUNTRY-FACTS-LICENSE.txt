@@ -1,0 +1,142 @@
+PAPER REEL STUDIO — "ÜLKEYİ BİL" (GUESS THE COUNTRY)
+VERİ KAYNAKLARI VE LİSANSLARI / DATA SOURCES AND LICENSES
+Sürüm / Version: 1.5.4 · Kaynakların depoya alınma tarihi / Retrieved: 2026-11-28
+
+Bu dosya, "Ülkeyi Bil" şablonunda ekrana gelen TÜM ülke olgularının
+(kıta, bölge, başkent, nüfus, yüzölçümü, para birimi, dil, telefon kodu,
+internet uzantısı, kara komşusu sayısı, bayrak renkleri) nereden geldiğini
+ve hangi lisansla dağıtıldığını belgeler.
+
+Çalışma zamanında İNTERNET ERİŞİMİ YOKTUR, üçüncü taraf API çağrısı YOKTUR
+ve hiçbir sayısal veri yapay zekâ tarafından ÜRETİLMEZ. Tüm olgular
+uygulamayla birlikte paketlenen `src/shared/countryFactsData.ts` tablosundan
+okunur; tablo geliştirme zamanında `node scripts/country-facts/build.mjs`
+ile aşağıdaki kaynak dosyalardan üretilir.
+
+This file documents the origin and licence of EVERY country fact shown by
+the "Guess the Country" template. At runtime there is NO internet access,
+NO third-party API call, and NO AI-generated number: all facts are read from
+the bundled table `src/shared/countryFactsData.ts`, which is generated at
+development time by `node scripts/country-facts/build.mjs` from the source
+files listed below.
+
+────────────────────────────────────────────────────────────────────────
+1) GEONAMES countryInfo — CC BY 4.0
+────────────────────────────────────────────────────────────────────────
+Kaynak / Source: GeoNames.org, "countryInfo.txt"
+Lisans / Licence: Creative Commons Attribution 4.0 (CC BY 4.0)
+Atıf / Attribution: © GeoNames — https://www.geonames.org/
+Depodaki kopya / Copy in this repository:
+  data/country-facts/geonames-countryInfo.tsv
+
+Kullanılan alanlar / Fields used:
+  ISO 3166-1 alpha-2 / alpha-3, İngilizce ülke adı, başkent, yüzölçümü (km²),
+  kıta kodu, internet alan adı uzantısı (ccTLD), para birimi kodu ve İngilizce
+  adı, uluslararası telefon kodu, diller (locale etiketleri), kara komşuları.
+
+KULLANILMAYAN alan / NOT used: GeoNames'ın kendi nüfus sütunu. Nüfus verisi
+aşağıdaki Dünya Bankası kaynağından alınır (2025 ortayıl tahminleri).
+Doğrulama: 178 katalog ülkesinin tamamında GeoNames nüfus sütunu ile Dünya
+Bankası 2025 değeri birebir aynı çıkmıştır; yine de resmî kaynak olarak
+Dünya Bankası dosyası kullanılır.
+
+The GeoNames population column is NOT used; population comes from the World
+Bank file below (2025 mid-year estimates). Verification: for all 178
+catalogued countries the GeoNames population column matched the World Bank
+2025 value exactly, but the World Bank file remains the cited source.
+
+CC BY 4.0 tam metni / full licence text:
+  https://creativecommons.org/licenses/by/4.0/
+
+────────────────────────────────────────────────────────────────────────
+2) DÜNYA BANKASI / WORLD BANK — nüfus / population (veri yılı: 2025)
+────────────────────────────────────────────────────────────────────────
+Kaynak / Source: World Bank, World Development Indicators —
+  gösterge / indicator: SP.POP.TOTL "Population, total" (ortayıl tahmini /
+  mid-year estimate), VERİ YILI / DATA YEAR: 2025
+Paketleme / Packaged by: DataHub "Population" dataset
+  https://datahub.io/core/population (github.com/datasets/population)
+Lisanslar / Licences:
+  • Paket / package: Open Data Commons Public Domain Dedication and
+    Licence 1.0 (PDDL-1.0) — https://opendatacommons.org/licenses/pddl/1.0/
+  • Temel veri / underlying data: © Dünya Bankası / The World Bank,
+    CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Önerilen atıf / Suggested citation:
+  World Bank, World Development Indicators, Population total (SP.POP.TOTL),
+  2025 mid-year estimates; packaged by DataHub (datahub.io/core/population).
+Depodaki kopya / Copy in this repository:
+  data/country-facts/worldbank-population-2025.csv
+  (Country Code [ISO alpha-3], Year, Value — katalogdaki 178 ülke)
+
+Notlar / Notes:
+  • Son yılların değerleri TAHMİNDİR; bu yüzden ekranda her zaman
+    "yaklaşık" ifadesi ve veri yılı (2025) birlikte gösterilir.
+  • Nüfuslar 2 anlamlı basamağa yuvarlanarak verilir
+    (örn. 123.366.734 → "yaklaşık 120 milyon").
+  • Recent years are estimates: the on-screen clue always says "about"
+    and the data year is printed in the reveal footnote.
+
+────────────────────────────────────────────────────────────────────────
+3) BAYRAK GÖRSELLERİ VE RENKLERİ / FLAG IMAGES AND COLOURS — MIT
+────────────────────────────────────────────────────────────────────────
+Kaynak / Source: flag-icons 7.6.0 — https://github.com/lipis/flag-icons
+Lisans / Licence: MIT (tam metin / full text: assets/flags/LICENSE.flag-icons)
+Görseller / Images: assets/flags/<kod>.png (1200×900, SVG'lerden
+  rasterleştirilmiş / rasterized from the SVG sources)
+
+BAYRAK RENKLERİ üçüncü taraf bir veri kümesinden DEĞİL, bu paketteki
+görsellerden YEREL OLARAK ÖLÇÜLEREK türetilir: her bayrağın pikselleri
+adlandırılmış renk kovalarına ayrılır (HSV), kapsamı ≥ %6 olan en çok 4 renk
+"baskın renkler" ipucu olarak listelenir. Ölçüm geliştirme zamanında yapılır
+ve üretilen tabloya yazılır — çalışma zamanında hiçbir hesaplama/harici veri
+gerekmez.
+
+FLAG COLOURS are NOT taken from any third-party dataset: they are measured
+LOCALLY from the bundled images (pixels bucketed in HSV; the up to four
+colours covering ≥ 6% of the flag become the clue). Measurement happens at
+build time and is written into the generated table.
+
+────────────────────────────────────────────────────────────────────────
+4) TÜRKÇE ADLANDIRMA KATMANI / TURKISH NAMING LAYER
+────────────────────────────────────────────────────────────────────────
+Başkent, para birimi, dil, kıta ve bölge adlarının Türkçesi ile ipucu
+cümleleri bu uygulamanın KENDİ editoryal çalışmasıdır
+(scripts/country-facts/build.mjs içindeki tablolar). İngilizce adlar kaynak
+dosyalardan gelir. Bölge eşlemesi Birleşmiş Milletler geoscheme'i temel
+alır; bir bölge ipucu yalnızca o bölgede EN AZ İKİ katalog ülkesi varsa
+üretilir (tek ülkeli bölge cevabı sızdıracağı için kullanılmaz).
+
+Turkish names of capitals, currencies, languages, continents and regions,
+and the clue sentences themselves, are this application's OWN editorial work
+(tables inside scripts/country-facts/build.mjs). Region mapping follows the
+UN geoscheme; a region clue is only produced when at least TWO catalogued
+countries share that region, so a region can never give the answer away.
+
+────────────────────────────────────────────────────────────────────────
+5) CEVAP SIZINTISI KURALI / ANSWER-LEAK RULE
+────────────────────────────────────────────────────────────────────────
+Bir ipucu, kendi cevabını (ülke adı TR/EN) veya o addan türeyen bir kökü
+(demonim, dil adı, başkent yakını kök) İÇEREMEZ: "Meksika Şehri",
+"Kuveyt Dinarı", "Hint Rupisi", "Brasilia", "Amerika" gibi metinler o ülke
+için ASLA üretilmez; ipucu motoru bu türleri atlar ve sıradaki genel ipucunu
+kullanır. Denetim, uygulamanın v1.2.1 sızıntı doğrulayıcısıyla (foldTr:
+büyük/küçük harf + Türkçe diyakritik duyarsız) yapılır ve `npm run verify`
+içindeki v123 kapısı 178 ülkenin tamamını her zorlukta otomatik denetler.
+
+A clue may never contain its own answer (country name in Turkish or English)
+or any root derived from it (demonym, language name, capital-derived root).
+The clue engine skips such clue types and falls back to the next general
+clue. The check reuses the app's v1.2.1 leak validator, and the v123 gate in
+`npm run verify` audits all 178 countries at every difficulty automatically.
+
+────────────────────────────────────────────────────────────────────────
+6) YENİDEN ÜRETME / REGENERATING
+────────────────────────────────────────────────────────────────────────
+  node scripts/country-facts/build.mjs
+Kaynak dosyalar depoda saklanır (data/country-facts/); betik internet
+istemeden tabloyu yeniden üretir ve bayrak renklerini assets/flags/*.png
+dosyalarından ölçer. Ürün derlemesi (npm run build:all) bu betiğe
+BAĞIMLI DEĞİLDİR.
+
+The source files are kept in the repository, so the generator runs offline.
+The production build (npm run build:all) does NOT depend on the generator.

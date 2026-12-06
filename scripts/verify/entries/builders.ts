@@ -31,4 +31,48 @@ export * from '../../../src/shared/proverbs'
 export * from '../../../src/shared/anagram'
 export * from '../../../src/shared/matching'
 export * from '../../../src/shared/script'
+// v1.5.4: Ülkeyi Bil — olgu tablosu + ipucu motoru (ad çakışması olmasın diye açık liste)
+export {
+  COUNTRY_FACTS,
+  COUNTRY_FACTS_COUNT,
+  FACTS_LICENSE_SHORT,
+  FACTS_POPULATION_YEAR,
+  FACTS_RETRIEVED,
+  factsFor,
+  populationTr,
+  populationEn,
+  areaTr,
+  areaEn,
+  neighboursTr,
+  neighboursEn,
+  callingCodeText,
+  colorListTr,
+  colorListEn,
+  roundSignificant,
+  groupTr,
+  groupEn
+} from '../../../src/shared/countryFacts'
+export {
+  COUNTRY_CLUE_MIN,
+  COUNTRY_CLUE_MAX,
+  COUNTRY_CLUE_DEFAULT,
+  COUNTRY_CLUE_MIN_SECONDS,
+  CLUE_TYPES_BY_DIFFICULTY,
+  clampCountryClues,
+  clueTypesFor,
+  countryCluesFor,
+  countryClueSpeechText,
+  countryClueLines,
+  countryClueStampFrames,
+  countryClueStamps,
+  countryClueStampWindow,
+  countryClueWindowSeconds,
+  clueLeaks,
+  spellNumberTr,
+  spellNumberEn,
+  spellCallingCodeTr,
+  spellCallingCodeEn,
+  spellTld,
+  FALLBACK_CLUE_TYPES
+} from '../../../src/shared/countryClues'
 export { voiceItemsFor, mixedVoiceKeysFor } from '../../../src/renderer/store'

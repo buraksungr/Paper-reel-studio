@@ -334,7 +334,7 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 
 /* ------------------------------------------------------------------ */
 /* v1.5.0 — yedi yeni şablondan BEŞİNİN istemi                          */
-/* (Hızlı İşlem ve Bayrak Tanı TAMAMEN YERELDİR: prompt'u YOKTUR)       */
+/* (Hızlı İşlem ve Ülkeyi Bil TAMAMEN YERELDİR: prompt'u YOKTUR)        */
 /* ------------------------------------------------------------------ */
 
 function proverbPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {

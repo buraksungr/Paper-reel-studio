@@ -188,8 +188,8 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
   },
   {
     id: 'flag',
-    name: 'Bayrak Tanı',
-    desc: 'Bayrak bulanık/pikselli/yakın kesit başlar, netleşir, ülke adı açılır.',
+    name: 'Ülkeyi Bil',
+    desc: 'Bayrak gizli başlar; ipuçları sırayla damgalanır, ülke adı açılır.',
     glyph: (
       <span className="glyph" style={{ alignItems: 'center' }}>
         <i style={{ width: 24, height: 16, background: 'linear-gradient(180deg,#E6392E 0 50%,#fff 50% 100%)' }} />

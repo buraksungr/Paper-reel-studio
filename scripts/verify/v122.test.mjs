@@ -17,7 +17,7 @@
  *      'outro' anahtarına eşler → "Devamı Part 2'de! …" hem yazıyla hem
  *      AYNI sesle; Türkçe ekler doğru (2'de, 3'te, 4'te, 5'te, 6'da, 7'de,
  *      8'de, 9'da, 10'da); kapanış kartı süresi klip süresinden gelir.
- *   5) SÜRÜM 1.5.3 her yerde.
+ *   5) SÜRÜM 1.5.4 her yerde.
  *
  * Çalıştırma: node scripts/verify/build.mjs && VERIFY_DIR=.verify node scripts/verify/v122.test.mjs
  */
@@ -330,14 +330,14 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
   eq(parts[1].content.audio['outro']?.file, 'final.wav', 'quiz Part 2: tam kapanış')
 }
 
-/* ---------- 5) SÜRÜM 1.5.3 ---------- */
+/* ---------- 5) SÜRÜM 1.5.4 ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.5.3', 'package.json 1.5.3')
-  ok(/APP_VERSION = '1\.5\.3'/.test(ver), 'version.ts 1.5.3 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.3/.test(ver), 'kurulum dosyası adı v1.5.3')
-  eq(M.APP_VERSION, '1.5.3', 'bundle APP_VERSION 1.5.3')
+  eq(pkg.version, '1.5.4', 'package.json 1.5.4')
+  ok(/APP_VERSION = '1\.5\.4'/.test(ver), 'version.ts 1.5.4 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.4/.test(ver), 'kurulum dosyası adı v1.5.4')
+  eq(M.APP_VERSION, '1.5.4', 'bundle APP_VERSION 1.5.4')
 }
 
 console.log(fail === 0 ? 'v122: PASS (v1.5.3 — ses kilidi + dil + geri sayım + köprü sesi)' : `v122: ${fail} FAIL`)

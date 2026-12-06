@@ -47,7 +47,13 @@
  *                              durdurması, tr-TR dil kilidi + konuşma
  *                              hazırlığı, sahne-merkezli geri sayım,
  *                              seslendirilen parça köprüleri
- *  22) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
+ *  22) v123.test.mjs        — v1.5.4: Ülkeyi Bil (eski Bayrak Tanı) —
+ *                              paketteki çevrimdışı ülke olguları (GeoNames
+ *                              CC BY 4.0 + Dünya Bankası 2025 + flag-icons
+ *                              renkleri), genelden özele ipucu motoru,
+ *                              cevap sızıntısı denetimi, damga kareleri,
+ *                              ipucu seslendirmesi, efektsiz keskin açılış
+ *  23) render-phases.test.mjs — MP4 export'un 2. ve 3. fazı (gerçek ffmpeg varsa)
  *
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).
@@ -65,7 +71,7 @@ const outDir = process.env.VERIFY_DIR ?? path.join(root, '.verify')
 await import('./build.mjs')
 fs.mkdirSync(outDir, { recursive: true })
 
-const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'v110.test.mjs', 'v111.test.mjs', 'v112.test.mjs', 'v113.test.mjs', 'v114.test.mjs', 'v115.test.mjs', 'v116.test.mjs', 'v117.test.mjs', 'v118.test.mjs', 'v119.test.mjs', 'v120.test.mjs', 'v121.test.mjs', 'v122.test.mjs', 'render-phases.test.mjs']
+const tests = ['builders.test.mjs', 'tts.test.mjs', 'keypool.test.mjs', 'vo-cta.test.mjs', 'v105.test.mjs', 'v106.test.mjs', 'v107.test.mjs', 'v108.test.mjs', 'v110.test.mjs', 'v111.test.mjs', 'v112.test.mjs', 'v113.test.mjs', 'v114.test.mjs', 'v115.test.mjs', 'v116.test.mjs', 'v117.test.mjs', 'v118.test.mjs', 'v119.test.mjs', 'v120.test.mjs', 'v121.test.mjs', 'v122.test.mjs', 'v123.test.mjs', 'render-phases.test.mjs']
 let failed = 0
 for (const t of tests) {
   const code = await new Promise((resolve) => {

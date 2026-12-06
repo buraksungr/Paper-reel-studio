@@ -224,7 +224,7 @@ export function runValidationLayer(
       parça) içeriyorsa öğe REDDEDİLİR (editöre/önizlemeye asla ulaşmaz).
       v1.5.0: bazı şablonlarda cevap ZATEN ekranda olmak zorundadır
       (Farklı Olanı Bul: dört kelime görünür; Eşleştir: sol sütun görünür;
-      Bayrak Tanı: cevap ülke adıdır; Hızlı İşlem: cevap sayıdır). Bu
+      Ülkeyi Bil: cevap ülke adıdır; Hızlı İşlem: cevap sayıdır). Bu
       şablonlarda sızıntı denetimi uygulanmaz — kendi kuralları yukarıdadır. */
   const LEAK_EXEMPT: TemplateId[] = ['odd', 'match', 'flag', 'math']
   if (!LEAK_EXEMPT.includes(template as TemplateId)) {

@@ -190,14 +190,14 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     audioPrefix: 'ma', itemsKey: 'items', fileStem: 'Eslestir', compositionId: 'MatchReel', source: 'ai'
   },
   flag: {
-    id: 'flag', nameTr: 'Bayrak Tanı', nameEn: 'Guess the Flag',
-    descTr: 'Bayrak bulanık/pikselli/yakın kesit başlar, netleşir, ülke adı açılır.',
-    descEn: 'Flag starts blurred/pixelated/close-cropped, sharpens, country reveals.',
-    titleTr: 'BAYRAK TANI', titleEn: 'GUESS THE FLAG',
-    formatTr: 'BAYRAK TANI', formatEn: 'GUESS THE FLAG',
+    id: 'flag', nameTr: 'Ülkeyi Bil', nameEn: 'Guess the Country',
+    descTr: 'Bayrak gizli başlar; kıta, nüfus, para, dil gibi ipuçları sırayla damgalanır, ülke adı açılır.',
+    descEn: 'The flag stays hidden; clues (continent, population, currency, language) stamp in one by one, then the country reveals.',
+    titleTr: 'ÜLKEYİ BİL', titleEn: 'GUESS THE COUNTRY',
+    formatTr: 'ÜLKEYİ BİL', formatEn: 'GUESS THE COUNTRY',
     defaultCount: 5, minCount: 1, maxCount: 12,
-    countLabelTr: 'Bayrak sayısı', countLabelEn: 'Flag count',
-    audioPrefix: 'fl', itemsKey: 'items', fileStem: 'Bayrak-Tani', compositionId: 'FlagReel', source: 'local'
+    countLabelTr: 'Ülke sayısı', countLabelEn: 'Country count',
+    audioPrefix: 'fl', itemsKey: 'items', fileStem: 'Ulkeyi-Bil', compositionId: 'FlagReel', source: 'local'
   }
 }
 

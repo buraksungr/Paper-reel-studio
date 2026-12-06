@@ -9,6 +9,7 @@
 import { VIDEO } from './theme'
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import { duelWinner } from './duelBalance'
+import { clampCountryClues, countryClueWindowSeconds } from './countryClues'
 import type {
   CrosswordClue,
   CrosswordContent,
@@ -947,7 +948,22 @@ export function buildMatchTimeline(content: { items?: unknown } | null | undefin
   })
 }
 
-/** Bayrak Tanı — soru KONUŞULMAZ; süre otomatik okuma + netleşme + cevap */
+/**
+ * Ülkeyi Bil (v1.5.4'e kadar "Bayrak Tanı") — bayrak GİZLİ başlar, ipuçları
+ * sırayla damgalanır, süre bitince keskin bayrak + ülke adı açılır.
+ *
+ * SÜRE MODELİ (önizleme ≡ MP4):
+ *  • İpuçları SESLENDİRİLİYORSA (`fl{n}-question` klibi var): soru fazı bu
+ *    klibin GERÇEK süresidir (+0,4 sn nefes payı) — damgalar bu pencereye
+ *    eşit aralıklı oturur (`countryClueStampFrames`).
+ *  • SESLENDİRME KAPALIYSA (varsayılan): soru fazı ipucu SAYISINDAN
+ *    hesaplanır (`countryClueWindowSeconds`) ve damgalar soru + geri sayım
+ *    penceresine yayılır; böylece her ipucuna ≥1,2 sn düşer.
+ *  • Netleşme (unblurSeconds) bu şablonda KULLANILMAZ.
+ *  • Her öğe en az FLAG_MIN_PROMPT_FRAMES kare soru fazı alır (kapı kuralı).
+ */
+export const FLAG_MIN_PROMPT_FRAMES = 58
+
 export function buildFlagTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
@@ -956,17 +972,22 @@ export function buildFlagTimeline(content: { items?: unknown } | null | undefine
   const revealBase = Math.round(rs.revealSeconds * fps)
   const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
   const tf = tempoFactor(rs)
-  // Ünlü Tanı ile aynı netleşme modeli: unblurSeconds × fps kare matematiği
-  const unblurFrames = Math.max(1, Math.round(Math.max(2, Math.min(10, rs.unblurSeconds ?? 5)) * fps))
+  // v1.5.4: ipucu sayısı (3..6) — önizleme ile MP4 aynı sayıyı kullanır
+  const clueFrames = Math.round(countryClueWindowSeconds(clampCountryClues(rs.countryClues)) * fps)
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
   asArray<unknown>(content?.items).forEach((rawItem, index) => {
     const rec = asRecord(rawItem)
     const n = index + 1
-    const aAudio = audioFrames(content2audio(content as unknown as { audio?: Record<string, SyncedAudio> }, `fl${n}-answer`), fps)
-    // soru okunmaz → bekleme, netleşme penceresiyle aynı (dolgusuz)
-    const prompt = clampFrames(Math.max(unblurFrames, countdown + Math.round(0.4 * fps)), Math.round(1.6 * fps), Math.round(22 * fps))
+    const audio = content as unknown as { audio?: Record<string, SyncedAudio> }
+    const qAudio = audioFrames(content2audio(audio, `fl${n}-question`), fps)
+    const aAudio = audioFrames(content2audio(audio, `fl${n}-answer`), fps)
+    // ipuçları konuşuluyorsa süre klipten, yoksa ipucu sayısından gelir
+    const prompt =
+      qAudio > 0
+        ? clampFrames(qAudio + Math.round(0.4 * fps), FLAG_MIN_PROMPT_FRAMES, Math.round(18 * fps))
+        : clampFrames(Math.max(Math.round(clueFrames * tf), Math.round(countdown * 0.5)), FLAG_MIN_PROMPT_FRAMES, Math.round(9 * fps))
     const answerText = `${asString(rec.country)} ${asString(rec.countryEn)}`
     const reveal =
       aAudio > 0

@@ -1,5 +1,5 @@
 /**
- * Bayrak Tanı (flag) — ÇEVRIMDIŞI ülke kataloğu + yerel üretim.
+ * Ülkeyi Bil (flag) — ÇEVRIMDIŞI ülke kataloğu + yerel üretim.
  *
  * BAYRAK GÖRSELLERİ PAKETE GÖMÜLÜDÜR: `assets/flags/<kod>.png` dosyaları
  * build sırasında MIT lisanslı `flag-icons` kütüphanesinin SVG'lerinden

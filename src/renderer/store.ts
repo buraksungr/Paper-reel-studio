@@ -27,6 +27,7 @@ import { sanitizeArrowEntries } from '@shared/arrowword'
 import { makeShellContent, shellRoundChain } from '@shared/shell'
 import { generateMathItems, numberToEnglish, numberToTurkish, spokenForExpression } from '@shared/mathGen'
 import { generateFlagItems, resolveCountry } from '@shared/flags'
+import { clampCountryClues, countryClueSpeechText, countryCluesFor } from '@shared/countryClues'
 import { fallbackProverbItems } from '@shared/proverbs'
 import { TEMPLATE_META, defaultCountFor, isLocalTemplate } from '@shared/templateMeta'
 import { answerLine, pairPhrase, sentenceCase } from '@shared/script'
@@ -201,7 +202,7 @@ interface StudioState extends ContentSlots {
   setMatch: (c: MatchProjectContent) => void
   setFlag: (c: FlagProjectContent) => void
   /**
-   * v1.5.0: YEREL üretim (API/internet yok) — Hızlı İşlem ve Bayrak Tanı.
+   * v1.5.0: YEREL üretim (API/internet yok) — Hızlı İşlem ve Ülkeyi Bil.
    * Atasözü için de yerel YEDEK liste bu yoldan doldurulur (AI hata verirse).
    */
   generateLocal: (count: number, difficulty: Difficulty) => void
@@ -279,7 +280,7 @@ function endClaim(text: unknown): string {
 
 /**
  * v1.5.0: Difficulty → yerel üretim havuzu etiketi.
- * Hızlı İşlem ve Bayrak Tanı zorluk metnini (Kolay/Orta/Zor/Ultra Zor)
+ * Hızlı İşlem ve Ülkeyi Bil zorluk metnini (Kolay/Orta/Zor/Ultra Zor)
  * kendi havuz seçicilerinde kullanır.
  */
 function difficultyLabelTr(difficulty: Difficulty | string): string {
@@ -600,10 +601,20 @@ export function voiceItemsFor(
       push(`${base}-answer`, 'answer', said)
     })
   } else if (state.template === 'flag') {
-    // v1.5.0 BAYRAK TANI: soru KONUŞULMAZ (Ünlü Tanı akışı) — video başında
-    // yalnızca kısa beğen/takip çağrısı; cevap anında SADECE ülke adı.
+    // v1.5.4 ÜLKEYİ BİL: ipuçları VARSAYILAN OLARAK KONUŞULMAZ — ekranda
+    // sırayla damgalanır (Ünlü Tanı akışı). "İpuçlarını da seslendir" açıkken
+    // tüm ipuçları TEK klipte sırayla okunur (`fl{n}-question`); zaman
+    // çizelgesi soru fazını bu klibin gerçek süresine oturtur.
+    // Cevap anında SADECE ülke adı söylenir.
+    const clueVoice = state.settings?.voice?.flagClueVoice === true
+    const clueCount = clampCountryClues(state.settings?.render?.countryClues)
+    const clueDifficulty = String((state.flag as { introDifficulty?: string } | undefined)?.introDifficulty ?? 'medium')
     asArray<FlagItem>(state.flag?.items).forEach((r, i) => {
       const base = `fl${i + 1}`
+      if (clueVoice) {
+        const clues = countryCluesFor(r, clueDifficulty, en ? 'en' : 'tr', clueCount)
+        push(`${base}-question`, 'question', countryClueSpeechText(clues, en ? 'en' : 'tr'))
+      }
       if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(country, lang), lang }))
@@ -1117,7 +1128,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   /**
    * v1.5.0 — YEREL ÜRETİM (API/internet YOK, ₺0):
    *   • Hızlı İşlem  : işlemler kodda üretilir, sonuçlar kodda DOĞRULANIR
-   *   • Bayrak Tanı  : paket içi telifsiz bayrak kataloğundan seçilir
+   *   • Ülkeyi Bil   : paket içi telifsiz bayrak + olgu kataloğundan seçilir
    *   • Atasözü      : AI zinciri tükenirse çevrimdışı 100+ atasözü listesi
    * Pin'ler yerinde korunur; seçilen sayı kadar öğe üretilir (eksik bırakılmaz).
    */
@@ -1163,8 +1174,8 @@ export const useStudio = create<StudioState>((set, get) => ({
       freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
       notice =
         items.length < want
-          ? `Katalog tükendi: ${items.length} benzersiz bayrak üretildi (tekrar eden ülke eklenmedi).`
-          : `Yerel üretim: ${items.length} bayrak (paket içi görseller, API çağrısı yok).`
+          ? `Katalog tükendi: ${items.length} benzersiz ülke üretildi (tekrar eden ülke eklenmedi).`
+          : `Yerel üretim: ${items.length} ülke (paket içi bayrak + olgu tablosu, API çağrısı yok).`
     } else if (template === 'proverb') {
       const usedProverbs = new Set(
         [...usedKeys, ...currentView.map((v) => v.text), ...(get().recentTexts[template] ?? [])].map((v) =>
@@ -1218,7 +1229,7 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   generate: async (topic, count) => {
     const { template, difficulty } = get()
-    // v1.5.0: Hızlı İşlem + Bayrak Tanı TAMAMEN YERELDİR (0 API çağrısı, ₺0).
+    // v1.5.0: Hızlı İşlem + Ülkeyi Bil TAMAMEN YERELDİR (0 API çağrısı, ₺0).
     // Atasözü de AI zinciri tükenirse çevrimdışı listeye düşer (aşağıda).
     if (template === 'math' || template === 'flag') {
       get().generateLocal(count, difficulty)

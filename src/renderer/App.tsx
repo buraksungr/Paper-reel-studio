@@ -22,7 +22,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
   math: 'Hızlı İşlem',
   anagram: 'Karışık Harfler',
   match: 'Eşleştir',
-  flag: 'Bayrak Tanı'
+  flag: 'Ülkeyi Bil'
 }
 
 /** v1.0.5: gerçek şeffaf PNG logo (build/icon.png ile aynı çizim). */

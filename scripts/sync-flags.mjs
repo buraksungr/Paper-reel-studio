@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bayrak Tanı — bayrak varlıklarını PAKETE GÖMER (çalışma zamanı internetsiz).
+ * Ülkeyi Bil — bayrak varlıklarını PAKETE GÖMER (çalışma zamanı internetsiz).
  *
  * Kaynak: MIT lisanslı `flag-icons` (https://github.com/lipis/flag-icons)
  * SVG'leri. Her ülke bayrağı YÜKSEK ÇÖZÜNÜRLÜKTE (1200×900) PNG'ye

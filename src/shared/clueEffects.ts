@@ -22,9 +22,13 @@ export const CLUE_PHOTO_W = 800
 export const CLUE_PHOTO_H = 760
 
 /**
- * v1.5.0 — Bayrak Tanı kaplama alanı: resmî bayrak oranı 4:3 (flag-icons
- * SVG'leri 640×480 kaynaktan 1200×900 PNG'ye rasterleştirilir). Bayrak
- * KIRPILMADAN tam görünür; efektler tam çözünürlükte işlenir (küçült→büyüt yok).
+ * v1.5.0 — 4:3 bayrak kaplama alanı: resmî bayrak oranı (flag-icons SVG'leri
+ * 640×480 kaynaktan 1200×900 PNG'ye rasterleştirilir). Bayrak KIRPILMADAN tam
+ * görünür; efektler tam çözünürlükte işlenir (küçült→büyüt yok).
+ *
+ * v1.5.4: Ülkeyi Bil artık efekt UYGULAMAZ (bulanıklaştırma/pikselleştirme/
+ * yakın kesit yok) — bu sabitler ölçü oranı olarak kullanılmaya devam eder.
+ * Ünlü Tanı (clue) efektleri DEĞİŞMEDEN bu modülden çalışır.
  */
 export const FLAG_PHOTO_W = 880
 export const FLAG_PHOTO_H = 660
@@ -150,9 +154,9 @@ export function zoomCropRect(srcW: number, srcH: number, zoom: number, cx: numbe
 }
 
 /**
- * v1.5.0: hedef kaplama boyutu PARAMETRELİ yakın kesit (Bayrak Tanı 4:3
- * bayrak alanı için). Ünlü Tanı davranışı `zoomCropRect` üzerinden birebir
- * korunur (varsayılan ölçüler CLUE_PHOTO_W/H).
+ * v1.5.0: hedef kaplama boyutu PARAMETRELİ yakın kesit (4:3 bayrak alanı
+ * için). Ünlü Tanı davranışı `zoomCropRect` üzerinden birebir korunur
+ * (varsayılan ölçüler CLUE_PHOTO_W/H).
  */
 export function zoomCropRectFor(
   srcW: number,

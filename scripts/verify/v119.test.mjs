@@ -6,7 +6,7 @@
  *      CTA YALNIZCA ilk öğede; toplam kare > 0; bayrak soru sesi beklemez.
  *   3) HIZLI İŞLEM: sonuçlar KODDA hesaplanır (pozitif tam sayı, tam bölme),
  *      verifyMathPair yanlış cevabı yakalar; spoken Türkçe okunuş dolu.
- *   4) BAYRAK TANI: varlıklar PAKETTE (flags/<kod>.png); zorluk havuzları
+ *   4) ÜLKEYİ BİL: varlıklar PAKETTE (flags/<kod>.png); zorluk havuzları
  *      kademe seçer; resolveCountry TR-duyarsız; tekrar eden ülke yok.
  *   5) ATASÖZÜ: çevrimdışı liste ≥ 100; cevap kelimesi prompt içinde SIZMAZ;
  *      boşluk tam olarak "___".
@@ -15,8 +15,9 @@
  *   7) EŞLEŞTİR: sağ sütun DERANGEMENT (hiçbir eş kendi karşısında başlamaz).
  *   8) MİT/FARKLI: doğrultular dengelenir (interleaveVerdicts), odd seti
  *      4 kelime + geçerli indeks.
- *   9) SESLENDİRME: pv/my/od/mt/an/ma/fl anahtarları; flag'in SORU klibi
- *      YOKTUR (kupür gibi); CTA bir kez; atasözünde "___" okunmaz ("…").
+ *   9) SESLENDİRME: pv/my/od/mt/an/ma/fl anahtarları; Ülkeyi Bil'de ipucu
+ *      seslendirmesi KAPALIYKEN soru klibi YOKTUR (kupür gibi); CTA bir kez;
+ *      atasözünde "___" okunmaz ("…").
  *  10) TEMPLATE YÜKLE: importBuilder 7 yeni şablonu sütunlardan sezer ve
  *      kurar; math satırında dosya cevabı DENETLENİR (uyuşmazsa satır atlanır).
  *  11) UI KABLOLAMASI: LeftPanel 15 şablon, PreviewPanel 15 kompozisyon,
@@ -51,7 +52,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   eq(Object.keys(M.TEMPLATE_META).length, 15, 'TEMPLATE_META 15 şablon tanımlar')
   for (const id of ALL_IDS) ok(Boolean(M.TEMPLATE_META[id]), `TEMPLATE_META[${id}] var`)
   eq(M.TEMPLATE_META.math.source, 'local', 'Hızlı İşlem yereldir')
-  eq(M.TEMPLATE_META.flag.source, 'local', 'Bayrak Tanı yereldir')
+  eq(M.TEMPLATE_META.flag.source, 'local', 'Ülkeyi Bil yereldir')
   for (const id of ['proverb', 'myth', 'odd', 'anagram', 'match']) {
     eq(M.TEMPLATE_META[id].source, 'ai', `${id} AI ile üretilir`)
   }
@@ -109,7 +110,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   }
   // bayrak: soru sesi YOK — prompt süresi netleşme penceresiyle aynı (≥2 sn)
   const flagTl = M.buildFlagTimeline(M.SAMPLE_FLAG, { render })
-  ok(flagTl.items.every((it) => it.countdownStart - it.start >= 55), 'bayrak: netleşme penceresi ≥ ~2 sn')
+  ok(flagTl.items.every((it) => it.countdownStart - it.start >= 55), 'ülkeyi bil: soru (ipucu) fazı ≥ 55 kare')
   // atasözü tabanları: açılış penceresi ≥ 2 sn (60 kare)
   const pvTl = M.buildProverbTimeline(M.SAMPLE_PROVERB, { render })
   ok(pvTl.items[0].end - pvTl.items[0].revealStart >= 55, 'atasözü açılış tabanı ≈2 sn')
@@ -159,7 +160,8 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
     const items = M.generateFlagItems(12, diff)
     const codes = items.map((i) => i.code)
     eq(new Set(codes).size, codes.length, `flag ${diff}: ülke tekrar etmez`)
-    ok(items.every((i) => i.country && i.countryEn && i.effect), `flag ${diff}: alanlar dolu`)
+    // v1.5.4: görsel efekt alanı OPSIYONEL (ipucu akışında kullanılmaz)
+    ok(items.every((i) => i.country && i.countryEn && i.code), `flag ${diff}: alanlar dolu`)
   }
   const avoided = M.generateFlagItems(6, 'kolay', ['tr', 'us'])
   ok(!avoided.some((i) => i.code === 'tr' || i.code === 'us'), 'avoidCodes dışlanır')
@@ -295,9 +297,9 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
     const ctas = items.filter((i) => i.kind === 'cta')
     eq(ctas.length, 1, `${id}: CTA tam bir kez`)
   }
-  // flag'in SORU klibi YOK (kupür akışıyla aynı)
+  // v1.5.4: ipucu seslendirmesi VARSAYILAN OLARAK KAPALI → soru klibi yok
   const flagItems = V.voiceItemsFor(mk('flag'))
-  ok(!flagItems.some((i) => i.key === 'fl1-question'), 'flag: soru klibi yok')
+  ok(!flagItems.some((i) => i.key === 'fl1-question'), 'ülkeyi bil: ipucu sesi kapalıyken soru klibi yok')
   // atasözü seslendirmesinde "___" OKUNMAZ — yerine "…"
   const pv = V.voiceItemsFor(mk('proverb'))
   const pvQ = pv.find((i) => i.key === 'pv1-question')
@@ -332,13 +334,13 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   eq(mathOut.accepted, 2, 'math: geçerli 2 satır (sıfıra bölme + yanlış cevap atıldı)')
   eq(mathOut.skipped, 2, 'math: 2 satır atlandı')
 
-  // Bayrak: kod VEYA ülke adı
+  // Ülkeyi Bil: kod VEYA ülke adı (v1.5.4: "Efekt" sütunu kaldırıldı)
   const flagOut = M.buildFromRows(
     [
-      ['Kod', 'Efekt'],
-      ['tr', 'pixel'],
-      ['jp', 'zoom'],
-      ['xx', 'halftone']
+      ['Kod', 'Ülke'],
+      ['tr', 'Türkiye'],
+      ['jp', ''],
+      ['xx', 'Yok Böyle Ülke']
     ],
     { current: 'flag', titleFallback: '' }
   )
@@ -447,7 +449,10 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
     ok(rp.includes(`const ${ed}`) && rp.includes(`<${ed} />`), `RightPanel ${ed} tanımlı ve bağlı`)
   }
   ok(rp.includes('TEMPLATE_META[template]'), 'RightPanel sınırları kayıt defterinden')
-  ok(rp.includes("template === 'clue' || template === 'flag'"), 'netleşme seçici Bayrak Tanı’da da var')
+  // v1.5.4: netleşme seçici YALNIZCA Ünlü Tanı'da; Ülkeyi Bil'de ipucu sayısı var
+  ok(rp.includes("{template === 'clue' ? ("), 'netleşme seçici yalnızca Ünlü Tanı’da')
+  ok(!rp.includes("template === 'clue' || template === 'flag'"), 'netleşme seçicisinden flag çıkarıldı')
+  ok(rp.includes('countryClues') && rp.includes('flagClueVoice'), 'RightPanel: ipucu sayısı + ipucu seslendirmesi seçicileri')
 
   const store = read('src/renderer/store.ts')
   ok(store.includes('isLocalTemplate'), 'store: isLocalTemplate rotası içe aktarıldı')
@@ -475,10 +480,10 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.5.3', 'package.json 1.5.3')
-  eq(M.APP_VERSION, '1.5.3', 'bundle APP_VERSION 1.5.3')
-  ok(/APP_VERSION = '1\.5\.3'/.test(ver), 'version.ts 1.5.3')
-  ok(/Paper-Reel-Studio-Setup-v1\.5\.3/.test(ver), 'kurulum adı v1.5.3')
+  eq(pkg.version, '1.5.4', 'package.json 1.5.4')
+  eq(M.APP_VERSION, '1.5.4', 'bundle APP_VERSION 1.5.4')
+  ok(/APP_VERSION = '1\.5\.4'/.test(ver), 'version.ts 1.5.4')
+  ok(/Paper-Reel-Studio-Setup-v1\.5\.4/.test(ver), 'kurulum adı v1.5.4')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v119.test.mjs'), 'workflow v119 kapısını koşuyor')
   ok(/Gate \d+\/\d+:/.test(wf), 'workflow kapı etiketleri sayısal')

@@ -586,7 +586,7 @@ export function normalizeMatchContent(raw: unknown): MatchProjectContent {
   }
 }
 
-/** Bayrak Tanı — ülke adı/kodu katalogdan doğrulanır (resmî ülke bayrakları) */
+/** Ülkeyi Bil — ülke adı/kodu katalogdan doğrulanır (resmî ülke bayrakları) */
 export function normalizeFlagContent(raw: unknown): FlagProjectContent {
   const c = asRecord(raw)
   const items: FlagItem[] = []
