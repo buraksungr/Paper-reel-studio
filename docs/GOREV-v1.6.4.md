@@ -16,9 +16,9 @@
 - [x] `vo-cta.test.mjs`, `v116`, `v122`, `v123`, `v125` beklentileri ortak CTA davranışına göre güncellendi ve yorumlandı; typecheck/verify yeşil; commit adayı.
 
 ## 2. Cevap-kareleri kapısı
-- [ ] Her şablon için 3 öğeli CTA açık/kapalı, parçalı/parçasız timeline: her öğede cevap >0 kare; CTA ilk öğenin cevabından önce ve yalnız ilk parçada.
-- [ ] Yanlış Hangisi? 348/422 regresyonu.
-- [ ] Verify'a dahil, yeşil ve commit.
+- [x] `timeline-cta-gate.test.mjs`: tüm 15 şablon, 3 öğe, CTA'lı parçasız/part 1 ve CTA'sız part 2; her cevap penceresi >0, CTA yalnızca ilk öğede ve ilk parçada.
+- [x] Yanlış Hangisi? 348/422 regresyonu: helper sonrası CTA 270–344, cevap 344–422 (78 kare).
+- [x] Verify'a dahil ve yeşil; commit adayı.
 
 ## 3. CTA süresi ve geçiş kapıları
 - [ ] CTA süresi = TTS + ≤0,5 sn; SFX-only okuma süresi.
