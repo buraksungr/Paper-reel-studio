@@ -116,8 +116,8 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.6.0' && /APP_VERSION = '1\.6\.0'/.test(ver), 'sürüm 1.6.0')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.0/.test(ver), 'kurulum adı v1.6.0')
+  ok(pkg.version === '1.6.1' && /APP_VERSION = '1\.6\.1'/.test(ver), 'sürüm 1.6.1')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.1/.test(ver), 'kurulum adı v1.6.1')
 }
 
 console.log(fail === 0 ? 'V110 OK — tüm kapılar yeşil' : `V110 FAIL (${fail})`)

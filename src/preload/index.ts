@@ -3,6 +3,7 @@ import type {
   AppSettings,
   GenerateContentRequest,
   GenerateContentResult,
+  ProviderStatusSummary,
   GeneratedAudio,
   RenderProgressEvent,
   SynthPack,
@@ -17,6 +18,7 @@ import type {
   KeyTestResult
 } from '@shared/types'
 import type { KeyPoolSnapshot } from '@shared/apiKeys'
+import type { ProviderId } from '@shared/providers'
 
 export interface RenderJobPayload {
   template: TemplateId
@@ -83,6 +85,9 @@ const api = {
     generate: (req: GenerateContentRequest): Promise<GenerateContentResult> =>
       ipcRenderer.invoke('content:generate', req),
     hasKey: (): Promise<boolean> => ipcRenderer.invoke('content:hasKey'),
+    providerStatus: (): Promise<ProviderStatusSummary[]> => ipcRenderer.invoke('content:providerStatus'),
+    testProvider: (provider: ProviderId): Promise<{ ok: boolean; message: string }> => ipcRenderer.invoke('content:testProvider', provider),
+    resetProviderCooldown: (provider: ProviderId): Promise<boolean> => ipcRenderer.invoke('content:resetProviderCooldown', provider),
     onNotice: (cb: (msg: string | null) => void): (() => void) => {
       const listener = (_e: IpcRendererEvent, msg: string | null) => cb(msg)
       ipcRenderer.on('gen:notice', listener)

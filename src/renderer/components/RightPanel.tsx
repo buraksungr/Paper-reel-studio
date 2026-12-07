@@ -21,7 +21,8 @@ import { mixedVoiceKeysFor } from '../store'
 import { downloadSampleTemplate } from '../importSpreadsheet'
 import { SPREADSHEET_ACCEPT, readSpreadsheetRows } from '../importSpreadsheet'
 import { scriptLineLabel } from '../scriptLabels'
-import type { Difficulty, TemplateId, TempoMode, ProverbItem, MythItem, OddItem, AnagramItem, MatchItem, FlagItem, SequenceItem, MapItem, FalseOneItem } from '@shared/types'
+import type { Difficulty, TemplateId, TempoMode, ProverbItem, MythItem, OddItem, AnagramItem, MatchItem, FlagItem, SequenceItem, MapItem, FalseOneItem, ProviderStatusSummary } from '@shared/types'
+import type { ProviderId } from '@shared/providers'
 import { SFX_CATALOG, SFX_DEFAULTS, type SfxCategory } from '@shared/sfx'
 
 const DIFFICULTIES: Array<{ id: Difficulty; label: string; title: string }> = [
@@ -229,7 +230,31 @@ export const RightPanel: React.FC = () => {
   const synth = useStudio((s) => s.synthByTemplate[s.template]) ?? { status: 'idle' as const, message: '' }
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(4)
+  const [voiceTestBusy, setVoiceTestBusy] = useState(false)
+  const [voiceTestInfo, setVoiceTestInfo] = useState('')
   const en = settings.language === 'en'
+  const runVoiceTest = async () => {
+    setVoiceTestBusy(true)
+    setVoiceTestInfo(en ? 'Generating voice test…' : 'Ses testi üretiliyor…')
+    const language = en ? 'en' : 'tr'
+    const engine = settings.voice.engine
+    const voice = engine === 'gemini' ? settings.voice.geminiVoice : settings.voice.edgeVoice
+    const text = en ? 'Japan. Lithuania. Canada.' : 'Japonya. Litvanya. Kanada.'
+    try {
+      const result = await window.studio.tts.preview({
+        engine, voice, rate: settings.voice.rate, volume: settings.voice.volume,
+        text, fileName: 'voice-test', language, apiKey: settings.apiKey,
+        model: settings.geminiModel
+      })
+      if (!result.ok || !result.file) throw new Error(result.error || 'Ses dosyası oluşturulamadı')
+      setVoiceTestInfo(`${result.engine} / ${result.model || settings.geminiModel} / ${result.voice || voice} / ${language === 'tr' ? 'tr-TR' : 'en-US'} · ${text} · ${result.durationSeconds?.toFixed(2) ?? '?'} sn`)
+      await window.studio.tts.openFile(result.file)
+    } catch (error) {
+      setVoiceTestInfo(`${en ? 'Voice test failed' : 'Ses testi başarısız'}: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setVoiceTestBusy(false)
+    }
+  }
 
   // Şablon başına öğe sayısı sınırları (başka şablondan kalan değer kırpılır)
   // v1.5.0: sınırlar + varsayılanlar TEMPLATE_META kayıt defterinden gelir
@@ -485,7 +510,7 @@ export const RightPanel: React.FC = () => {
           </>
         ) : null}
         <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn small block" disabled={synth.status === 'working' || settings.voice.sfxOnly} onClick={synthesize}>
+          <button className="btn small block" disabled={synth.status === 'working' || settings.voice.sfxOnly} onClick={() => void synthesize()}>
             {synth.status === 'working'
               ? en
                 ? 'Synthesizing voice…'
@@ -493,6 +518,9 @@ export const RightPanel: React.FC = () => {
               : en
                 ? 'Generate / refresh voiceover (no subtitles)'
                 : 'Seslendirmeyi Üret / Yenile (altyazısız)'}
+          </button>
+          <button className="btn small" disabled={synth.status === 'working' || settings.voice.sfxOnly} title={en ? 'Ignore cache and synthesize all clips with the project lock' : 'Önbelleği yok sayarak kilitli sesle tüm klipleri üret'} onClick={() => void useStudio.getState().synthesize(true)}>
+            {en ? 'Rebuild (ignore cache)' : 'Önbelleği yok sayarak üret'}
           </button>
         </div>
         {/* v1.0.7: ses üretimi sürerken DURDUR — kısmi klipler korunur,
@@ -506,6 +534,15 @@ export const RightPanel: React.FC = () => {
         ) : null}
         {synth.message ? <div className={synth.status === 'error' ? 'err' : 'ok-line'}>{synth.message}</div> : null}
 
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn small" disabled={voiceTestBusy || settings.voice.sfxOnly} onClick={() => void runVoiceTest()}>
+            {voiceTestBusy ? (en ? 'Generating…' : 'Üretiliyor…') : (en ? '▶ Voice Test' : '▶ Ses Testi')}
+          </button>
+        </div>
+        {!en && settings.voice.engine === 'edge' && !/^tr-/i.test(settings.voice.edgeVoice.split('|')[0]) ? (
+          <div className="clip-error">Seçili Edge sesi Türkçe değil; Türkçe telaffuz garanti edilemez.</div>
+        ) : null}
+        {voiceTestInfo ? <div className="hint" role="status">{voiceTestInfo}</div> : null}
         {/* v1.0.6: TEMPO seçici — ekran beklemeleri önizleme VE MP4'te birebir aynı */}
         <label className="label" style={{ marginTop: 12 }}>
           {en ? 'Tempo' : 'Tempo'}
@@ -758,8 +795,56 @@ export const RightPanel: React.FC = () => {
         ) : null}
         <p className="hint">Render Electron main process'te gerçek FFmpeg ile yapılır; seslendirme + tik-tak + gong + çan efektleri mikslidir.</p>
       </div>
+      <ProviderStatusPanel en={en} />
     </div>
   )
+}
+
+const PROVIDERS: Array<{ id: ProviderId; tr: string; en: string }> = [
+  { id: 'gemini', tr: 'Gemini', en: 'Gemini' },
+  { id: 'groq', tr: 'Groq', en: 'Groq' },
+  { id: 'openrouter', tr: 'OpenRouter', en: 'OpenRouter' },
+  { id: 'cloudflare', tr: 'Cloudflare', en: 'Cloudflare' }
+]
+
+const ProviderStatusPanel: React.FC<{ en: boolean }> = ({ en }) => {
+  const [rows, setRows] = useState<ProviderStatusSummary[]>([])
+  const [message, setMessage] = useState('')
+  const [working, setWorking] = useState<ProviderId | ''>('')
+  const refresh = async () => {
+    try { setRows(await window.studio.content.providerStatus()) }
+    catch (error) { setMessage(error instanceof Error ? error.message : String(error)) }
+  }
+  useEffect(() => { void refresh() }, [])
+  const test = async (id: ProviderId) => {
+    setWorking(id); setMessage('')
+    try {
+      const result = await window.studio.content.testProvider(id)
+      setMessage(result.message)
+      await refresh()
+    } catch (error) { setMessage(error instanceof Error ? error.message : String(error)) }
+    finally { setWorking('') }
+  }
+  const reset = async (id: ProviderId) => {
+    await window.studio.content.resetProviderCooldown(id)
+    await refresh()
+  }
+  return <div className="card">
+    <h2>{en ? 'Provider Status' : 'Sağlayıcı Durumu'}</h2>
+    <button className="btn tiny" onClick={() => void refresh()}>{en ? 'Refresh' : 'Yenile'}</button>
+    {PROVIDERS.map((provider) => {
+      const row = rows.find((item) => item.provider === provider.id)
+      const remaining = Math.max(0, (row?.cooldownUntil ?? 0) - Date.now())
+      return <div key={provider.id} className="hint" style={{ borderTop: '1px solid #ddd', paddingTop: 6, marginTop: 6 }}>
+        <strong>{en ? provider.en : provider.tr}</strong> · {row?.configured ? (en ? 'key configured' : 'anahtar var') : (en ? 'no key' : 'anahtar yok')}
+        <div>{en ? 'Last request' : 'Son istek'}: {row?.lastRequestAt ? new Date(row.lastRequestAt).toLocaleString() : '—'} · {en ? 'Cooldown' : 'Bekleme'}: {Math.ceil(remaining / 1000)}s</div>
+        <div>{en ? 'Today' : 'Bugün'}: ✓{row?.successes ?? 0} / ✗{row?.failures ?? 0} · {en ? 'Last error' : 'Son hata'}: {row?.lastError || '—'}</div>
+        <button className="btn tiny" disabled={working !== '' || !row?.configured} onClick={() => void test(provider.id)}>{working === provider.id ? '…' : (en ? 'Test connection' : 'Bağlantıyı test et')}</button>
+        <button className="btn tiny" disabled={remaining <= 0} onClick={() => void reset(provider.id)}>{en ? 'Reset cooldown' : 'Soğutmayı sıfırla'}</button>
+      </div>
+    })}
+    {message ? <div className="ok-line" role="status">{message}</div> : null}
+  </div>
 }
 
 /* ------------------- Seslendirme Metni (Sunucu Scripti) ------------------- */
@@ -785,7 +870,7 @@ const ScriptPanel: React.FC = () => {
   const audio = audioMapFor(st)
   const synth = st.synthByTemplate[st.template] ?? { status: 'idle' as const, message: '' }
   // v1.5.3 SES KİLİTİ — projenin tek sesi: motor+model+ses+dil
-  const lock = st.voiceLocks?.[st.template] ?? null
+  const lock = st.voiceLocks?.[st.contentSlotIds[st.template]] ?? null
   const curVoice =
     st.settings.voice.engine === 'gemini' ? st.settings.voice.geminiVoice : st.settings.voice.edgeVoice
   const settingsDiffer = Boolean(
@@ -824,9 +909,13 @@ const ScriptPanel: React.FC = () => {
       {/* v1.5.3: SES KİLİDİ rozeti — tüm klipler + tüm parçalar aynı seste */}
       {lock && !st.settings.voice.sfxOnly ? (
         <div className="hint" style={{ marginTop: 2 }}>
-          {en
-            ? `🔒 Voice lock: ${lock.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'} · ${lock.model} · ${lock.voice} · ${lock.language.toUpperCase()} — every clip & part of this project uses the SAME voice (never switches silently).`
-            : `🔒 Ses kilidi: ${lock.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'} · ${lock.model} · ${lock.voice} · ${lock.language.toUpperCase()} — bu projenin TÜM klipleri ve parçaları aynı sesle üretilir (sessizce ses/model/motor DEĞİŞMEZ).`}
+          <div>{en
+            ? `🔒 Voice lock: ${lock.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'} / ${lock.model} / ${lock.voice} / ${lock.language.toUpperCase()}`
+            : `🔒 Ses kilidi: ${lock.engine === 'gemini' ? 'Gemini TTS' : 'Edge TTS'} / ${lock.model} / ${lock.voice} / ${lock.language.toUpperCase()}`}</div>
+          <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+            <button className="btn small" disabled={busy} onClick={() => void st.applyVoiceSettingsToProject()}>{en ? 'Change lock + regenerate all' : 'Kilidi değiştir ve tüm klipleri yenile'}</button>
+            <button className="btn small" disabled={busy} onClick={() => { if (window.confirm(en ? 'Unlock this project voice?' : 'Bu projenin ses kilidi açılsın mı?')) st.unlockVoice() }}>{en ? 'Unlock' : 'Kilidi aç'}</button>
+          </div>
         </div>
       ) : null}
       {/* v1.5.3: ayarlar değişti → yeni sesin tüm projeye uygulanacağı uyarısı */}
@@ -938,6 +1027,12 @@ const ScriptPanel: React.FC = () => {
                     ].map((text) => <option key={text} value={text}>{text}</option>)}
                   </select>
                 </label>
+              ) : null}
+              {audio[it.key] ? (
+                <small className="hint" style={{ display: 'block', marginTop: 3 }} title={audio[it.key]?.text || it.text}>
+                  {en ? 'Generated with' : 'Üretildi'}: {audio[it.key]?.engine || '—'} / {audio[it.key]?.model || '—'} / {audio[it.key]?.voice || '—'} / {audio[it.key]?.language || '—'}
+                  {audio[it.key]?.text ? ` · ${audio[it.key]?.text}` : ''}
+                </small>
               ) : null}
               <textarea
                 rows={2}

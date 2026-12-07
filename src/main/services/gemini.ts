@@ -3,8 +3,8 @@ import type { SettingsStore } from '../store'
 import { DEFAULT_GEMINI_MODEL, GEMINI_TEXT_MODEL_CHAIN } from '@shared/demo'
 import { classifyGeminiError, describeKeyAttempt, parseApiKeys, usableKeys } from '@shared/apiKeys'
 import { acquirePoolKey, getKeyPool, reportPoolKey, syncPoolFromSettings } from './keyPool'
-import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest } from '@shared/types'
-import type { ProviderCredentials, RoutingMode } from '@shared/providers'
+import type { AnyProjectContent, GenerateContentResult, GenerateContentRequest, ProviderStatusSummary } from '@shared/types'
+import type { ProviderCredentials, ProviderId, RoutingMode } from '@shared/providers'
 import type { AppSettings } from '@shared/types'
 import { configuredProviders } from '@shared/providers'
 import { pickAngles, varietyBlock } from '@shared/variety'
@@ -13,7 +13,7 @@ import { alphabetFor } from '@shared/passaparola'
 import { normalizeKey } from '@shared/contentHistory'
 import { runValidationLayer } from '@shared/contentPipeline'
 import { extractItems } from '@shared/contentItems'
-import { generateTextRouted } from './providerAdapters'
+import { generateTextRouted, providerRuntimeSnapshot, resetProviderCooldown } from './providerAdapters'
 import { normalizeAnswer } from '@shared/puzzle'
 import { normalizeContent } from '@shared/normalize'
 import { TEMPLATE_META } from '@shared/templateMeta'
@@ -949,6 +949,28 @@ function pushRecent(template: string, texts: string[]): void {
 }
 
 export function registerContentHandlers(store: SettingsStore) {
+  ipcMain.handle('content:providerStatus', (): ProviderStatusSummary[] => {
+    const configured = new Set(configuredProviders(credsFromSettings(store.get())))
+    return providerRuntimeSnapshot().map((status) => ({ ...status, configured: configured.has(status.provider) }))
+  })
+  ipcMain.handle('content:resetProviderCooldown', (_e, provider: ProviderId): boolean => {
+    if (!['gemini', 'groq', 'openrouter', 'cloudflare'].includes(provider)) return false
+    resetProviderCooldown(provider)
+    return true
+  })
+  ipcMain.handle('content:testProvider', async (_e, provider: ProviderId): Promise<{ ok: boolean; message: string }> => {
+    if (!['gemini', 'groq', 'openrouter', 'cloudflare'].includes(provider)) return { ok: false, message: 'Geçersiz sağlayıcı.' }
+    const settings = store.get()
+    try {
+      const result = await generateTextRouted({
+        creds: credsFromSettings(settings), mode: provider, prompt: 'Return exactly this JSON and no other text: {"ok":true}',
+        geminiModel: settings.geminiModel, validate: (text) => JSON.parse(text)
+      })
+      return { ok: true, message: `${provider}: bağlantı başarılı; model çıktısı JSON olarak doğrulandı.` }
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  })
   ipcMain.handle('content:generate', async (_e, req: GenerateContentRequest): Promise<GenerateContentResult> => {
     const settings = store.get()
     // v1.2.0: çoklu sağlayıcı — en az BİR yapılandırılmış sağlayıcı yeter
@@ -991,7 +1013,7 @@ export function registerContentHandlers(store: SettingsStore) {
       leakRuleBlock(lang === 'en' ? 'en' : 'tr') +
       '\n' +
       varietyBlock(lang === 'en' ? 'en' : 'tr', angles, recentKeys, avoidKeys)
-    const notice = (msg: string) => {
+    const notice = (msg: string | null) => {
       if (!_e.sender.isDestroyed()) _e.sender.send('gen:notice', msg)
     }
     try {
@@ -1006,7 +1028,6 @@ export function registerContentHandlers(store: SettingsStore) {
         onNotice: notice
       })
       const raw = routed.text
-      notice(`Sağlayıcı: ${routed.provider}`)
       const parsed = extractJson(raw)
       // v1.0.8: Bilgi Çarkı DOĞRULUK DENETİMİ — ikinci ücretsiz istek turları
       // tek tek doğrular/onarır (yanlış bilgiler videoya ulaşmaz). İstek

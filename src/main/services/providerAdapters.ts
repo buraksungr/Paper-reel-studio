@@ -9,32 +9,90 @@
  * hata döner. Gemini adaptörü mevcut anahtar havuzu + ücretsiz flash model
  * zincirini yeniden kullanır (₺0 kuralı bozulmaz).
  */
+import { app } from 'electron'
+import { join } from 'node:path'
+import { loadProviderRuntime, providerLocalDayKey, saveProviderRuntime, type PersistedProviderRuntime } from './providerRuntimeStore'
+import { classifyProviderHttp, ProviderError, providerCooldownMs, retryAfterMsFrom } from './providerHttp'
+export { ProviderError, type ProviderErrorKind } from './providerHttp'
 import { generateTextResilient, isBusyError } from './gemini'
 import { configuredProviders, failoverChain, modelFor, pickFirstProvider } from '@shared/providers'
 import type { ProviderCredentials, ProviderId, RoutingMode } from '@shared/providers'
 
-export type ProviderErrorKind = 'rate' | 'auth' | 'server' | 'network' | 'parse' | 'config'
-
-export class ProviderError extends Error {
-  kind: ProviderErrorKind
-  provider: ProviderId | 'all'
-  status?: number
-  constructor(kind: ProviderErrorKind, provider: ProviderId | 'all', message: string, status?: number) {
-    super(message)
-    this.kind = kind
-    this.provider = provider
-    this.status = status
-  }
-}
 
 const TIMEOUT_MS = 60_000
 
-function classifyStatus(provider: ProviderId, status: number, body: string): ProviderError {
-  if (status === 429) return new ProviderError('rate', provider, `${provider}: istek sınırı (429). ${body.slice(0, 140)}`, status)
-  if (status === 401 || status === 403) return new ProviderError('auth', provider, `${provider}: kimlik/kota hatası (${status}).`, status)
-  if (status >= 500) return new ProviderError('server', provider, `${provider}: sunucu hatası (${status}).`, status)
-  return new ProviderError('config', provider, `${provider}: istek reddedildi (${status}). ${body.slice(0, 140)}`, status)
+export interface ProviderRuntimeStatus {
+  provider: ProviderId
+  lastRequestAt: number | null
+  lastError: string
+  cooldownUntil: number
+  successes: number
+  failures: number
 }
+const providerRuntime = new Map<ProviderId, PersistedProviderRuntime>()
+const providerQueues = new Map<ProviderId, Promise<void>>()
+let runtimeLoaded = false
+let runtimePath = ''
+function ensureRuntimeLoaded(): void {
+  if (runtimeLoaded) return
+  runtimeLoaded = true
+  try {
+    runtimePath = join(app.getPath('userData'), 'provider-runtime.json')
+    for (const row of loadProviderRuntime(runtimePath)) providerRuntime.set(row.provider, row)
+  } catch {
+    // A status panel must not disable content generation if local storage is unavailable.
+    for (const row of loadProviderRuntime('')) providerRuntime.set(row.provider, row)
+  }
+}
+function persistRuntime(): void {
+  if (!runtimePath) return
+  try { saveProviderRuntime(runtimePath, [...providerRuntime.values()]) } catch { /* telemetry persistence is best effort */ }
+}
+function httpStatusOf(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const value = (error as { status?: unknown; httpStatus?: unknown }).status ?? (error as { httpStatus?: unknown }).httpStatus
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+function runtime(provider: ProviderId): PersistedProviderRuntime {
+  ensureRuntimeLoaded()
+  const dayKey = providerLocalDayKey()
+  let state = providerRuntime.get(provider)
+  if (!state) {
+    state = { provider, lastRequestAt: null, lastError: '', cooldownUntil: 0, successes: 0, failures: 0, dayKey }
+    providerRuntime.set(provider, state)
+    persistRuntime()
+  } else if (state.dayKey !== dayKey) {
+    state.successes = 0
+    state.failures = 0
+    state.dayKey = dayKey
+    persistRuntime()
+  }
+  return state
+}
+/** Serialize provider traffic in-process, preserving failover order. */
+async function withProviderQueue<T>(provider: ProviderId, run: () => Promise<T>): Promise<T> {
+  const prior = providerQueues.get(provider) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const tail = prior.then(() => gate)
+  providerQueues.set(provider, tail)
+  await prior
+  try { return await run() } finally { release(); if (providerQueues.get(provider) === tail) providerQueues.delete(provider) }
+}
+export function providerRuntimeSnapshot(): ProviderRuntimeStatus[] {
+  ensureRuntimeLoaded()
+  return (['gemini', 'groq', 'openrouter', 'cloudflare'] as ProviderId[]).map((id) => {
+    const row = runtime(id)
+    return { provider: id, lastRequestAt: row.lastRequestAt, lastError: row.lastError, cooldownUntil: row.cooldownUntil, successes: row.successes, failures: row.failures }
+  })
+}
+export function resetProviderCooldown(provider: ProviderId): void {
+  const row = runtime(provider)
+  row.cooldownUntil = 0
+  persistRuntime()
+}
+
 
 async function postJson(provider: ProviderId, url: string, headers: Record<string, string>, payload: unknown): Promise<string> {
   const ctrl = new AbortController()
@@ -47,11 +105,14 @@ async function postJson(provider: ProviderId, url: string, headers: Record<strin
       signal: ctrl.signal
     })
     const body = await res.text()
-    if (!res.ok) throw classifyStatus(provider, res.status, body)
+    if (!res.ok) {
+      const retryAfterMs = retryAfterMsFrom(res.headers.get('retry-after'))
+      throw classifyProviderHttp(provider, res.status, body, retryAfterMs)
+    }
     return body
   } catch (err) {
     if (err instanceof ProviderError) throw err
-    if (err instanceof Error && err.name === 'AbortError') throw new ProviderError('network', provider, `${provider}: zaman aşımı (60s).`)
+    if (err instanceof Error && err.name === 'AbortError') throw new ProviderError('timeout', provider, `${provider}: zaman aşımı (60s).`)
     throw new ProviderError('network', provider, `${provider}: ağ hatası — ${err instanceof Error ? err.message : String(err)}`)
   } finally {
     clearTimeout(timer)
@@ -148,7 +209,7 @@ export async function generateTextRouted(opts: {
   prompt: string
   geminiModel: string
   validate: (text: string) => unknown
-  onNotice?: (msg: string) => void
+  onNotice?: (msg: string | null) => void
 }): Promise<RoutedResult> {
   const configured = configuredProviders(opts.creds)
   if (configured.length === 0) {
@@ -161,40 +222,83 @@ export async function generateTextRouted(opts: {
   }
   const attempts: RoutedResult['attempts'] = []
   const errors: string[] = []
+  const requestNotices: string[] = []
+  const notice = (message: string) => { if (!requestNotices.includes(message)) requestNotices.push(message) }
   for (const provider of chain) {
-    try {
-      let text = ''
-      if (provider === 'gemini') {
-        const res = await generateTextResilient({
-          apiKey: opts.creds.geminiKeys[0] ?? '',
-          apiKeys: opts.creds.geminiKeys,
-          primaryModel: opts.geminiModel,
-          prompt: opts.prompt,
-          onNotice: opts.onNotice ? (m) => m && opts.onNotice?.(m) : undefined
+    // JSON/şema bozulması uygulama çıktısıdır; sağlayıcı bağlantısının
+    // düştüğünü göstermez. Aynı sağlayıcıya bir kez daha deneyip sonra failover yap.
+    for (let parseTry = 0; parseTry < 2; parseTry++) {
+      try {
+        const text = await withProviderQueue(provider, async () => {
+          const state = runtime(provider)
+          const waitMs = state.cooldownUntil - Date.now()
+          if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs))
+          state.lastRequestAt = Date.now()
+          persistRuntime()
+          if (provider === 'gemini') {
+            const res = await generateTextResilient({
+              apiKey: opts.creds.geminiKeys[0] ?? '',
+              apiKeys: opts.creds.geminiKeys,
+              primaryModel: opts.geminiModel,
+              prompt: opts.prompt,
+              onNotice: opts.onNotice ? (m) => m && notice(m) : undefined
+            })
+            return res.text
+          }
+          if (provider === 'groq') return callGroq(opts.creds, opts.prompt)
+          if (provider === 'openrouter') return callOpenRouter(opts.creds, opts.prompt)
+          return callCloudflare(opts.creds, opts.prompt)
         })
-        text = res.text
-      } else if (provider === 'groq') {
-        text = await callGroq(opts.creds, opts.prompt)
-      } else if (provider === 'openrouter') {
-        text = await callOpenRouter(opts.creds, opts.prompt)
-      } else {
-        text = await callCloudflare(opts.creds, opts.prompt)
+        try {
+          opts.validate(text)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          if (parseTry === 0) {
+            notice(`${provider}: JSON/şema doğrulanamadı; aynı sağlayıcıyla yeniden deneniyor.`)
+            continue
+          }
+          throw new ProviderError('parse', provider, `${provider}: JSON/şema doğrulaması iki denemede de başarısız. ${msg}`)
+        }
+        lastProvider = provider
+        const successState = runtime(provider)
+        successState.successes += 1
+        successState.cooldownUntil = 0
+        persistRuntime()
+        attempts.push({ provider, ok: true })
+        opts.onNotice?.(`${provider} ile üretildi${requestNotices.length > 0 ? `; atlanan/denenen: ${requestNotices.join(' · ')}` : ''}`)
+        return { text, provider, attempts }
+      } catch (err) {
+        const statusCode = httpStatusOf(err)
+        const kind = err instanceof ProviderError ? err.kind
+          : statusCode === 429 ? 'rate'
+            : statusCode === 401 || statusCode === 403 ? 'auth'
+              : statusCode === 404 ? 'config'
+                : statusCode && statusCode >= 500 ? 'server'
+                  : err instanceof Error && isBusyError(err) ? 'rate' : 'server'
+        const msg = err instanceof Error ? err.message : String(err)
+        // ProviderError parse istisnası da fiziksel sağlayıcı arızası değildir.
+        if (kind === 'parse' && parseTry === 0) {
+          notice(`${provider}: boş/bozuk JSON; aynı sağlayıcıyla yeniden deneniyor.`)
+          continue
+        }
+        attempts.push({ provider, ok: false, error: msg })
+        const failedState = runtime(provider)
+        failedState.failures += 1
+        failedState.lastError = `${kind}${statusCode ? ` (${statusCode})` : ''}: ${msg}`
+        if (statusCode === 429 || statusCode === 503) {
+          const retryAfter = err instanceof ProviderError ? err.retryAfterMs : undefined
+          const cooldownMs = providerCooldownMs(statusCode, failedState.failures, retryAfter)
+          failedState.cooldownUntil = Date.now() + cooldownMs
+          if (parseTry === 0) {
+            notice(`${provider}: ${statusCode === 429 ? 'kota sınırı (429)' : 'geçici sunucu hatası (503)'}; ${Math.ceil(cooldownMs / 1000)} sn cooldown sonrası yeniden deneniyor.`)
+            continue
+          }
+        }
+        persistRuntime()
+        errors.push(`[${provider}/${kind}] ${msg}`)
+        if (kind !== 'parse') notice(`${provider}: ${msg} — sıradaki yapılandırılmış sağlayıcı denenecek.`)
+        break
       }
-      opts.validate(text) // bozuk JSON → throw → sıradaki sağlayıcı
-      lastProvider = provider
-      attempts.push({ provider, ok: true })
-      return { text, provider, attempts }
-    } catch (err) {
-      const kind =
-        err instanceof ProviderError
-          ? err.kind
-          : err instanceof Error && isBusyError(err)
-            ? 'rate'
-            : 'server'
-      const msg = err instanceof Error ? err.message : String(err)
-      attempts.push({ provider, ok: false, error: msg })
-      errors.push(`[${provider}/${kind}] ${msg}`)
-      opts.onNotice?.(`Sağlayıcı düştü (${provider}): sıradaki denenecek…`)
     }
   }
   throw new ProviderError('server', 'all', `Tüm sağlayıcılar başarısız:\n${errors.join('\n')}`)

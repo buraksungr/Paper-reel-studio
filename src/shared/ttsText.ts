@@ -80,6 +80,8 @@ export function ttsContents(text: unknown): Array<{ role: 'user'; parts: Array<{
  * kısaltma/ödünç kelimelerin İngilizce okunmasını engeller. Eşleme
  * büyük/küçük harf duyarsızdır, kelime sınırında uygulanır.
  */
+export const TTS_PRONUNCIATION_VERSION = 'tr-pronunciation-v2'
+
 export const PRONUNCIATION_TR: Record<string, string> = {
   quiz: 'kuiz',
   web: 'veb',

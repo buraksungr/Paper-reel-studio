@@ -8,6 +8,7 @@ import {
   MIN_CLIP_SECONDS,
   GeminiTtsError,
   edgeTts,
+  edgeVoiceFor,
   geminiTts,
   isBusyTtsError,
   isSilentWav,
@@ -334,28 +335,35 @@ export function registerTtsHandlers(store: SettingsStore) {
           volume: req.volume,
           text: req.text,
           apiKey: req.apiKey || settings.apiKey,
-          model: req.model
+          apiKeys: parseApiKeys(req.apiKey || settings.apiKey),
+          model: req.model,
+          modelLock: true,
+          language: req.language ?? settings.language
         })
         const raw = join(tmpDir, `${base}.wav`)
         writeFileSync(raw, wav)
         const out = join(dir, `${base}.mp3`)
         await normalizeToWav(raw, out)
         rmSync(raw, { force: true })
-        return { ok: true, file: out, durationSeconds: await probeDurationSeconds(out), engine: 'gemini' }
+        return { ok: true, file: out, durationSeconds: await probeDurationSeconds(out), engine: 'gemini', voice: req.voice, model: req.model }
       }
+      const language = req.language ?? settings.language
+      const actualVoice = edgeVoiceFor(req.voice, settings.voice.edgeVoice, language)
       const buf = await edgeTts({
         engine: 'edge',
-        voice: req.voice,
+        voice: actualVoice,
+        preferredEdgeVoice: actualVoice,
         rate: req.rate,
         volume: req.volume,
-        text: req.text
+        text: req.text,
+        language
       })
       const raw = join(tmpDir, `${base}.mp3`)
       writeFileSync(raw, buf)
       const out = join(dir, `${base}.mp3`)
       await normalizeToWav(raw, out)
       rmSync(raw, { force: true })
-      return { ok: true, file: out, durationSeconds: await probeDurationSeconds(out), engine: 'edge' }
+      return { ok: true, file: out, durationSeconds: await probeDurationSeconds(out), engine: 'edge', voice: actualVoice, model: 'edge' }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }

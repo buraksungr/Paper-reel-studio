@@ -22,6 +22,10 @@ export interface TtsCacheKeyParts {
   language: 'tr' | 'en'
   rate: number
   volume: number
+  /** Version pins cached audio to the active pronunciation dictionary. */
+  pronunciationVersion?: string
+  /** TTS style profile; empty when the engine has no style control. */
+  style?: string
   text: string
 }
 
@@ -46,6 +50,8 @@ export function ttsCacheKey(parts: TtsCacheKeyParts): string {
     parts.language ?? 'tr',
     Number(parts.rate ?? 1),
     Number(parts.volume ?? 1),
+    String(parts.pronunciationVersion ?? 'legacy'),
+    String(parts.style ?? ''),
     String(parts.text ?? '')
   ])
   return createHash('sha1').update(payload).digest('hex')

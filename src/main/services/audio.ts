@@ -9,6 +9,7 @@ import { getAudioDir, publicAudioDirs, synthesizeVoice } from './tts'
 import { ttsCacheGet, ttsCachePut, type TtsCacheKeyParts } from './ttsCache'
 import { isGeminiTtsModel } from '@shared/demo'
 import { app } from 'electron'
+import { TTS_PRONUNCIATION_VERSION } from '@shared/ttsText'
 import { SFX_CATALOG, SFX_COUNTDOWN_FINAL_DEFAULT, SFX_DEFAULTS } from '@shared/sfx'
 
 /* ------------------------------------------------------------------ */
@@ -479,7 +480,9 @@ export async function runSynthPack(
     language: req.language ?? 'tr',
     rate: req.rate,
     volume: req.volume,
-    text
+    text,
+    pronunciationVersion: TTS_PRONUNCIATION_VERSION,
+    style: ''
   })
   const cacheUsable = () => Boolean(cacheDir) && req.force !== true
 

@@ -289,6 +289,14 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
   eq(M.countryClueGapSeconds('slow'), M.COUNTRY_CLUE_GAP_MAX_SECONDS, 'yavaş tempo → 2,5 sn')
   eq(M.countryClueGapSeconds('balanced'), M.COUNTRY_CLUE_GAP_SECONDS, 'dengeli tempo → 2,25 sn')
 
+  const countrySamples = new Map(M.COUNTRIES.map((c) => [c.country, c.countryEn]))
+  ok(M.COUNTRIES.length >= 170 && M.COUNTRIES.every((c) => String(c.country || '').trim() && String(c.countryEn || '').trim()), 'bütün katalog ülkelerinde TR ve EN ad alanları dolu')
+  for (const name of ['Japonya', 'Litvanya', 'Kanada', 'Meksika', 'Almanya', 'Fransa', 'Çin', 'Hindistan', 'Brezilya']) {
+    ok(countrySamples.has(name) && countrySamples.get(name), `TR/EN ülke kataloğu: ${name} iki dilde mevcut`)
+  }
+  const storeSource = read('src/renderer/store.ts')
+  ok(storeSource.includes("en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')"), 'TTS TR modunda yalnız ülkenin Türkçe alanını seçer')
+  ok(storeSource.includes('en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`'), 'kısa ülke cevabı taşıyıcı cümle kullanır')
   const item = { id: 'fl1', code: 'jp', country: 'Japonya', countryEn: 'Japan' }
   for (const tempo of ['fast', 'balanced', 'slow']) {
     for (const count of [3, 4, 5, 6]) {

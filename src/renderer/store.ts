@@ -39,6 +39,7 @@ import { scriptLineLabel } from './scriptLabels'
 import { parseApiKeys } from '@shared/apiKeys'
 import { MAX_WHEEL_SIZE, alphabetFor, ruleLabel, sanitizeRounds } from '@shared/passaparola'
 import { normalizeContent, sanitizeSettings, titleCaseTopic } from '@shared/normalize'
+import { createContentSlotId, createContentSlotIds, rotateContentSlot } from '@shared/audioProjectIdentity'
 import { canSplitPassaparola, splitPassaparola } from '@shared/passaparolaParts'
 import { FILE_STEM, MAX_PARTS, canSplitContent, partBridgeSpeechText, recommendedPartCount, splitContent } from '@shared/parts'
 import { entryMatchesItem, matchesAny, mergeUsedBatch, normalizeKey, usedKeysFor, type UsedEntry } from '@shared/contentHistory'
@@ -167,7 +168,8 @@ interface StudioState extends ContentSlots {
    * localStorage'da kalıcıdır: uygulama kapatılıp açılsa, parçalar ayrı
    * ayrı dışa aktarılsa bile aynı kilit kullanılır.
    */
-  voiceLocks: Partial<Record<TemplateId, VoiceLock>>
+  voiceLocks: Record<string, VoiceLock>
+  contentSlotIds: Record<TemplateId, string>
   /** v1.2.0: "Kullanıldı" geçmişi (localStorage kalıcı, cap'li) */
   usedHistory: UsedEntry[]
   /**
@@ -256,7 +258,7 @@ interface StudioState extends ContentSlots {
   markUsedNow: () => void
   /** v1.3.0: çözümlenmiş satır matrisinden şablon içeriği kurar */
   applyImportMatrix: (matrix: RowsMatrix, titleFallback?: string) => Promise<void>
-  synthesize: () => Promise<void>
+  synthesize: (force?: boolean) => Promise<void>
   /** v1.0.3: YALNIZCA bu klibi yeniden üret ("↻ Bu klibi yenile") */
   synthesizeClip: (key: string) => Promise<void>
   /** v1.0.3: yalnızca üretilememiş klipleri tamamla ("Eksikleri Tamamla") */
@@ -266,6 +268,7 @@ interface StudioState extends ContentSlots {
    * sıfırlanır, tüm klipler yeni sesle yeniden üretilir (uyarı düğmesi).
    */
   applyVoiceSettingsToProject: () => Promise<void>
+  unlockVoice: () => void
   /** v1.5.3: kilitle uyuşmayan (karışık sesli) klipleri tek tıkla düzelt */
   synthesizeMismatched: () => Promise<void>
   applyProgress: (ev: RenderProgressEvent) => void
@@ -604,7 +607,8 @@ export function voiceItemsFor(
       }
       if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
-      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(country, lang), lang }))
+      const spokenCountry = sentenceCase(country, lang)
+      push(`${base}-answer`, 'answer', en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`)
     })
   } else if (state.template === 'sequence') {
     // v1.6.0 SIRADAKİ SAYI: dizi OKUNUŞUYLA söylenir ("iki, dört, altı"),
@@ -633,7 +637,8 @@ export function voiceItemsFor(
       }
       if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
-      push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(country, lang), lang }))
+      const spokenCountry = sentenceCase(country, lang)
+      push(`${base}-answer`, 'answer', en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`)
     })
   } else if (state.template === 'falseone') {
     // v1.6.0 YANLIŞ HANGİSİ?: üç ifade sırayla okunur; cevap anında YALNIZCA
@@ -782,23 +787,27 @@ if (typeof window !== 'undefined') {
 const PINS_KEY = 'prs-pins-v1'
 const USED_KEY = 'prs-used-v1'
 /** v1.5.3: ses kilitleri — yeniden açılışta da geçerli */
-const VOICELOCKS_KEY = 'prs-voicelocks-v1'
+const VOICELOCKS_KEY = 'prs-voicelocks-v2'
+// Slot IDs are process/workspace scoped: content itself is not saved or reopened by this app.
+const initialContentSlotIds = createContentSlotIds(TEMPLATE_IDS)
 
-function loadVoiceLocks(): Partial<Record<TemplateId, VoiceLock>> {
+function loadVoiceLocks(): Record<string, VoiceLock> {
   try {
     const raw = localStorage.getItem(VOICELOCKS_KEY)
     const parsed = raw ? (JSON.parse(raw) as unknown) : null
     if (parsed && typeof parsed === 'object') {
-      const out: Partial<Record<TemplateId, VoiceLock>> = {}
+      const out: Record<string, VoiceLock> = {}
+      const activeSlots = new Set(Object.values(initialContentSlotIds))
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
         const rec = v as Partial<VoiceLock> | null
         if (
           rec &&
           (rec.engine === 'gemini' || rec.engine === 'edge') &&
           typeof rec.voice === 'string' &&
-          typeof rec.model === 'string'
+          typeof rec.model === 'string' &&
+          activeSlots.has(k)
         ) {
-          out[k as TemplateId] = {
+          out[k] = {
             engine: rec.engine,
             model: rec.model,
             voice: rec.voice,
@@ -807,11 +816,13 @@ function loadVoiceLocks(): Partial<Record<TemplateId, VoiceLock>> {
           }
         }
       }
+      persistVoiceLocks(out)
       return out
     }
   } catch {
     /* bozuk kayıt yok sayılır — kilitler yeniden kurulur */
   }
+  persistVoiceLocks({})
   return {}
 }
 
@@ -824,7 +835,7 @@ function persistPins(pins: Record<string, string[]>): void {
   }
 }
 
-function persistVoiceLocks(locks: Partial<Record<TemplateId, VoiceLock>>): void {
+function persistVoiceLocks(locks: Record<string, VoiceLock>): void {
   try {
     localStorage.setItem(VOICELOCKS_KEY, JSON.stringify(locks))
   } catch {
@@ -862,6 +873,7 @@ function loadPins(): Record<string, string[]> {
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
         if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string')
       }
+      persistPins(out)
       return out
     }
   } catch {
@@ -912,10 +924,10 @@ function loadUsedHistory(): UsedEntry[] {
  */
 function migrateRemovedTemplates(
   pins: Record<string, string[]>,
-  voiceLocks: Partial<Record<TemplateId, VoiceLock>>,
+  voiceLocks: Record<string, VoiceLock>,
   usedHistory: UsedEntry[],
   layoutOffsets: Record<string, unknown> | undefined
-): { found: string[]; pins: Record<string, string[]>; voiceLocks: Partial<Record<TemplateId, VoiceLock>>; layoutOffsets: Record<string, unknown> | undefined } {
+): { found: string[]; pins: Record<string, string[]>; voiceLocks: Record<string, VoiceLock>; layoutOffsets: Record<string, unknown> | undefined } {
   const found = new Set<string>()
   const note = (id: unknown) => {
     if (isRemovedTemplate(id)) {
@@ -928,10 +940,10 @@ function migrateRemovedTemplates(
     note(id)
     if (!isRemovedTemplate(id)) nextPins[id] = list
   }
-  const nextLocks: Partial<Record<TemplateId, VoiceLock>> = {}
+  const nextLocks: Record<string, VoiceLock> = {}
   for (const [id, lock] of Object.entries(voiceLocks ?? {})) {
     note(id)
-    if (!isRemovedTemplate(id)) nextLocks[id as TemplateId] = lock
+    if (!isRemovedTemplate(id)) nextLocks[id] = lock
   }
   let nextOffsets = layoutOffsets
   if (layoutOffsets && typeof layoutOffsets === 'object') {
@@ -953,6 +965,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   pins: loadPins(),
   usedHistory: loadUsedHistory(),
   legacyRemoved: [],
+  contentSlotIds: initialContentSlotIds,
   voiceLocks: loadVoiceLocks(),
   recentTexts: {},
   wheelMetaTouched: false,
@@ -1601,6 +1614,11 @@ export const useStudio = create<StudioState>((set, get) => ({
         { targetCount: pinnedIds.length + importedRaw.length }
       )
       const finalContent = withItems(built.template, pipe.content, composed.items)
+      // Template Yükle slot içeriğini değiştirir; yeni içerik yuvası kimliği alır.
+      // AI ile içerik yenileme bu akıştan geçmez ve mevcut slot kilidini korur.
+      const rotated = rotateContentSlot(built.template, get().contentSlotIds, get().voiceLocks)
+      persistVoiceLocks(rotated.locks)
+      set({ contentSlotIds: rotated.ids, voiceLocks: rotated.locks })
       if (built.template !== state.template) set({ template: built.template })
       set(
         bumpPatch(built.template, {
@@ -1709,8 +1727,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     }
   },
 
-  synthesize: async () => {
-    await synthKeys(get, set, null)
+  synthesize: async (force = false) => {
+    await synthKeys(get, set, null, force ? { force: true } : undefined)
   },
 
   /** Tek klibi yeniden üret — tüm videoyu yeniden seslendirmez.
@@ -1743,11 +1761,19 @@ export const useStudio = create<StudioState>((set, get) => ({
    * ses/model tüm projeye uygulanır: kilit sıfırlanır, TAM liste yeni
    * ayarlarla üretilir ve yeni kilit ilk başarılı klipten kurulur.
    */
+  unlockVoice: () => {
+    const state = get()
+    const locks = { ...(state.voiceLocks ?? {}) }
+    delete locks[state.contentSlotIds[state.template]]
+    set({ voiceLocks: locks })
+    persistVoiceLocks(locks)
+  },
+
   applyVoiceSettingsToProject: async () => {
     const state = get()
     const targetTemplate = state.template
     const locks = { ...(state.voiceLocks ?? {}) }
-    delete locks[targetTemplate]
+    delete locks[state.contentSlotIds[targetTemplate]]
     set({ voiceLocks: locks })
     persistVoiceLocks(locks)
     await synthKeys(get, set, null)
@@ -1756,7 +1782,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   /** v1.5.3: karışık sesli klipleri kilitli sesle yeniden üret (tek tık). */
   synthesizeMismatched: async () => {
     const state = get()
-    const lock = state.voiceLocks?.[state.template] ?? null
+    const lock = state.voiceLocks?.[state.contentSlotIds[state.template]] ?? null
     const keys = mixedVoiceKeysFor(audioMapFor(state), lock)
     if (keys.length === 0) return
     await synthKeys(get, set, keys, { force: true })
@@ -2008,7 +2034,7 @@ async function synthKeys(
   // v1.5.3 SES KİLİTİ: projede kilit VARSA üretim ayarlardan DEĞİL
   // kilitten gider — parçalar/different zamanlar/yeniden açılış fark etmez,
   // hiçbir klip sessizce başka ses/model/motora geçmez.
-  const lock = state.voiceLocks?.[targetTemplate] ?? null
+  const lock = state.voiceLocks?.[state.contentSlotIds[targetTemplate]] ?? null
   const engine: 'gemini' | 'edge' = lock?.engine ?? settings.voice.engine
   const voice = lock
     ? lock.voice
@@ -2045,7 +2071,7 @@ async function synthKeys(
         language: pack.lock.language,
         lockedAt: lock?.lockedAt ?? Date.now()
       }
-      const locks = { ...(get().voiceLocks ?? {}), [targetTemplate]: nextLock }
+      const locks = { ...(get().voiceLocks ?? {}), [get().contentSlotIds[targetTemplate]]: nextLock }
       set({ voiceLocks: locks })
       persistVoiceLocks(locks)
     }
@@ -2073,6 +2099,7 @@ async function synthKeys(
           voice: f.voice ?? voice,
           engine: (f.engine as 'gemini' | 'edge' | undefined) ?? engine,
           language: f.language ?? language,
+          text: items.find((item) => item.key === f.key)?.text,
           cached: f.cached || undefined,
           durationWarning: f.durationWarning || undefined
         }

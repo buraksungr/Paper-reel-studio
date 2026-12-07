@@ -143,20 +143,95 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
   eq(T.ttsCacheGet(dir, { ...parts, model: '' }), null, 'model belirsizken ARAMA YAPILMAZ (ilk klip daima gerçek üretim)')
   ok(T.ttsCacheGet(dir, { ...parts, text: 'Başka metin' }) === null, 'metin değişince vuruş yok')
   ok(T.ttsCacheGet(dir, { ...parts, voice: 'Kore' }) === null, 'ses değişince vuruş yok (karışık ses asla)')
+  for (const [field, value] of Object.entries({ engine: 'edge', model: 'gemini-other', language: 'en', rate: 1.1, volume: 0.8, pronunciationVersion: 'tr-dict-next', style: 'warm' })) {
+    ok(T.ttsCacheKey({ ...parts, [field]: value }) !== key, `cache anahtarı ${field} değişince değişir`)
+  }
   eq(T.ttsCacheKey(parts), key, 'anahtar kararlı (hash)')
   // kablolama: runSynthPack önbelleği gerçekten kullanıyor
   const audioSrc = read('src/main/services/audio.ts')
   ok(/ttsCacheGet\(cacheDir, cacheParts\(item\.text\)\)/.test(audioSrc), 'runSynthPack: üretimden önce önbellek araması')
   ok(/ttsCachePut\(cacheDir, cacheParts\(item\.text\)/.test(audioSrc), 'runSynthPack: başarılı klip önbelleğe yazılır')
   ok(/req\.force !== true/.test(audioSrc), 'force (Bu klibi yenile) önbelleği atlar')
+  ok(audioSrc.includes('TTS_PRONUNCIATION_VERSION') && audioSrc.includes('style: \'\''), 'cache key pronunciation version + style alanlarını alır')
   fs.rmSync(dir, { recursive: true, force: true })
 }
 
-/* ---------- 1d) RENDERER kablolama: kilit, uyarılar, devam düğmesi ---------- */
+/* ---------- 1d) provider HTTP hata sınıfları + Retry-After ---------- */
+{
+  const cases = [[401, 'auth'], [403, 'auth'], [404, 'model'], [429, 'rate'], [500, 'server'], [503, 'server']]
+  for (const [status, kind] of cases) {
+    const error = T.classifyProviderHttp('groq', status, 'mock response')
+    eq(error.kind, kind, `HTTP ${status} doğru hata sınıfı`)
+    eq(error.status, status, `HTTP ${status} kodu korunur`)
+  }
+  eq(T.retryAfterMsFrom('40', 0), 40_000, 'Retry-After saniye değeri milisaniyeye çevrilir')
+  eq(T.retryAfterMsFrom('Thu, 01 Jan 1970 00:00:10 GMT', 0), 10_000, 'Retry-After HTTP-date okunur')
+  eq(T.retryAfterMsFrom(null, 0), undefined, 'Retry-After yoksa exponential fallback kullanılabilir')
+  eq(T.providerCooldownMs(429, 1, 12_000, () => 0), 12_000, 'Retry-After, provider cooldown süresini belirler')
+  eq(T.providerCooldownMs(429, 1, undefined, () => 0), 40_000, '429 ilk tekrar exponential backoff 40 sn')
+  eq(T.providerCooldownMs(429, 2, undefined, () => 0), 60_000, '429 ikinci hata capped exponential backoff uygular')
+  eq(T.providerCooldownMs(503, 2, undefined, () => 0), 30_000, '503 backoff üstel artar')
+  eq(T.providerCooldownMs(429, 1, undefined, () => 0.5), 41_000, 'jitter deterministik aralık içinde eklenir')
+  eq(T.providerCooldownMs(429, 1, undefined, () => 1), 42_000, 'jitter 2 sn üst sınırına uyar')
+  const now = 1_000
+  const cooldownUntil = now + T.providerCooldownMs(429, 1, 5_000, () => 0)
+  ok(cooldownUntil > now && cooldownUntil - now === 5_000, 'cooldown expiry timestamp is calculated from retry delay')
+  ok(cooldownUntil <= now + 5_000, 'retry eligible once the cooldown has elapsed')
+  eq(T.providerCooldownMs(401, 1, undefined, () => 0), 0, 'auth failure does not set rate cooldown')
+  eq(new T.ProviderError('timeout', 'groq', 'timeout').kind, 'timeout', 'timeout ayrı sınıftır')
+  eq(new T.ProviderError('parse', 'openrouter', 'bad JSON').kind, 'parse', 'JSON/şema hatası sağlayıcı HTTP hatasından ayrıdır')
+}
+
+/* ---------- 1e) slot identity/rotation (not a multi-project system) ---------- */
+{
+  const templates = ['quiz', 'duel']
+  const ids1 = T.createContentSlotIds(templates, (id) => `slot-${id}-first`)
+  const idsReopened = T.createContentSlotIds(templates, (id) => `slot-${id}-reopened`)
+  ok(idsReopened.quiz !== ids1.quiz, 'app restart starts a fresh unsaved content workspace')
+  ok(ids1.quiz !== ids1.duel, 'template slots receive distinct identities')
+  const locks = { [ids1.quiz]: { engine: 'gemini', model: 'm1', voice: 'Kore', language: 'tr', lockedAt: 1 } }
+  const rotated = T.rotateContentSlot('quiz', ids1, locks, 'slot-quiz-imported')
+  eq(rotated.ids.quiz, 'slot-quiz-imported', 'Template Yükle yeni slot kimliği üretir')
+  eq(rotated.ids.duel, ids1.duel, 'diğer şablonun slot kimliği değişmez')
+  ok(!rotated.locks[ids1.quiz], 'slot değişince eski kilit yeni slota taşınmaz')
+  const storeSource = read('src/renderer/store.ts')
+  ok(storeSource.includes('rotateContentSlot(built.template') && storeSource.includes('AI ile içerik yenileme bu akıştan geçmez'), 'import slot rotates; regeneration bypass preserves locks')
+  ok(storeSource.includes('activeSlots.has(k)') && !storeSource.includes("localStorage.getItem('prs-voicelocks-v1')"), 'restart drops stale slot locks instead of restoring one onto a different workspace')
+  ok(storeSource.includes('AI ile içerik yenileme bu akıştan geçmez') && (storeSource.match(/rotateContentSlot\(/g) || []).length === 1, 'only import flow rotates the slot; regeneration retains its existing lock')
+  const newContentIds = T.createContentSlotIds(templates, (id) => `slot-${id}-new-content`)
+  ok(!locks[newContentIds.quiz], 'new content gets no inherited voice lock')
+  ok(storeSource.includes('persistVoiceLocks(out)'), 'restart persists only locks associated with fresh active slots')
+}
+
+/* ---------- 1f) sağlayıcı sayaçlarının dosyada kalıcılığı + yerel gün sıfırlama ---------- */
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prs-provider-runtime-'))
+  const file = path.join(dir, 'provider-runtime.json')
+  const today = new Date(2026, 3, 8, 12, 0, 0)
+  const tomorrow = new Date(2026, 3, 9, 12, 0, 0)
+  const rows = T.emptyProviderRuntime(today)
+  const groq = rows.find((row) => row.provider === 'groq')
+  groq.successes = 4; groq.failures = 2; groq.lastError = 'rate (429)'; groq.lastRequestAt = 1234
+  T.saveProviderRuntime(file, rows)
+  const reopened = T.loadProviderRuntime(file, today).find((row) => row.provider === 'groq')
+  eq(reopened.successes, 4, 'app yeniden açıldığında günlük başarı sayısı korunur')
+  eq(reopened.failures, 2, 'app yeniden açıldığında günlük hata sayısı korunur')
+  eq(reopened.lastError, 'rate (429)', 'app yeniden açıldığında son hata korunur')
+  const nextDay = T.loadProviderRuntime(file, tomorrow).find((row) => row.provider === 'groq')
+  eq(nextDay.successes, 0, 'yerel gün değişince başarı sayacı sıfırlanır')
+  eq(nextDay.failures, 0, 'yerel gün değişince hata sayacı sıfırlanır')
+  eq(nextDay.lastError, 'rate (429)', 'günlük sayaç sıfırlanırken son hata teşhis için kalır')
+  fs.rmSync(dir, { recursive: true, force: true })
+}
+
+/* ---------- 1e) RENDERER kablolama: kilit, uyarılar, devam düğmesi ---------- */
 {
   const store = read('src/renderer/store.ts')
   ok(/voiceLocks: loadVoiceLocks\(\)/.test(store), 'store: kilitler localStorage’dan yüklenir (yeniden açılışta korunur)')
-  ok(/prs-voicelocks-v1/.test(store), 'kilit kalıcılık anahtarı')
+  ok(/prs-voicelocks-v2/.test(store) && /createContentSlotIds\(TEMPLATE_IDS\)/.test(store), 'voice locks are keyed to ephemeral content slots, not saved-project IDs')
+  ok(/state\.contentSlotIds\[targetTemplate\]/.test(store), 'synthKeys içerik yuvası kimliğinin kilidini seçer')
+  ok(store.includes('rotateContentSlot(built.template, get().contentSlotIds, get().voiceLocks)'), 'Template Yükle yeni slot kimliği üretip eski slot kilidini ayırır')
+  ok((store.match(/rotateContentSlot\(/g) || []).length === 1 && store.includes('AI ile içerik yenileme bu akıştan geçmez'), 'normal içerik yenileme kimlik döndürmeyerek kilidi korur')
   ok(/modelLock: Boolean\(lock\?\.model\)/.test(store), 'synthKeys: kilitli model zinciri kapatır')
   ok(/const engine: 'gemini' \| 'edge' = lock\?\.engine \?\? settings\.voice\.engine/.test(store), 'üretim ayarlardan DEĞİL kilitten gider')
   ok(/force: opts\?\.force === true/.test(store), 'istek force bayrağını taşır')
@@ -177,9 +252,22 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
   const rp = read('src/renderer/components/RightPanel.tsx')
   ok(rp.includes('Ses kilidi:'), 'sağ panel: ses kilidi rozeti')
   ok(rp.includes('Tüm klipleri yeni sesle yeniden üret'), 'ayar değişimi uyarısı + yeniden üretim düğmesi')
+  ok(rp.includes('Kilidi aç') && rp.includes('Kilidi değiştir ve tüm klipleri yenile'), 'kilit değiştir/aç eylemleri')
+  ok(rp.includes('Ses Testi') && rp.includes('openFile(result.file)'), 'gerçek TTS ses testi üretilip dinlemeye açılıyor')
+  ok(rp.includes('Sağlayıcı Durumu') && rp.includes('Bağlantıyı test et') && rp.includes('Soğutmayı sıfırla'), 'sağlayıcı paneli ve kontroller')
   ok(rp.includes('farklı ses/modelle üretilmiş'), 'karışık ses uyarısı')
   ok(rp.includes('Kaldığı yerden devam et'), 'kota sonrası devam düğmesi etiketi')
   ok(rp.includes('Klip süresi olağan dışı'), 'süre denetimi rozeti')
+  const providers = read('src/main/services/providerAdapters.ts')
+  ok(providers.includes('opts.validate(text)') && providers.includes('parseTry < 2'), 'JSON/şema reddinde aynı sağlayıcı tekrar deneniyor')
+  const httpErrors = read('src/main/services/providerHttp.ts')
+  ok(httpErrors.includes("status === 404") && httpErrors.includes("status === 429"), '404 model ve 429 kota ayrı sınıflanıyor')
+  ok(providers.includes("new ProviderError('timeout'") && httpErrors.includes('status === 401 || status === 403'), 'timeout, 401 ve 403 ayrıştırılıyor')
+  ok(providers.includes("res.headers.get('retry-after')") && providers.includes('withProviderQueue'), 'Retry-After ve sağlayıcı başına kuyruk mevcut')
+  ok(providers.includes('providerRuntimeSnapshot') && providers.includes('resetProviderCooldown'), 'durum ve cooldown API mevcut')
+  const ttsMain = read('src/main/services/tts.ts')
+  ok(ttsMain.includes("language: req.language ?? settings.language") && ttsMain.includes('voice: req.voice, model: req.model'), 'voice preview çıktısı gerçek ayarları raporlar')
+  ok(ttsMain.includes('modelLock: true') && ttsMain.includes('edgeVoiceFor'), 'voice test seçili Gemini modelini kilitler ve Edge sesini locale ile eşler')
 }
 
 /* ---------- 2) DİL: languageCode açık + talimat ASLA seslendirilmez ---------- */
@@ -334,10 +422,10 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.6.0', 'package.json 1.6.0')
-  ok(/APP_VERSION = '1\.6\.0'/.test(ver), 'version.ts 1.6.0 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.0/.test(ver), 'kurulum dosyası adı v1.6.0')
-  eq(M.APP_VERSION, '1.6.0', 'bundle APP_VERSION 1.6.0')
+  eq(pkg.version, '1.6.1', 'package.json 1.6.1')
+  ok(/APP_VERSION = '1\.6\.1'/.test(ver), 'version.ts 1.6.1 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.1/.test(ver), 'kurulum dosyası adı v1.6.1')
+  eq(M.APP_VERSION, '1.6.1', 'bundle APP_VERSION 1.6.1')
 }
 
 console.log(fail === 0 ? 'v122: PASS (v1.5.3 — ses kilidi + dil + geri sayım + köprü sesi)' : `v122: ${fail} FAIL`)

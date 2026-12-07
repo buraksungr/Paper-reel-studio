@@ -117,6 +117,9 @@ export function installMockStudio(): void {
         }
       },
       hasKey: async () => Boolean(settings.apiKey),
+      providerStatus: async () => (['gemini', 'groq', 'openrouter', 'cloudflare'] as const).map((provider) => ({ provider, configured: provider === 'gemini' ? Boolean(settings.apiKey) : false, lastRequestAt: null, lastError: '', cooldownUntil: 0, successes: 0, failures: 0 })),
+      testProvider: async () => ({ ok: false, message: 'Web önizlemede gerçek sağlayıcı testi yapılamaz.' }),
+      resetProviderCooldown: async () => false,
       onNotice: () => () => undefined
     },
     tts: {

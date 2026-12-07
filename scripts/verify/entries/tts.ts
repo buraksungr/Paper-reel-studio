@@ -63,6 +63,9 @@ export {
   voiceMatchesLanguage
 } from '../../../src/shared/voices'
 export { synthesizeVoice } from '../../../src/main/services/tts'
+export { providerLocalDayKey, emptyProviderRuntime, normalizeProviderRuntime, loadProviderRuntime, saveProviderRuntime } from '../../../src/main/services/providerRuntimeStore'
+export { createContentSlotId, createContentSlotIds, rotateContentSlot } from '../../../src/shared/audioProjectIdentity'
+export { classifyProviderHttp, retryAfterMsFrom, providerCooldownMs, ProviderError } from '../../../src/main/services/providerHttp'
 export {
   syncPoolFromSettings,
   acquirePoolKey,

@@ -520,6 +520,8 @@ export interface SyncedAudio {
   voice?: string
   engine?: 'gemini' | 'edge'
   language?: Language
+  /** Exact source script used to synthesize this clip (for audit/UI display). */
+  text?: string
   /** v1.5.3: klip önbellekten geldi (API kredisi harcanmadı) */
   cached?: boolean
   /** v1.5.3: süre olağan dışı kısa/uzun (uyarı rozeti) */
@@ -821,6 +823,16 @@ export interface VoiceRequest {
    * modele/sese/motora SESSİZCE GEÇİLMEZ).
    */
   modelLock?: boolean
+}
+
+export interface ProviderStatusSummary {
+  provider: 'gemini' | 'groq' | 'openrouter' | 'cloudflare'
+  configured: boolean
+  lastRequestAt: number | null
+  lastError: string
+  cooldownUntil: number
+  successes: number
+  failures: number
 }
 
 export interface GeneratedAudio {
