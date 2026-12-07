@@ -31,6 +31,7 @@ export * from '../../../src/shared/random'
 // v1.6.0 BÖLÜM 2 (2.1): sabit kutu + otomatik punto matematiği (saf TS, Remotion yok)
 export * from '../../../src/video/helpers'
 export * from '../../../src/shared/flags'
+export * from '../../../src/shared/flagSpeech'
 export * from '../../../src/shared/proverbs'
 export * from '../../../src/shared/anagram'
 export * from '../../../src/shared/matching'

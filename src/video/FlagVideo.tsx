@@ -29,6 +29,7 @@ import { Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from '
 import { COLORS } from '@shared/theme'
 import { labels } from '@shared/i18n'
 import { flagAssetPath } from '@shared/flags'
+import { FLAG_CTA_TEXT_TR } from '@shared/flagSpeech'
 import { FACTS_POPULATION_YEAR } from '@shared/countryFacts'
 import { clampCountryClues, countryClueStamps, countryCluesFor } from '@shared/countryClues'
 import type { FlagItem, FlagProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
@@ -76,6 +77,7 @@ export const FlagVideo: React.FC<FlagVideoProps> = ({ content, theme, render, vo
       voice={voice}
       lang={lang}
       channel={channel}
+      ctaTextOverride={FLAG_CTA_TEXT_TR}
       layout={layout}
       timeline={timeline}
       audioPrefix="fl"
@@ -128,7 +130,9 @@ const FlagBody: React.FC<FlagBodyProps> = ({ ctx, T, content, render, voice, lan
   const stamps = countryClueStamps(item, countdownEndOf(item), clues.length, fps, voiced)
 
   const wipeStart = item.revealStart
-  const wipe = revealed ? clamp01((frame - wipeStart) / Math.max(1, Math.round(WIPE_SECONDS * fps))) : 0
+  const wipeLinear = revealed ? clamp01((frame - wipeStart) / Math.max(1, Math.round(WIPE_SECONDS * fps))) : 0
+  // A mild smoothstep makes the reveal feel less mechanical without shifting its frame window.
+  const wipe = wipeLinear * wipeLinear * (3 - 2 * wipeLinear)
   const plateIn = revealed
     ? spring({ frame: frame - wipeStart, fps, delay: Math.round(0.22 * fps), config: { damping: 14, mass: 0.7 } })
     : 0
@@ -198,7 +202,9 @@ const FlagBody: React.FC<FlagBodyProps> = ({ ctx, T, content, render, voice, lan
             inset: 0,
             width: '100%',
             height: '100%',
-            objectFit: 'cover',
+            objectFit: 'contain',
+            objectPosition: 'center',
+            backgroundColor: COLORS.white,
             clipPath: `inset(0 ${(1 - wipe) * 100}% 0 0)`,
             opacity: wipe > 0 ? 1 : 0.001
           }}
@@ -260,7 +266,7 @@ const FlagBody: React.FC<FlagBodyProps> = ({ ctx, T, content, render, voice, lan
         ) : (
           clues.map((clue, i) => {
             const at = stamps[i] ?? item.start
-            const pop = spring({ frame: frame - at, fps, config: { damping: 17, mass: 0.6 } })
+            const pop = spring({ frame: frame - at, fps, config: { damping: 20, mass: 0.65 } })
             const on = frame >= at
             return (
               <div
@@ -276,7 +282,7 @@ const FlagBody: React.FC<FlagBodyProps> = ({ ctx, T, content, render, voice, lan
                   padding: '8px 14px',
                   boxSizing: 'border-box',
                   opacity: Math.max(0.001, (on ? pop : 0) * clueFade),
-                  transform: `translateX(${interpolate(on ? pop : 0, [0, 1], [-46, 0])}px)`
+                  transform: `translateX(${interpolate(on ? pop : 0, [0, 1], [-34, 0])}px) translateY(${interpolate(on ? pop : 0, [0, 1], [3, 0])}px)`
                 }}
               >
                 <span

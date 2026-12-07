@@ -64,6 +64,8 @@ export interface SimpleFrameProps<T> {
   voice: VoiceSettings
   lang?: 'tr' | 'en'
   channel?: string
+  /** Optional, template-scoped visible CTA copy. */
+  ctaTextOverride?: string
   layout?: LayoutProps
   timeline: Timeline
   /** audio anahtarı öneki (TEMPLATE_META.audioPrefix ile aynı) */
@@ -113,6 +115,7 @@ export function SimpleFrame<T>({
   voice,
   lang,
   channel,
+  ctaTextOverride,
   layout,
   timeline,
   audioPrefix,
@@ -295,7 +298,7 @@ export function SimpleFrame<T>({
         {/* CTA ara ekranı — yalnızca 1. öğede, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} textOverride={ctaTextOverride} />
         ) : null}
       </AbsoluteFill>
 

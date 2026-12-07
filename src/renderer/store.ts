@@ -26,6 +26,7 @@ import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { numberToEnglish, numberToTurkish } from '@shared/numberWords'
 import { generateFlagItems, resolveCountry } from '@shared/flags'
+import { flagSpokenCountry, FLAG_CTA_TEXT_TR } from '@shared/flagSpeech'
 /* v1.6.0 — üç yeni şablonun ÜRETİCİLERİ (hepsi yerel: API/internet YOK, ₺0) */
 import { generateSequenceItems } from '@shared/sequence'
 import { generateMapItems } from '@shared/mapGame'
@@ -605,9 +606,9 @@ export function voiceItemsFor(
         const clues = countryCluesFor(r, clueDifficulty, en ? 'en' : 'tr', clueCount)
         push(`${base}-question`, 'question', countryClueSpeechText(clues, en ? 'en' : 'tr'))
       }
-      if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
+      if (i === 0) push(`${base}-cta`, 'cta', FLAG_CTA_TEXT_TR)
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
-      const spokenCountry = sentenceCase(country, lang)
+      const spokenCountry = en ? sentenceCase(country, lang) : flagSpokenCountry(r, 'tr')
       push(`${base}-answer`, 'answer', en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`)
     })
   } else if (state.template === 'sequence') {

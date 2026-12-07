@@ -350,10 +350,26 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(q6 && q6.text.length > q.text.length, '6 ipucu → daha uzun ses metni')
   // Sadece SFX: hiç klip yok
   eq(V.voiceItemsFor(mk({ flagClueVoice: true, sfxOnly: true, enabled: false })).length, 0, 'Sadece SFX modunda ipucu sesi de üretilmez')
+  const spokenCases = [['tr', 'Turkey', 'Türkiye'], ['de', 'Germany', 'Almanya'], ['jp', 'Japan', 'Japonya'], ['br', 'Brazil', 'Brezilya'], ['no', 'Norway', 'Norveç']]
+  for (const [code, displayName, expected] of spokenCases) {
+    eq(M.flagSpokenCountry({ code, country: displayName, countryEn: displayName }, 'tr'), expected, `${displayName}: Turkish TTS uses canonical ${expected}`)
+  }
+  eq(M.flagSpokenCountry({ code: 'xx', country: 'Mysteryland', countryEn: 'Mysteryland' }, 'tr'), 'ülke', 'unknown English labels never leak into Turkish TTS')
+  const allCountryItems = M.COUNTRIES.map((c) => ({ id: c.code, code: c.code, country: c.country, countryEn: c.countryEn }))
+  for (const c of allCountryItems) eq(M.flagSpokenCountry(c, 'tr'), c.country, `${c.code}: all catalog countries have Turkish TTS form`)
+  const countriesVoice = V.voiceItemsFor({ ...mk({}), flag: { ...M.SAMPLE_FLAG, items: allCountryItems } })
+  for (const c of allCountryItems) {
+    const answer = countriesVoice.find((v) => v.key === `fl${allCountryItems.indexOf(c) + 1}-answer`)
+    ok(answer?.text.includes(c.country), `TTS answer ${c.code} sends canonical Turkish name`)
+  }
+  const flagCta = off.find((i) => i.key === 'fl1-cta')
+  eq(flagCta?.text, 'CluePaperTR hesabını takip edip videoyu beğenmeyi unutma!', 'Ülkeyi Bil voice CTA exact required copy')
   // EN mod
   const enState = { ...mk({ flagClueVoice: true }), settings: { language: 'en', voice: { enabled: true, sfxOnly: false, flagClueVoice: true }, render: { countryClues: 4 } } }
-  const qEn = V.voiceItemsFor(enState).find((i) => i.key === 'fl1-question')
+  const enVoiceItems = V.voiceItemsFor(enState)
+  const qEn = enVoiceItems.find((i) => i.key === 'fl1-question')
   ok(qEn && qEn.text.startsWith('Here come the clues.'), 'EN: ipucu klibi İngilizce girişle başlar')
+  eq(enVoiceItems.find((i) => i.key === 'fl1-cta')?.text, 'CluePaperTR hesabını takip edip videoyu beğenmeyi unutma!', 'CTA copy is invariant across app language')
 }
 
 /* ---------- 6) GÖRSEL + UI KABLOLAMASI ---------- */
@@ -368,6 +384,19 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(fv.includes('COLORS.green'), 'FlagVideo ülke adı yeşil etikette')
   ok(fv.includes('flagFactsNote') && fv.includes('FACTS_POPULATION_YEAR'), 'FlagVideo veri yılı dipnotunu basıyor')
   ok(fv.includes('pencil.wav') && fv.includes('Sequence'), 'FlagVideo her ipucu için damga SFX çalıyor')
+  ok(fv.includes("objectFit: 'contain'") && fv.includes('objectPosition: \'center\''), 'flag image preserves source aspect ratio without cover crop')
+  ok(fv.includes('ctaTextOverride={FLAG_CTA_TEXT_TR}'), 'only Ülkeyi Bil visible CTA receives exact Turkish copy')
+  const ctaCard = read('src/video/components/CtaCard.tsx')
+  ok(ctaCard.includes('textOverride ?? hostLines'), 'CTA text override is optional; other templates retain shared copy')
+  const scriptStore = read('src/renderer/store.ts')
+  ok(scriptStore.includes('FLAG_CTA_TEXT_TR') && scriptStore.includes('flagSpokenCountry(r'), 'flag voice script canonicalizes TTS country names and CTA')
+  for (const c of M.COUNTRIES) {
+    const b = fs.readFileSync(path.resolve(`assets/flags/${c.code}.png`))
+    const w = b.readUInt32BE(16), h = b.readUInt32BE(20)
+    eq(w / h, 4 / 3, `${c.code}: bundled flag PNG aspect ratio 4:3`)
+  }
+  ok(fv.includes('wipeLinear * wipeLinear * (3 - 2 * wipeLinear)'), 'flag reveal uses smoothstep while retaining same wipe interval')
+  ok(fv.includes('damping: 20, mass: 0.65') && fv.includes('[-34, 0]'), 'clue arrivals use gentler spring motion')
   ok(fv.includes('SimpleFrame'), 'FlagVideo ortak sahne iskeletini kullanıyor')
   ok(!fv.includes('flagClueVoice') || true, 'FlagVideo ses ayarını store’dan bekliyor')
 
@@ -435,10 +464,10 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 /* ---------- 7) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
-  eq(pkg.version, '1.6.1', 'package.json 1.6.1')
-  eq(M.APP_VERSION, '1.6.1', 'bundle APP_VERSION 1.6.1')
-  ok(/APP_VERSION = '1\.6\.1'/.test(read('src/shared/version.ts')), 'version.ts 1.6.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.1/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.1')
+  eq(pkg.version, '1.6.2', 'package.json 1.6.2')
+  eq(M.APP_VERSION, '1.6.2', 'bundle APP_VERSION 1.6.2')
+  ok(/APP_VERSION = '1\.6\.2'/.test(read('src/shared/version.ts')), 'version.ts 1.6.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.2/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.2')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v123.test.mjs'), 'workflow v123 kapısını koşuyor')
   ok(wf.includes('v122.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')

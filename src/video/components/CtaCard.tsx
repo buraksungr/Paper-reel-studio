@@ -23,6 +23,8 @@ export interface CtaCardProps {
    * Seslendirme kapalıyken kartın açılışı SESSİZ kalmaz.
    */
   voice?: VoiceSettings
+  /** Template-scoped copy override; leaves every other template's CTA unchanged. */
+  textOverride?: string
 }
 
 /** Kalp (Beğen) ikonu — retro baskı rozeti */
@@ -95,7 +97,7 @@ const FollowIcon: React.FC<{ size: number; pop: number }> = ({ size, pop }) => (
  * pürüzsüzce açılır, ctaEnd'te (sunucu cümleyi bitirir bitirmez) kapanır ve
  * hemen ardından cevap açıklanır. 2. ve sonraki sorularda ASLA görünmez.
  */
-export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, endFrame, voice }) => {
+export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, endFrame, voice, textOverride }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const en = lang === 'en'
@@ -132,7 +134,7 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
 
   // v1.0.3: kart metni ile KONUŞULAN CTA cümlesi aynı kaynaktan gelir
   // (shared/i18n hostLines.ctaCardText) — ikisi asla ayrışmaz.
-  const text = hostLines(lang ?? 'tr', channel).ctaCardText(channel)
+  const text = textOverride ?? hostLines(lang ?? 'tr', channel).ctaCardText(channel)
   const lines = wrapBalanced(text, 30)
 
   return (

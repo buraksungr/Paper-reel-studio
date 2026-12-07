@@ -97,8 +97,8 @@ const num = (src, re) => {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.6.1' && /APP_VERSION = '1\.6\.1'/.test(ver), 'sürüm 1.6.1')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.1/.test(ver), 'kurulum adı v1.6.1')
+  ok(pkg.version === '1.6.2' && /APP_VERSION = '1\.6\.2'/.test(ver), 'sürüm 1.6.2')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.2/.test(ver), 'kurulum adı v1.6.2')
 }
 
 /* ---------- 6) v1.0.9: alt şerit / güvenli taban açıklıkları ---------- */
