@@ -219,7 +219,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} variant="quiz" textOverride={resolveQuizCtaText(content.ctaMessage)} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} variant="quiz" textOverride={content.ctaMessage} />
         ) : null}
       </AbsoluteFill>
 

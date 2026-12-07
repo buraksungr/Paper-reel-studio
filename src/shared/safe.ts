@@ -83,6 +83,7 @@ export function sanitizeRender(raw: unknown): RenderSettings {
     countryClues: Math.max(COUNTRY_CLUE_MIN, Math.min(COUNTRY_CLUE_MAX, asNumber(r.countryClues, COUNTRY_CLUE_DEFAULT))),
     // v1.5.5: kavram şeridi — yalnızca açıkça `false` yazılmışsa kapanır
     conceptLine: r.conceptLine !== false,
-    conceptText: sanitizeConceptText(r.conceptText)
+    conceptText: sanitizeConceptText(r.conceptText),
+    ctaMessage: typeof r.ctaMessage === 'string' ? r.ctaMessage : undefined
   }
 }

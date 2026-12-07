@@ -363,13 +363,14 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     ok(answer?.text.includes(c.country), `TTS answer ${c.code} sends canonical Turkish name`)
   }
   const flagCta = off.find((i) => i.key === 'fl1-cta')
-  eq(flagCta?.text, 'CluePaperTR hesabını takip edip videoyu beğenmeyi unutma!', 'Ülkeyi Bil voice CTA exact required copy')
+  // v1.6.4: replacing the old flag-only CTA with the shared localized default is intentional.
+  eq(flagCta?.text, V.defaultCtaText('tr'), 'Ülkeyi Bil shared CTA exact required copy')
   // EN mod
   const enState = { ...mk({ flagClueVoice: true }), settings: { language: 'en', voice: { enabled: true, sfxOnly: false, flagClueVoice: true }, render: { countryClues: 4 } } }
   const enVoiceItems = V.voiceItemsFor(enState)
   const qEn = enVoiceItems.find((i) => i.key === 'fl1-question')
   ok(qEn && qEn.text.startsWith('Here come the clues.'), 'EN: ipucu klibi İngilizce girişle başlar')
-  eq(enVoiceItems.find((i) => i.key === 'fl1-cta')?.text, 'CluePaperTR hesabını takip edip videoyu beğenmeyi unutma!', 'CTA copy is invariant across app language')
+  eq(enVoiceItems.find((i) => i.key === 'fl1-cta')?.text, V.defaultCtaText('en'), 'CTA follows the shared localized default')
 }
 
 /* ---------- 6) GÖRSEL + UI KABLOLAMASI ---------- */
@@ -385,11 +386,11 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(fv.includes('flagFactsNote') && fv.includes('FACTS_POPULATION_YEAR'), 'FlagVideo veri yılı dipnotunu basıyor')
   ok(fv.includes('pencil.wav') && fv.includes('Sequence'), 'FlagVideo her ipucu için damga SFX çalıyor')
   ok(fv.includes("objectFit: 'contain'") && fv.includes('objectPosition: \'center\''), 'flag image preserves source aspect ratio without cover crop')
-  ok(fv.includes('ctaTextOverride={FLAG_CTA_TEXT_TR}'), 'only Ülkeyi Bil visible CTA receives exact Turkish copy')
+  ok(!fv.includes('ctaTextOverride={FLAG_CTA_TEXT_TR}'), 'FlagVideo no longer overrides the shared CTA')
   const ctaCard = read('src/video/components/CtaCard.tsx')
-  ok(ctaCard.includes('textOverride ?? hostLines'), 'CTA text override is optional; other templates retain shared copy')
+  ok(ctaCard.includes('textOverride ?? defaultCtaText'), 'CTA card resolves shared localized copy unless a user override exists')
   const scriptStore = read('src/renderer/store.ts')
-  ok(scriptStore.includes('FLAG_CTA_TEXT_TR') && scriptStore.includes('flagSpokenCountry(r'), 'flag voice script canonicalizes TTS country names and CTA')
+  ok(!scriptStore.includes('FLAG_CTA_TEXT_TR') && scriptStore.includes('flagSpokenCountry(r'), 'flag voice script canonicalizes country names and shares CTA copy')
   for (const c of M.COUNTRIES) {
     const b = fs.readFileSync(path.resolve(`assets/flags/${c.code}.png`))
     const w = b.readUInt32BE(16), h = b.readUInt32BE(20)

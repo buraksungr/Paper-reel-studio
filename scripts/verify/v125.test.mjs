@@ -425,7 +425,8 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const mpOff = V.voiceItemsFor(mk('map'))
   eq(mpOff.filter((i) => i.key === 'mp1-question').length, 0, 'map: ipucu seslendirmesi kapalıyken soru klibi yok')
   ok(mpOff.some((i) => i.key === 'mp1-answer'), 'map: ülke adı cevap olarak okunur')
-  eq(mpOff.find((i) => i.kind === 'cta').text, V.hostLines('tr', 'CluePaperTR').clueCta, 'map: kupür çağrısı kullanılır (ipucu akışı)')
+  // v1.6.4: map no longer uses the old clue-family CTA; all templates share this copy.
+  eq(mpOff.find((i) => i.kind === 'cta').text, V.defaultCtaText('tr'), 'map: shared CTA copy used (clue flow)')
   const mpOn = V.voiceItemsFor(mk('map', { voice: { enabled: true, sfxOnly: false, flagClueVoice: true } }))
   ok(mpOn.some((i) => i.key === 'mp1-question'), 'map: "ipuçlarını da seslendir" açıkken soru klibi var')
   // ipucu metni ülke adını SIZDIRMAZ

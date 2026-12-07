@@ -277,7 +277,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
           {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
               süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
           {phase === 'cta' && activeItem?.ctaStart !== undefined && activeItem?.ctaEnd !== undefined ? (
-            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} voice={voice} />
+            <CtaCard lang={lang} channel={brand} startFrame={activeItem.ctaStart} endFrame={activeItem.ctaEnd} voice={voice} textOverride={content.ctaMessage} />
           ) : null}
         </AbsoluteFill>
       )}

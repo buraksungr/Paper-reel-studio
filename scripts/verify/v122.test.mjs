@@ -295,6 +295,10 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
     'köprü konuşması: sayılar Türkçe okunur (Part iki, ilk iki partta)')
   eq(M.prepareSpeechText('Devamı Part 10\u2019da!', 'tr'), 'Devamı Part onda!', 'Part 10 → Part onda')
   eq(M.prepareSpeechText('Quiz zamanı, vb. örnekler', 'tr'), 'Kuiz zamanı, ve benzeri. örnekler', 'telaffuz sözlüğü: quiz→kuiz, vb.→ve benzeri.')
+  // v1.6.4: shared CTA retains the visible handle; speech preparation uses a pronunciation spelling, or strips unsupported handles.
+  eq(M.prepareSpeechText('@CluePaperTR hesabını takip et', 'tr'), 'Klu Peypır Ti Ar hesabını takip et', 'CTA handle Türkçe telaffuz sözlüğüyle okunur')
+  eq(M.prepareSpeechText('follow @CluePaper!', 'en'), 'follow Clue Paper!', 'CTA handle İngilizce TTS için temizlenir')
+  eq(M.prepareSpeechText('follow @UnknownChannel!', 'en'), 'follow !', 'sözlükte olmayan kanal handleı yalnızca TTS metninden çıkarılır')
   const en = M.prepareSpeechText('PART 2 IS READY', 'en')
   ok(/Part 2 Is Ready/i.test(en) && !/iki/.test(en), 'EN modda Part sayısı Türkçeye ÇEVRİLMEZ')
   // saflık: hazırlık metne talimat EKLEMEZ

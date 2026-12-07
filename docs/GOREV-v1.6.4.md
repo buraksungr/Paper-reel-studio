@@ -7,13 +7,13 @@
 - [x] (b) Ölçüm: 4 ipucu/5 sn varsayılanında fast 8,60 sn, balanced 9,37 sn, slow 10,40 sn (≤13,5); 6 ipucu/5 sn'de slow 14,00 sn. `countryTimingWarning` ve Sağ Panel uyarısı 6+ ipucu ve ≥5 sn sayaçta gösterilir; 14 sn kapısı değişmeden kalır. `v126.test.mjs` varsayılan süre ve uyarı koşulunu doğrular; verify yeşil.
 
 ## 1. Ortak CTA varsayılanı ve ayar
-- [ ] TR varsayılan: “Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!”
-- [ ] EN varsayılan: “Before you see the answer, don't forget to like the video and follow @CluePaper!”
-- [ ] Ortak, ayarlanabilir metin ekran/TTS ile aynı; sıfırla, hazır alternatifler, özel kayıtlı metin korunumu (yalnızca düzenlenmemiş kullanıcıya varsayılanı uygula).
-- [ ] Uzun metin otomatik sığdırılsın; tüm şablonlar aynı CTA'yı kullansın, şablona özel sabit CTA kalmasın.
-- [ ] CTA süresi TTS + en çok 0,5 sn; SFX-only tahmini 3–4 sn.
-- [ ] Kanal telaffuz sözlüğü; başarısızsa handle TTS'den çıkar, görselde tut.
-- [ ] Verify yeşil ve commit.
+- [x] TR varsayılan: “Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!”
+- [x] EN varsayılan: “Before you see the answer, don't forget to like the video and follow @CluePaper!”
+- [x] Ortak ayar render settings'te saklanır; ekran ve voiceItemsFor aynı serialized metni kullanır. Script panelinde düzenleme, reset ve TR alternatifleri var; 15 şablonun tamamında ortak ayar ve eski kayıtlı özel metin doğrulandı.
+- [x] CtaCard uzun mesajı satır sayısına göre otomatik küçültür; eski şablon CTA sabitleri kaldırıldı/ortak varsayılanlara yönlendirildi.
+- [x] Klip süreli CTA TTS +0,1–0,3 sn (≤0,5); SFX-only CTA 3–4 sn. Ses metni değişince tüm şablonların eski CTA klipleri geçersizleştirilir.
+- [x] @CluePaperTR / @CluePaper TTS telaffuzu eklendi; bilinmeyen sosyal handle TTS'den çıkarılır, görünür metinde korunur.
+- [x] `vo-cta.test.mjs`, `v116`, `v122`, `v123`, `v125` beklentileri ortak CTA davranışına göre güncellendi ve yorumlandı; typecheck/verify yeşil; commit adayı.
 
 ## 2. Cevap-kareleri kapısı
 - [ ] Her şablon için 3 öğeli CTA açık/kapalı, parçalı/parçasız timeline: her öğede cevap >0 kare; CTA ilk öğenin cevabından önce ve yalnız ilk parçada.

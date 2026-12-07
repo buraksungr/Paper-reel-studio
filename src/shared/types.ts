@@ -480,6 +480,8 @@ export interface RenderSettings {
    */
   conceptLine?: boolean
   conceptText?: string
+  /** Shared editable CTA copy; undefined preserves legacy saved per-template overrides. */
+  ctaMessage?: string
 }
 
 /**
@@ -570,6 +572,8 @@ export interface IntroMeta {
   partCount?: number
   partLabel?: string
   partNext?: boolean
+  /** Shared CTA copy serialized with each rendered project for preview/export parity. */
+  ctaMessage?: string
 }
 
 export interface QuizProjectContent extends QuizContent, IntroMeta {

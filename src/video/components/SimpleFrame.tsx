@@ -298,7 +298,7 @@ export function SimpleFrame<T>({
         {/* CTA ara ekranı — yalnızca 1. öğede, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} textOverride={ctaTextOverride} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} textOverride={content.ctaMessage ?? ctaTextOverride} />
         ) : null}
       </AbsoluteFill>
 

@@ -171,7 +171,15 @@ export function prepareSpeechText(raw: unknown, lang?: 'tr' | 'en'): string {
   let text = String(raw ?? '')
   if (!text.trim()) return text
   const isEn = lang === 'en'
-  if (!isEn) text = spokenPartNumbersTr(text)
+  if (!isEn) {
+    text = spokenPartNumbersTr(text)
+    text = text.replace(/@CluePaperTR/gi, 'Klu Peypır Ti Ar').replace(/@CluePaper\b/gi, 'Klu Peypır')
+  } else {
+    text = text.replace(/@CluePaperTR/gi, 'Clue Paper T R').replace(/@CluePaper\b/gi, 'Clue Paper')
+  }
+  // Unknown social handles are kept on-screen but omitted from CTA speech when
+  // no pronunciation rule is available; known CluePaper handles were spoken above.
+  if (/like|follow|beğen|takip/i.test(text)) text = text.replace(/@[\p{L}\p{N}_]+/gu, '')
   text = decapsAllCaps(text, isEn ? 'en' : 'tr')
   if (!isEn) {
     text = text.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+(?:\.[A-Za-zÇĞİÖŞÜçğıöşü]+)*/g, (word) => {

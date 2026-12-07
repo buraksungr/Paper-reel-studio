@@ -29,7 +29,6 @@ import { Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from '
 import { COLORS } from '@shared/theme'
 import { labels } from '@shared/i18n'
 import { flagAssetPath } from '@shared/flags'
-import { FLAG_CTA_TEXT_TR } from '@shared/flagSpeech'
 import { FACTS_POPULATION_YEAR } from '@shared/countryFacts'
 import { clampCountryClues, countryClueStamps, countryCluesFor } from '@shared/countryClues'
 import type { FlagItem, FlagProjectContent, RenderSettings, ThemeSettings, VoiceSettings } from '@shared/types'
@@ -77,7 +76,6 @@ export const FlagVideo: React.FC<FlagVideoProps> = ({ content, theme, render, vo
       voice={voice}
       lang={lang}
       channel={channel}
-      ctaTextOverride={FLAG_CTA_TEXT_TR}
       layout={layout}
       timeline={timeline}
       audioPrefix="fl"

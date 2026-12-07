@@ -1,8 +1,7 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { COLORS } from '@shared/theme'
-import { hostLines } from '@shared/i18n'
-import { QUIZ_CTA_HANDLE } from '@shared/quizCta'
+import { defaultCtaText } from '@shared/quizCta'
 import type { VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
 import { display, sans, FULL_CANVAS_TRANSFORM } from '../styles'
@@ -105,7 +104,7 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
   const { fps } = useVideoConfig()
   const en = lang === 'en'
   const quizCard = variant === 'quiz'
-  const cardHandle = quizCard ? QUIZ_CTA_HANDLE : channel
+  const cardHandle = channel
 
   const enter = spring({
     frame: frame - startFrame,
@@ -139,8 +138,9 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
 
   // v1.0.3: kart metni ile KONUŞULAN CTA cümlesi aynı kaynaktan gelir
   // (shared/i18n hostLines.ctaCardText) — ikisi asla ayrışmaz.
-  const text = textOverride ?? hostLines(lang ?? 'tr', channel).ctaCardText(channel)
+  const text = textOverride ?? defaultCtaText(lang, channel)
   const lines = wrapBalanced(text, 30)
+  const messageFontSize = Math.max(24, Math.min(40, Math.floor(40 * Math.min(1, 5 / Math.max(1, lines.length)))))
 
   return (
     <>
@@ -202,7 +202,7 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
         </div>
 
         {/* mesaj */}
-        <div style={{ ...sans, fontSize: 40, fontWeight: 700, lineHeight: 1.26, textAlign: 'center' }}>
+        <div style={{ ...sans, fontSize: messageFontSize, fontWeight: 700, lineHeight: 1.2, textAlign: 'center', maxHeight: 360, overflow: 'hidden', overflowWrap: 'anywhere' }}>
           {lines.map((l, i) => (
             <div key={i}>{l}</div>
           ))}

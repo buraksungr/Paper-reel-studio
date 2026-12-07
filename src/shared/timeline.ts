@@ -184,7 +184,7 @@ function quizCtaFrames(content: unknown, fps: number, tf: number): number {
   const spokenFrames = audioFrames(audio['q1-cta'], fps)
   if (spokenFrames > 0) return spokenFrames + Math.round(0.1 * fps)
   const text = resolveQuizCtaText(undefined, asString(rec.ctaMessage))
-  return Math.round(estimateQuizCtaSeconds(text) * tf * fps)
+  return Math.round(Math.max(3, Math.min(4, estimateQuizCtaSeconds(text) * tf)) * fps)
 }
 
 /** Kapanış (outro) sunucu anonsunun `content.audio` anahtarı. */

@@ -26,8 +26,8 @@ import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
 import { numberToEnglish, numberToTurkish } from '@shared/numberWords'
 import { generateFlagItems, resolveCountry } from '@shared/flags'
-import { flagSpokenCountry, FLAG_CTA_TEXT_TR } from '@shared/flagSpeech'
-import { resolveQuizCtaText } from '@shared/quizCta'
+import { flagSpokenCountry } from '@shared/flagSpeech'
+import { resolveSharedCtaText } from '@shared/quizCta'
 /* v1.6.0 — üç yeni şablonun ÜRETİCİLERİ (hepsi yerel: API/internet YOK, ₺0) */
 import { generateSequenceItems } from '@shared/sequence'
 import { generateMapItems } from '@shared/mapGame'
@@ -400,6 +400,14 @@ export function rawSlotFor(state: SlotsOnly): AnyProjectContent {
   }
 }
 
+function commonCtaLine(state: SlotsOnly): string {
+  if (state.settings?.render?.ctaMessage !== undefined) return resolveSharedCtaText(state.settings.language, state.settings.render.ctaMessage, undefined, channelFor(state.settings?.language ?? 'tr', state.settings?.channelTr, state.settings?.channelEn))
+  const legacy = (state as SlotsOnly & { scriptByTemplate?: Partial<Record<TemplateId, Record<string, string>>> }).scriptByTemplate?.[state.template]
+  const keyPrefix: Record<TemplateId, string> = { quiz: 'q1-cta', crossword: 'c1-cta', duel: 'd1-cta', order: 'o1-cta', passaparola: 'p1-cta', clue: 'k1-cta', proverb: 'pv1-cta', myth: 'my1-cta', odd: 'od1-cta', anagram: 'an1-cta', match: 'ma1-cta', flag: 'fl1-cta', sequence: 'sq1-cta', map: 'mp1-cta', falseone: 'fo1-cta' }
+  const oldLine = legacy?.[keyPrefix[state.template]] ?? (state.template === 'quiz' ? (state.quiz as { ctaMessage?: string })?.ctaMessage : undefined)
+  return resolveSharedCtaText(state.settings?.language, undefined, oldLine, channelFor(state.settings?.language ?? 'tr', state.settings?.channelTr, state.settings?.channelEn))
+}
+
 export function contentFor(state: SlotsOnly): AnyProjectContent {
   const raw = rawSlotFor(state)
   // Eski/bozuk şema kalıntılarına karşı her çıkışta varsayılan şemaya normalize et
@@ -410,9 +418,9 @@ export function contentFor(state: SlotsOnly): AnyProjectContent {
   const parts = Math.max(1, Math.min(MAX_PARTS, Math.round(state.partCount ?? 1) || 1))
   if (parts > 1 && canSplitContent(state.template, normalized, parts)) {
     const part = splitContent(state.template, normalized, Math.max(1, Math.min(parts, Math.round(state.previewPart ?? 1) || 1)), parts, state.settings?.language ?? 'tr')
-    if (part) return part.content
+    if (part) return { ...part.content, ctaMessage: commonCtaLine(state) } as AnyProjectContent
   }
-  return normalized
+  return { ...normalized, ctaMessage: commonCtaLine(state) } as AnyProjectContent
 }
 
 /**
@@ -440,6 +448,7 @@ export function voiceItemsFor(
   // CTA cümlesi kanal adıyla akıcı biçimde kurulur (v1.0.3)
   const channel = channelFor(lang, state.settings?.channelTr, state.settings?.channelEn)
   const H = hostLines(lang, channel)
+  const ctaCopy = (key: string) => resolveSharedCtaText(lang, state.settings?.render?.ctaMessage, state.scriptByTemplate?.[state.template]?.[key] ?? (state.template === 'quiz' ? state.quiz?.ctaMessage : undefined), channel)
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
   const items: Array<{ key: string; kind: VoiceItemKind; text: string }> = []
   const push = (key: string, kind: VoiceItemKind, text: string) => {
@@ -453,7 +462,7 @@ export function voiceItemsFor(
       const opts = asArray<QuizOption>(q?.options)
       const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' ')
       push(`${base}-question`, 'question', `${q?.question ?? ''} ${readOptions}`)
-      if (i === 0) push(`${base}-cta`, 'cta', resolveQuizCtaText(state.scriptByTemplate?.quiz?.['q1-cta'], state.quiz?.ctaMessage))
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const correct = opts.find((o) => o?.correct)
       // v1.0.3: cevap YALNIZCA BİR KEZ okunur — `explanation` cevabı
       // tekrar ediyorsa ("Cevap: 7 gram") ASLA eklenmez.
@@ -473,7 +482,7 @@ export function voiceItemsFor(
     asArray<CrosswordClue>(prepared?.clues).forEach((c, i) => {
       const base = `c${i + 1}`
       push(`${base}-question`, 'question', c?.clue ?? '')
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       push(`${base}-answer`, 'answer', answerLine({ lead: H.crossAnswer, answer: c?.answer ?? '', lang }))
     })
   } else if (state.template === 'duel') {
@@ -496,7 +505,7 @@ export function voiceItemsFor(
         'question',
         `${d?.question ?? ''} ${H.duelChoices(a?.label ?? '', b?.label ?? '')}`
       )
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       // "Ahmet, Ahmet." diye tekrar olmasın: etiket + gösterim tekilleştirilir
       push(
         `${base}-answer`,
@@ -510,7 +519,7 @@ export function voiceItemsFor(
       const entries = asArray<OrderEntry>(o?.entries)
       const mixed = entries.map((e, j) => `${LETTERS[j] ?? String(j + 1)}: ${e?.label ?? ''}.`).join(' ')
       push(`${base}-question`, 'question', `${o?.prompt ?? ''} ${mixed}`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const sorted = [...entries].sort((x, y) => (x?.rank ?? 0) - (y?.rank ?? 0))
       push(
         `${base}-answer`,
@@ -534,7 +543,7 @@ export function voiceItemsFor(
     rounds.forEach((r: PassaparolaRound, i: number) => {
       const base = `p${i + 1}`
       push(`${base}-question`, 'question', r?.clue ?? '')
-      if (i === 0) push(`${base}-cta`, 'cta', H.passCta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.answer ?? '', lang), lang }))
     })
   } else if (state.template === 'proverb') {
@@ -544,7 +553,7 @@ export function voiceItemsFor(
     asArray<ProverbItem>(state.proverb?.items).forEach((r, i) => {
       const base = `pv${i + 1}`
       push(`${base}-question`, 'question', proverbSpoken(r?.prompt ?? ''))
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.answer ?? '', lang), lang }))
     })
   } else if (state.template === 'myth') {
@@ -553,7 +562,7 @@ export function voiceItemsFor(
     asArray<MythItem>(state.myth?.items).forEach((r, i) => {
       const base = `my${i + 1}`
       push(`${base}-question`, 'question', endClaim(r?.claim ?? ''))
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const verdict = r?.verdict === 'myth' ? (en ? 'Myth' : 'Mit') : en ? 'Fact' : 'Gerçek'
       push(`${base}-answer`, 'answer', `${verdict}.`)
     })
@@ -564,7 +573,7 @@ export function voiceItemsFor(
       const base = `od${i + 1}`
       const words = asArray<string>(r?.words as unknown).map((w) => String(w ?? '').trim()).filter(Boolean)
       push(`${base}-question`, 'question', words.map((w) => `${w}.`).join(' '))
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const oddIndex = Math.max(0, Math.min(words.length - 1, Number(r?.oddIndex ?? 0)))
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(words[oddIndex] ?? '', lang), lang }))
     })
@@ -573,7 +582,7 @@ export function voiceItemsFor(
     asArray<AnagramItem>(state.anagram?.items).forEach((r, i) => {
       const base = `an${i + 1}`
       push(`${base}-question`, 'question', endClaim(r?.category ?? ''))
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(r?.word ?? '', lang), lang }))
     })
   } else if (state.template === 'match') {
@@ -584,7 +593,7 @@ export function voiceItemsFor(
       const pairs = asArray<{ left?: string; right?: string }>(r?.pairs as unknown)
       const lefts = pairs.map((pp) => String(pp?.left ?? '').trim()).filter(Boolean)
       push(`${base}-question`, 'question', `${String(r?.category ?? '').trim()}. ${lefts.map((w) => `${w}.`).join(' ')}`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const said = pairs
         .map((pp) => pairPhrase(String(pp?.left ?? ''), String(pp?.right ?? '')))
         .filter(Boolean)
@@ -607,7 +616,7 @@ export function voiceItemsFor(
         const clues = countryCluesFor(r, clueDifficulty, en ? 'en' : 'tr', clueCount)
         push(`${base}-question`, 'question', countryClueSpeechText(clues, en ? 'en' : 'tr'))
       }
-      if (i === 0) push(`${base}-cta`, 'cta', FLAG_CTA_TEXT_TR)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
       const spokenCountry = en ? sentenceCase(country, lang) : flagSpokenCountry(r, 'tr')
       push(`${base}-answer`, 'answer', en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`)
@@ -621,7 +630,7 @@ export function voiceItemsFor(
       const say = (n: number) => (en ? numberToEnglish(n) : numberToTurkish(n))
       const spoken = String(r?.spoken ?? '').trim() || numbers.map(say).join(en ? ', ' : ', ')
       push(`${base}-question`, 'question', `${spoken}. ${H.sequenceAsk}`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       push(`${base}-answer`, 'answer', `${say(Number(r?.answer ?? 0))}.`)
     })
   } else if (state.template === 'map') {
@@ -637,7 +646,7 @@ export function voiceItemsFor(
         const clues = countryCluesFor(r, clueDifficulty, en ? 'en' : 'tr', clueCount)
         push(`${base}-question`, 'question', countryClueSpeechText(clues, en ? 'en' : 'tr'))
       }
-      if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const country = en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')
       const spokenCountry = sentenceCase(country, lang)
       push(`${base}-answer`, 'answer', en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`)
@@ -652,7 +661,7 @@ export function voiceItemsFor(
       if (statements.length) {
         push(`${base}-question`, 'question', `${statements.map((x) => `${x}.`).join(' ')} ${H.falseOneAsk}`)
       }
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       const falseIndex = Math.max(0, Math.min(statements.length - 1, Math.round(Number(r?.falseIndex ?? 0))))
       push(`${base}-answer`, 'answer', H.falseOneAnswer(LETTERS3[falseIndex] ?? 'A'))
     })
@@ -664,7 +673,7 @@ export function voiceItemsFor(
     //  - cevap açılınca TAM AD SOYAD okunur ("Albert Einstein.")
     asArray<ClueItem>(state.clue?.items).forEach((k, i) => {
       const base = `k${i + 1}`
-      if (i === 0) push(`${base}-cta`, 'cta', H.clueCta)
+      if (i === 0) push(`${base}-cta`, 'cta', ctaCopy(`${base}-cta`))
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: k?.name ?? '', lang }))
     })
   }
@@ -1106,7 +1115,20 @@ export const useStudio = create<StudioState>((set, get) => ({
       voice: { ...cur.voice, ...voicePatch },
       render: { ...cur.render, ...(patch.render ?? {}) }
     }
-    set({ settings: next })
+    const update: Partial<StudioState> = { settings: next }
+    if (patch.render && Object.prototype.hasOwnProperty.call(patch.render, 'ctaMessage') && patch.render.ctaMessage !== cur.render.ctaMessage) {
+      const revisions = { ...get().revisionByTemplate }
+      for (const id of TEMPLATE_IDS) {
+        const slot = slotFor(id)
+        const project = get()[slot] as AnyProjectContent
+        const audio = { ...(project.audio ?? {}) }
+        for (const key of Object.keys(audio)) if (/-cta$/.test(key)) delete audio[key]
+        ;(update as Record<string, unknown>)[slot] = { ...project, audio }
+        revisions[id] = (revisions[id] ?? 0) + 1
+      }
+      update.revisionByTemplate = revisions
+    }
+    set(update)
     window.studio.settings
       .patch({ ...patch, ...(Object.keys(voicePatch).length ? { voice: voicePatch } : {}) })
       .catch(() => undefined)

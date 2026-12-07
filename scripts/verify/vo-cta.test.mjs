@@ -33,7 +33,10 @@ const baseState = (language) => ({
   duel: { ...M.SAMPLE_DUEL, audio: {} },
   order: { ...M.SAMPLE_ORDER, audio: {} },
   clue: { ...M.SAMPLE_CLUE, audio: {} },
-  passaparola: { ...M.SAMPLE_PASSAPAROLA, audio: {} }
+  passaparola: { ...M.SAMPLE_PASSAPAROLA, audio: {} },
+  proverb: { ...M.SAMPLE_PROVERB, audio: {} }, myth: { ...M.SAMPLE_MYTH, audio: {} }, odd: { ...M.SAMPLE_ODD, audio: {} },
+  anagram: { ...M.SAMPLE_ANAGRAM, audio: {} }, match: { ...M.SAMPLE_MATCH, audio: {} }, flag: { ...M.SAMPLE_FLAG, audio: {} },
+  sequence: { ...M.SAMPLE_SEQUENCE, audio: {} }, map: { ...M.SAMPLE_MAP, audio: {} }, falseone: { ...M.SAMPLE_FALSE_ONE, audio: {} }
 })
 
 const opts = { render: M.DEFAULT_RENDER }
@@ -52,7 +55,7 @@ for (const lang of ['tr', 'en']) {
     ok(ctas[0]?.key.endsWith('1-cta'), `${lang}/${tpl}: CTA 1. soruda`, ctas[0]?.key)
     // Pasaparola kendi CTA cümlesini kullanır ("İlk kelimeyi görmeden önce…")
     // v1.4.2: Ünlü Tanı kısa başlangıç çağrısını kullanır; ipucu KONUŞULMAZ
-    eq(ctas[0]?.text, tpl === 'quiz' ? M.QUIZ_CTA_DEFAULT : tpl === 'passaparola' ? H.passCta : tpl === 'clue' ? H.clueCta : H.cta, `${lang}/${tpl}: CTA metni`)
+    eq(ctas[0]?.text, M.defaultCtaText(lang), `${lang}/${tpl}: ortak CTA varsayılanı`)
     const qn = items.filter((i) => i.kind === 'question').length
     const an = items.filter((i) => i.kind === 'answer').length
     ok(
@@ -121,7 +124,7 @@ for (const lang of ['tr', 'en']) {
   const passCtas = passItems.filter((i) => i.kind === 'cta')
   eq(passCtas.length, 1, `${lang}/passaparola: tek CTA (ilk cevap açıklanmadan önce)`)
   eq(passCtas[0].key, 'p1-cta', `${lang}/passaparola: CTA anahtarı`)
-  eq(passCtas[0].text, H.passCta, `${lang}/passaparola: CTA metni`)
+  eq(passCtas[0].text, M.defaultCtaText(lang), `${lang}/passaparola: ortak CTA metni`)
 
 }
 
@@ -169,6 +172,14 @@ for (const [name, builder, sample, key] of [
   ok(it.ctaStart === it.countdownStart + (M.countdownEndOf(it) - it.countdownStart), `${name}: CTA sayaç bitiminde başlar`)
   eq(t.items[1]?.ctaStart, undefined, `${name}: 2. öğede CTA yok`)
   eq(t.introCtaFrames, 0, `${name}: intro CTA’sı yok`)
+  eq(M.countdownEndOf(it), it.ctaStart, `${name}: geri sayım bitimiyle CTA arasında boş kare yok`)
+  const withSpeech = builder(withCta(sample, key), opts).items[0]
+  const audioFrames = Math.round(ctaSeconds * fps)
+  const cardFrames = withSpeech.ctaEnd - withSpeech.ctaStart
+  ok(cardFrames >= audioFrames && cardFrames - audioFrames <= Math.round(0.5 * fps), `${name}: CTA süresi TTS + en fazla 0,5 sn (${(cardFrames / fps).toFixed(2)} sn)`)
+  const noSpeech = builder(sample, opts).items[0]
+  const silentSeconds = (noSpeech.ctaEnd - noSpeech.ctaStart) / fps
+  ok(silentSeconds >= 3 && silentSeconds <= 4, `${name}: SFX-only CTA 3–4 sn (${silentSeconds.toFixed(2)} sn)`)
 }
 
 /* ------------------- 3) bozuk/eksik veri dayanıklılığı ------------------- */
@@ -228,6 +239,14 @@ for (const st of [
   eq(cta.text, 'Bizi takip edin!', 'script override: CTA satırı da düzenlenebilir')
   const a2 = items.find((i) => i.key === 'q2-answer')
   ok(a2.text.length > 0 && a2.text !== 'q2-answer', 'script override: boş düzenleme otomatik metne döner')
+  // Shared settings win across every template; legacy per-template saved copy remains active until a shared value is explicitly set.
+  for (const tpl of ['quiz', 'crossword', 'duel', 'order', 'passaparola', 'clue', 'proverb', 'myth', 'odd', 'anagram', 'match', 'flag', 'sequence', 'map', 'falseone']) {
+    const shared = M.voiceItemsFor({ ...baseState('tr'), template: tpl, settings: { language: 'tr', render: { ctaMessage: 'Tek ortak CTA.' } } }).find((i) => i.kind === 'cta')
+    eq(shared?.text, 'Tek ortak CTA.', `${tpl}: shared CTA setting is authoritative`)
+    const keys = { quiz: 'q1-cta', crossword: 'c1-cta', duel: 'd1-cta', order: 'o1-cta', passaparola: 'p1-cta', clue: 'k1-cta', proverb: 'pv1-cta', myth: 'my1-cta', odd: 'od1-cta', anagram: 'an1-cta', match: 'ma1-cta', flag: 'fl1-cta', sequence: 'sq1-cta', map: 'mp1-cta', falseone: 'fo1-cta' }
+    const saved = M.voiceItemsFor({ ...baseState('tr'), template: tpl, scriptByTemplate: { [tpl]: { [keys[tpl]]: 'Bu kayıtlı özel metin korunur.' } } }).find((i) => i.kind === 'cta')
+    eq(saved?.text, 'Bu kayıtlı özel metin korunur.', `${tpl}: legacy saved custom CTA preserved`)
+  }
   const defaultQuiz = M.voiceItemsFor(baseState('tr')).find((i) => i.key === 'q1-cta')
   eq(defaultQuiz.text, M.QUIZ_CTA_DEFAULT, 'Quiz CTA uses the exact default copy')
   const editedQuiz = M.voiceItemsFor({ ...baseState('tr'), scriptByTemplate: { quiz: { 'q1-cta': 'Kendi CTA metnim.' } } }).find((i) => i.key === 'q1-cta')
@@ -358,12 +377,13 @@ for (const st of [
   // İçerik yoksa kapanış satırı da üretilmez (boş video seslendirilmez)
   eq(M.voiceItemsFor({ template: 'quiz', settings: { language: 'tr' }, quiz: { questions: [] } }).length, 0, 'boş içerik → outro satırı yok')
   // CTA cümleleri: kısa, akıcı, kanallı ve noktalı (TTS "takip"i bozmasın)
-  eq(M.hostLines('tr').cta, 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏', 'TR varsayılan CTA metni')
-  eq(M.hostLines('en').cta, 'If you enjoyed this, a like and follow would mean a lot to us.', 'EN varsayılan CTA metni')
-  eq(M.hostLines('tr', 'BenimKanal').cta, 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏', 'CTA özel kanal adıyla')
-  ok(M.hostLines('tr').cta.length <= 110 && M.hostLines('en').cta.length <= 110, 'CTA cümlesi kısa (tek nefeste okunur)', `${M.hostLines('tr').cta.length}/${M.hostLines('en').cta.length}`)
-  ok(!M.hostLines('tr').cta.includes('@') && !M.hostLines('en').cta.includes('@'), 'konuşulan CTA’da @ işareti yok (okunmaz)')
-  ok(!/unutma|etmeyi unutma|cevabı görmeden önce/i.test(M.hostLines('tr').cta + M.hostLines('en').cta), 'CTA yumuşak; emir/cevap öncesi kalıbı yok')
+  // v1.6.4: legacy host line helpers now resolve the shared localized CTA defaults.
+  eq(M.hostLines('tr').cta, M.defaultCtaText('tr'), 'TR ortak CTA varsayılanı')
+  eq(M.hostLines('en').cta, M.defaultCtaText('en'), 'EN ortak CTA varsayılanı')
+  eq(M.hostLines('tr', 'BenimKanal').cta, 'Cevabı görmeden önce, videoyu beğenmeyi ve @BenimKanal hesabını takip etmeyi unutma!', 'CTA keeps configured channel handle on-screen')
+  ok(M.hostLines('tr').cta.length <= 120 && M.hostLines('en').cta.length <= 120, 'shared CTA remains a short spoken sentence', `${M.hostLines('tr').cta.length}/${M.hostLines('en').cta.length}`)
+  ok(!M.prepareSpeechText(M.hostLines('tr', 'BenimKanal').cta, 'tr').includes('@'), 'unsupported handle is removed from speech')
+  ok(/cevabı görmeden önce/i.test(M.hostLines('tr').cta) && /before you see the answer/i.test(M.hostLines('en').cta), 'shared CTA explicitly precedes answer reveal')
 }
 
 /* --------------------- 4) marka + dil senkronu --------------------- */
@@ -394,8 +414,8 @@ eq(M.labels('en').passFormat, 'QUIZ WHEEL', 'EN: Quiz Wheel etiketi')
 ok(!Object.values(M.labels('tr')).some((v) => /pasaparola/i.test(v)), 'TR etiketlerinde Pasaparola kalıntısı yok')
 ok(!Object.values(M.labels('en')).some((v) => /pasaparola/i.test(v)), 'EN etiketlerinde Pasaparola kalıntısı yok')
 ok(!Object.values(M.hostLines('tr')).some((v) => typeof v === 'string' && /pasaparola/i.test(v)), 'TR sunucu metinlerinde Pasaparola yok')
-eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏', 'TR: CTA ara ekran kartı metni')
-eq(M.hostLines('en').ctaCardText('CluePaper'), 'If you enjoyed this, a like and follow @CluePaper would mean a lot to us.', 'EN: CTA ara ekran kartı metni')
+eq(M.hostLines('tr').ctaCardText('CluePaperTR'), M.defaultCtaText('tr'), 'TR: shared CTA card text')
+eq(M.hostLines('en').ctaCardText('CluePaper'), M.defaultCtaText('en'), 'EN: shared CTA card text')
 eq(M.hostLines('tr').passStartsWith('B'), 'B harfiyle başlar', 'TR sunucu: harf yönlendirmesi')
 eq(M.hostLines('en').passStartsWith('B'), 'Starts with B', 'EN sunucu: harf yönlendirmesi')
 eq(M.hostLines('tr').passHasLetter('B'), 'İçinde B harfi geçer', 'TR sunucu: içinde geçer')
@@ -427,10 +447,15 @@ eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.3', 'kurulum dosyası ad�
 
   // b) CTA kart metni tek kaynaktan (i18n) gelir — konuşulan cümleyle ayrışmaz
   const ctaCard = read('src/video/components/CtaCard.tsx')
-  ok(/hostLines\(/.test(ctaCard) && /ctaCardText\(/.test(ctaCard), 'CtaCard: default/non-Quiz metinleri mevcut kaynakla çalışıyor')
-  ok(ctaCard.includes('BEĞEN & TAKİP ET') && ctaCard.includes('QUIZ_CTA_HANDLE') && ctaCard.includes('textOverride'), 'Quiz variant restores fixed historic header/handle with editable message')
+  const panel = read('src/renderer/components/RightPanel.tsx')
+  ok(panel.includes('Shared Like & Follow card') && panel.includes('Varsayılana dön'), 'global CTA editor and reset are exposed in script panel')
+  ok(panel.includes('CTA_ALTERNATIVES_TR.map'), 'ready CTA alternatives are exposed')
+  ok(read('src/shared/types.ts').includes('Shared editable CTA copy'), 'CTA setting is persisted in render settings')
+  ok(read('src/renderer/store.ts').includes("/-cta$/.test(key)"), 'changing global CTA invalidates stale CTA audio clips for all templates')
+  ok(ctaCard.includes('defaultCtaText') && ctaCard.includes('textOverride'), 'CtaCard: ortak varsayılanı ve düzenlenmiş mesajı kullanır')
+  ok(ctaCard.includes('BEĞEN & TAKİP ET') && ctaCard.includes('messageFontSize'), 'CtaCard ortak kartı uzun metinde otomatik küçültür')
   const quizVideo = read('src/video/QuizVideo.tsx')
-  ok(quizVideo.includes('variant="quiz"') && quizVideo.includes('resolveQuizCtaText(content.ctaMessage)'), 'Quiz preview and MP4 use the same saved/editable CTA copy')
+  ok(quizVideo.includes('variant="quiz"') && quizVideo.includes('textOverride={content.ctaMessage}'), 'Quiz preview and MP4 use the shared serialized CTA copy')
   ok(quizVideo.includes('const answerStart = item.ctaEnd ?? item.revealStart') && quizVideo.includes('<Sequence from={answerStart}'), 'Quiz answer audio/animation begins only after CTA ends')
   const rightPanel = read('src/renderer/components/RightPanel.tsx')
   ok(rightPanel.includes("it.kind === 'cta' && st.template !== 'quiz'"), 'Quiz CTA editor has no alternatives menu; other templates retain their controls')
@@ -447,11 +472,11 @@ eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.3', 'kurulum dosyası ad�
   ok(/pushSfx\(outSel \?\? 'finish\.wav', outroStartFrame/.test(exportAudio), 'exportAudio: kapanış efekti (outro paketi) outro açılışında')
 
   // d) Eksik klip arayüzü: satır durumu + tek klip yenileme + Eksikleri Tamamla
-  const panel = read('src/renderer/components/RightPanel.tsx')
-  ok(/clip-status/.test(panel) && /Üretilemedi/.test(panel) && /✓ Hazır/.test(panel), 'ScriptPanel: satır bazında klip durumu rozeti')
-  ok(/synthesizeClip\(it\.key\)/.test(panel) && /Bu klibi yenile/.test(panel), 'ScriptPanel: satıra özel "↻ Bu klibi yenile"')
-  ok(/synthesizeMissing/.test(panel) && /Eksikleri Tamamla/.test(panel), 'ScriptPanel: "Eksikleri Tamamla" düğmesi')
-  ok(/clip eksik:|klip üretildi, şu klipler eksik/.test(panel), 'ScriptPanel: eksik klip özeti gösteriliyor')
+  const scriptPanel = read('src/renderer/components/RightPanel.tsx')
+  ok(/clip-status/.test(scriptPanel) && /Üretilemedi/.test(scriptPanel) && /✓ Hazır/.test(scriptPanel), 'ScriptPanel: satır bazında klip durumu rozeti')
+  ok(/synthesizeClip\(it\.key\)/.test(scriptPanel) && /Bu klibi yenile/.test(scriptPanel), 'ScriptPanel: satıra özel "↻ Bu klibi yenile"')
+  ok(/synthesizeMissing/.test(scriptPanel) && /Eksikleri Tamamla/.test(scriptPanel), 'ScriptPanel: "Eksikleri Tamamla" düğmesi')
+  ok(/clip eksik:|klip üretildi, şu klipler eksik/.test(scriptPanel), 'ScriptPanel: eksik klip özeti gösteriliyor')
 
   // e) Kısmi üretim diğer klipleri SİLMEZ (audio haritası birleştirilir)
   const store = read('src/renderer/store.ts')

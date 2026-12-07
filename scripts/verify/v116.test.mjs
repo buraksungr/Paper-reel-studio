@@ -41,7 +41,8 @@ for (const lang of ['tr', 'en']) {
   ok(items.every((i) => !/-question$/.test(i.key)), `${lang}/clue: ipucu konuşulmaz (question klibi yok)`)
   const ctas = items.filter((i) => i.kind === 'cta')
   ok(ctas.length === 1 && ctas[0].key === 'k1-cta', `${lang}/clue: tek çağrı, video başında (k1-cta)`)
-  ok(ctas[0].text === H.clueCta && /takip et|follow/i.test(H.clueCta), `${lang}/clue: kısa takip/beğen çağrısı`, H.clueCta)
+  // v1.6.4: Ünlü Tanı's former short template-specific CTA is replaced by the common localized message.
+  ok(ctas[0].text === M.defaultCtaText(lang) && /follow|takip/i.test(ctas[0].text), `${lang}/clue: shared follow/like CTA`, ctas[0].text)
   const ans = items.filter((i) => i.kind === 'answer')
   ok(ans.length === M.SAMPLE_CLUE.items.length, `${lang}/clue: her cevap için bir satır`)
   ok(ans[0].text === `${M.SAMPLE_CLUE.items[0].name}.`, `${lang}/clue: TAM AD SOYAD okunur (giriş cümlesi yok)`, ans[0].text)
@@ -169,7 +170,7 @@ for (const lang of ['tr', 'en']) {
     ok(/partBridgeText/.test(v) || /partBridgeTop/.test(v), `${f}: DEVAMI BÖLÜM i/N rozeti`)
   }
   const i18n = read('src/shared/i18n.ts')
-  ok(/clueCta: en/.test(i18n) && /clueOutro: en/.test(i18n), 'i18n: clueCta + clueOutro (TR/EN)')
+  ok(/clueCta: defaultCtaText/.test(i18n) && /clueOutro: en/.test(i18n), 'i18n: shared CTA + clueOutro (TR/EN)')
   ok(/partBridgeTop: 'DEVAMI'/.test(i18n) && /partBridgeTop: 'CONTINUES'/.test(i18n) && /partContinueTop: 'DEVAMI'/.test(i18n), 'köprü etiketleri TR+EN (eski partContinue alanı korundu)')
 }
 

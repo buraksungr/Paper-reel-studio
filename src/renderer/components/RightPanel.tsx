@@ -8,6 +8,7 @@ import { TEMPLATE_META, NEW_TEMPLATE_IDS, V16_TEMPLATE_IDS, defaultCountFor, isL
 import { COUNTRIES, resolveCountry } from '@shared/flags'
 import { clampCountryClues, countryCluesFor, countryTimingWarning, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from '@shared/countryClues'
 import { CONCEPT_TEXT_MAX, conceptLineEnabled, conceptSpeechText } from '@shared/concept'
+import { CTA_ALTERNATIVES_TR, defaultCtaText } from '@shared/quizCta'
 import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } from '@shared/anagram'
 import { derangement, isValidRightOrder } from '@shared/matching'
 /* v1.6.0: üç yeni şablonun doğrulama/üretim yardımcıları (editörde canlı denetim) */
@@ -913,6 +914,18 @@ const ScriptPanel: React.FC = () => {
           ? 'This is EXACTLY what the TTS host will read, in order — including the closing (outro) line. Edit any line; ↻ regenerates ONLY that clip. No subtitles are burned into the video.'
           : 'TTS sunucusunun OKUYACAĞI metinler, sırayla — kapanış (outro) anonsu dahil. İstediğiniz satırı düzenleyin; ↻ YALNIZCA o klibi yeniden üretir. Videoya altyazı basılmaz.'}
       </p>
+      <label className="label" style={{ marginTop: 10 }}>{en ? 'Shared Like & Follow card' : 'Ortak Beğen & Takip Et kartı'}</label>
+      <textarea
+        className="input"
+        rows={3}
+        value={st.settings.render.ctaMessage ?? items.find((it) => it.kind === 'cta')?.text ?? defaultCtaText(en ? 'en' : 'tr', en ? st.settings.channelEn : st.settings.channelTr)}
+        onChange={(e) => st.patchSettings({ render: { ctaMessage: e.target.value } })}
+        aria-label={en ? 'Shared CTA message' : 'Ortak CTA metni'}
+      />
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        <button className="btn small" onClick={() => st.patchSettings({ render: { ctaMessage: '' } })}>{en ? 'Restore default' : 'Varsayılana dön'}</button>
+        {!en ? CTA_ALTERNATIVES_TR.map((text) => <button key={text} className="btn small" onClick={() => st.patchSettings({ render: { ctaMessage: text } })}>{text}</button>) : null}
+      </div>
       {/* v1.5.3: SES KİLİDİ rozeti — tüm klipler + tüm parçalar aynı seste */}
       {lock && !st.settings.voice.sfxOnly ? (
         <div className="hint" style={{ marginTop: 2 }}>

@@ -9,5 +9,3 @@ export function flagSpokenCountry(item: Pick<FlagItem, 'code' | 'country' | 'cou
   // Unknown content must never fall back to its English display label in Turkish TTS.
   return canonical?.country ?? 'ülke'
 }
-
-export const FLAG_CTA_TEXT_TR = 'CluePaperTR hesabını takip edip videoyu beğenmeyi unutma!'

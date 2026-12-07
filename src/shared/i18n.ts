@@ -5,6 +5,7 @@
  */
 
 import { partLocativeTr } from './parts'
+import { defaultCtaText } from './quizCta'
 
 export type Language = 'tr' | 'en'
 
@@ -337,24 +338,18 @@ export function hostLines(lang?: string, channel?: string) {
      * 1. soruda, cevap açıklanmadan hemen önce — yalnızca BİR kez.
      * Kanal adı cümlenin içine doğal biçimde gömülür (@ işareti OKUNMAZ).
      */
-    cta: en
-      ? `If you enjoyed this, a like and follow would mean a lot to us.`
-      : 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏',
+    cta: defaultCtaText(en ? 'en' : 'tr', brand),
     /**
      * v1.4.0 Ünlü Tanı: video başında YALNIZCA kısa çağrı — ipucu okunmaz.
      * Kısa, doğal, kanal adıyla: "Sayfayı takip et ve videoyu beğen."
      */
-    clueCta: en
-      ? `Follow ${brand} and like this video!`
-      : `${brand} sayfasını takip et ve videoyu beğen!`,
+    clueCta: defaultCtaText(en ? 'en' : 'tr', brand),
     /** v1.4.0 Ünlü Tanı kapanışı: "Sen kaç tanesini bildin?" + yorumlara yönlendirme */
     clueOutro: en
       ? 'So, how many of them did you guess? Tell us in the comments!'
       : 'Sen kaç tanesini bildin? Yorumlarda bize yaz!',
     /** Bilgi Çarkı: ilk kelime açılmadan önce (yine tek sefer) */
-    passCta: en
-      ? `Before we reveal the first word, don't forget to like this video and follow ${brand}!`
-      : `İlk kelimeyi görmeden önce, videoyu beğenmeyi ve ${brand} hesabını takip etmeyi unutma!`,
+    passCta: defaultCtaText(en ? 'en' : 'tr', brand),
     /**
      * Kapanış (Outro) sunucu anonsu — v1.0.3: her şablonda kapanış ekranı
      * artık SESLENDİRİLİYOR ("NE KADAR BİLDİN?" ekranı sessiz değil).
@@ -395,11 +390,6 @@ export function hostLines(lang?: string, channel?: string) {
      * Konuşulan CTA cümlesiyle birebir aynı anlam — ekranda @ görünür,
      * seslendirmede @ okunmaz.
      */
-    ctaCardText: (cardChannel?: string) => {
-      const handle = (cardChannel ?? '').trim() || brand
-      return en
-        ? `If you enjoyed this, a like and follow @${handle} would mean a lot to us.`
-        : 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏'
-    }
+    ctaCardText: (cardChannel?: string) => defaultCtaText(en ? 'en' : 'tr', (cardChannel ?? '').trim() || brand)
   }
 }
