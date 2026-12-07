@@ -1,0 +1,42 @@
+# v1.6.4 görev ve ilerleme takibi
+
+> Yayın yok: aşağıdaki tüm maddeler, tüm verify kapıları, typecheck ve build başarılı olmadan sürüm numarası/tag/EXE/release yapılmayacak. Her madde tamamlanınca [x] işaretlenecek; her madde sonunda verify ve yeşil commit.
+
+## Ön kontroller
+- [x] (a) Sessiz cevap evresi ≤2 sn yalnızca Ülkeyi Bil'e uygulanıyor. `answer-window.test.mjs` doğruladı: Yanlış Hangisi? 2,60 sn, Mit mi Gerçek mi 2,40 sn, Çoktan Seçmeli 2,07 sn, Atasözü Tamamla 2,00 sn; Yanlış Hangisi? 5,2 sn cevap TTS klibi + 0,8 sn payla 6,0 sn pencere alıyor. Ülke-özel 2 sn politikası başka şablonlara taşmıyor. Verify yeşil.
+- [ ] (b) Ülkeyi Bil slow varsayılan 4 ipucu/varsayılan geri sayım ≤13,5 sn. 6 ipucu/5 sn uzatılmış ayarda uyarı göster. Ölç, uygula, doğrula.
+
+## 1. Ortak CTA varsayılanı ve ayar
+- [ ] TR varsayılan: “Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!”
+- [ ] EN varsayılan: “Before you see the answer, don't forget to like the video and follow @CluePaper!”
+- [ ] Ortak, ayarlanabilir metin ekran/TTS ile aynı; sıfırla, hazır alternatifler, özel kayıtlı metin korunumu (yalnızca düzenlenmemiş kullanıcıya varsayılanı uygula).
+- [ ] Uzun metin otomatik sığdırılsın; tüm şablonlar aynı CTA'yı kullansın, şablona özel sabit CTA kalmasın.
+- [ ] CTA süresi TTS + en çok 0,5 sn; SFX-only tahmini 3–4 sn.
+- [ ] Kanal telaffuz sözlüğü; başarısızsa handle TTS'den çıkar, görselde tut.
+- [ ] Verify yeşil ve commit.
+
+## 2. Cevap-kareleri kapısı
+- [ ] Her şablon için 3 öğeli CTA açık/kapalı, parçalı/parçasız timeline: her öğede cevap >0 kare; CTA ilk öğenin cevabından önce ve yalnız ilk parçada.
+- [ ] Yanlış Hangisi? 348/422 regresyonu.
+- [ ] Verify'a dahil, yeşil ve commit.
+
+## 3. CTA süresi ve geçiş kapıları
+- [ ] CTA süresi = TTS + ≤0,5 sn; SFX-only okuma süresi.
+- [ ] Geri sayım sonu → CTA boşluğu <0,3 sn.
+- [ ] Kalp rozeti → kart girişinde boşluk yok.
+- [ ] Verify yeşil ve commit.
+
+## 4. Görsel kanıt
+- [ ] Yanlış Hangisi?, Mit mi Gerçek mi, Ülkeyi Bil için sessiz örnek MP4 ve kare çıkarımı.
+- [ ] İlk cevap görünür, CTA cevaptan önce, yalnız ilk parçada, yeni kart metni taşmıyor: karelerle raporla.
+- [ ] Verify yeşil ve commit.
+
+## 5. Timeline/ses eşliği
+- [ ] insertCtaPhase önizleme ve MP4'te tek timeline'dan türetiliyor; sonraki cevap dahil audio klipleri senkron kayıyor: kod/test doğrulaması.
+- [ ] Eşleşmeyen şablon varsa “kısıtlı” olarak raporla; hiçbir cevap 0 kare değil.
+- [ ] Verify yeşil ve commit.
+
+## 6. Teslim
+- [ ] Tüm kapılar yeşil, typecheck/build başarılı olmadan sürüm/tag/EXE/release yapılmaz.
+- [ ] Yalnız tüm koşullar sağlanınca v1.6.4 sürümle, commit, tag, CI ve Windows EXE/release.
+- [ ] Aksi durumda yayınlama; Türkçe rapor: değişen kapılar/gerekçeler, ülke süreleri (önce/sonra ve varsayılan), kök nedenler, dosyalar, doğrulanamayanlar (özellikle TTS).
