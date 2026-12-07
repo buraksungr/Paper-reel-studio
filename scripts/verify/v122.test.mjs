@@ -426,10 +426,10 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.6.3', 'package.json 1.6.3')
-  ok(/APP_VERSION = '1\.6\.3'/.test(ver), 'version.ts 1.6.3 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.3/.test(ver), 'kurulum dosyası adı v1.6.3')
-  eq(M.APP_VERSION, '1.6.3', 'bundle APP_VERSION 1.6.3')
+  eq(pkg.version, '1.6.4', 'package.json 1.6.4')
+  ok(/APP_VERSION = '1\.6\.4'/.test(ver), 'version.ts 1.6.4 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.4/.test(ver), 'kurulum dosyası adı v1.6.4')
+  eq(M.APP_VERSION, '1.6.4', 'bundle APP_VERSION 1.6.4')
 }
 
 console.log(fail === 0 ? 'v122: PASS (v1.5.3 — ses kilidi + dil + geri sayım + köprü sesi)' : `v122: ${fail} FAIL`)

@@ -191,9 +191,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.6.3' && /APP_VERSION = '1\.6\.3'/.test(ver), 'sürüm 1.6.3')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.3/.test(ver), 'kurulum adı v1.6.3')
-  ok(M.APP_VERSION === '1.6.3', 'bundle APP_VERSION 1.6.3')
+  ok(pkg.version === '1.6.4' && /APP_VERSION = '1\.6\.4'/.test(ver), 'sürüm 1.6.4')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.4/.test(ver), 'kurulum adı v1.6.4')
+  ok(M.APP_VERSION === '1.6.4', 'bundle APP_VERSION 1.6.4')
   ok(/Paper Reel Studio v\$\{APP_VERSION\}/.test(read('src/main/index.ts')), 'pencere başlığında sürüm')
 }
 
