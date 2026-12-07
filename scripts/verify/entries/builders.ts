@@ -59,6 +59,7 @@ export {
 } from '../../../src/shared/countryFacts'
 export {
   COUNTRY_CLUE_MIN,
+  countryTimingWarning,
   COUNTRY_CLUE_MAX,
   COUNTRY_CLUE_DEFAULT,
   COUNTRY_CLUE_MIN_SECONDS,

@@ -4,7 +4,7 @@
 
 ## Ön kontroller
 - [x] (a) Sessiz cevap evresi ≤2 sn yalnızca Ülkeyi Bil'e uygulanıyor. `answer-window.test.mjs` doğruladı: Yanlış Hangisi? 2,60 sn, Mit mi Gerçek mi 2,40 sn, Çoktan Seçmeli 2,07 sn, Atasözü Tamamla 2,00 sn; Yanlış Hangisi? 5,2 sn cevap TTS klibi + 0,8 sn payla 6,0 sn pencere alıyor. Ülke-özel 2 sn politikası başka şablonlara taşmıyor. Verify yeşil.
-- [ ] (b) Ülkeyi Bil slow varsayılan 4 ipucu/varsayılan geri sayım ≤13,5 sn. 6 ipucu/5 sn uzatılmış ayarda uyarı göster. Ölç, uygula, doğrula.
+- [x] (b) Ölçüm: 4 ipucu/5 sn varsayılanında fast 8,60 sn, balanced 9,37 sn, slow 10,40 sn (≤13,5); 6 ipucu/5 sn'de slow 14,00 sn. `countryTimingWarning` ve Sağ Panel uyarısı 6+ ipucu ve ≥5 sn sayaçta gösterilir; 14 sn kapısı değişmeden kalır. `v126.test.mjs` varsayılan süre ve uyarı koşulunu doğrular; verify yeşil.
 
 ## 1. Ortak CTA varsayılanı ve ayar
 - [ ] TR varsayılan: “Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!”

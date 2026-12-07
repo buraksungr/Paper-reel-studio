@@ -298,6 +298,12 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
   ok(storeSource.includes("en ? String(r?.countryEn ?? r?.country ?? '') : String(r?.country ?? '')"), 'TTS TR modunda yalnız ülkenin Türkçe alanını seçer')
   ok(storeSource.includes('en ? `Answer: ${spokenCountry}.` : `Cevap: ${spokenCountry}.`'), 'kısa ülke cevabı taşıyıcı cümle kullanır')
   const item = { id: 'fl1', code: 'jp', country: 'Japonya', countryEn: 'Japan' }
+  const defaultSlow = M.buildFlagTimeline({ title: 'ÜLKEYİ BİL', items: [item] }, { render: M.sanitizeRender({ fps: FPS, tempo: 'slow' }) })
+  const defaultItem = defaultSlow.items[0]
+  const defaultCore = (defaultItem.end - defaultItem.start - (defaultItem.ctaEnd - defaultItem.ctaStart)) / FPS
+  ok(defaultCore <= 13.5, `varsayılan slow (4 ipucu/varsayılan sayaç) ≤ 13.5 sn (${defaultCore.toFixed(2)} sn)`)
+  ok(!M.countryTimingWarning(4, 5), 'varsayılan 4 ipucu için uzatılmış-süre uyarısı yok')
+  ok(M.countryTimingWarning(6, 5), '6 ipucu + 5 sn geri sayımda uzatılmış-süre uyarısı var')
   for (const tempo of ['fast', 'balanced', 'slow']) {
     for (const count of [3, 4, 5, 6]) {
       for (const countdownSeconds of [5, 8]) {

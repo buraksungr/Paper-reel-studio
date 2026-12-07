@@ -6,7 +6,7 @@ import type { ClueEffect, CrosswordClue, PassaparolaRound, QuizQuestion } from '
 import { audioMapFor, rawSlotFor, useStudio, voiceItemsFor } from '../store'
 import { TEMPLATE_META, NEW_TEMPLATE_IDS, V16_TEMPLATE_IDS, defaultCountFor, isLocalTemplate } from '@shared/templateMeta'
 import { COUNTRIES, resolveCountry } from '@shared/flags'
-import { clampCountryClues, countryCluesFor, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from '@shared/countryClues'
+import { clampCountryClues, countryCluesFor, countryTimingWarning, COUNTRY_CLUE_MAX, COUNTRY_CLUE_MIN } from '@shared/countryClues'
 import { CONCEPT_TEXT_MAX, conceptLineEnabled, conceptSpeechText } from '@shared/concept'
 import { isValidAnagramWord, scrambleWord, trUpperWord, categoryLeaksAnswer } from '@shared/anagram'
 import { derangement, isValidRightOrder } from '@shared/matching'
@@ -617,6 +617,13 @@ export const RightPanel: React.FC = () => {
                 </button>
               ))}
             </div>
+            {countryTimingWarning(settings.render.countryClues, settings.render.countdownSeconds) ? (
+              <p className="clip-missing" role="status">
+                {en
+                  ? 'Extended timing selected: six clues with a five-second countdown can use nearly the full 14-second question budget.'
+                  : 'Uzatılmış süre seçildi: altı ipucu ve beş saniyelik geri sayım, 14 saniyelik soru bütçesinin neredeyse tamamını kullanabilir.'}
+              </p>
+            ) : null}
             <p className="hint">
               {en
                 ? template === 'map'

@@ -797,3 +797,8 @@ export function countryClueStamps(
   const end = Math.max(win.start + 1, win.end - Math.round(tailSeconds * rate))
   return countryClueStampFrames(win.start, end, count, fps, 0)
 }
+
+/** Advisory shown for deliberately extended clue/countdown settings. */
+export function countryTimingWarning(clueCount: unknown, countdownSeconds: unknown): boolean {
+  return clampCountryClues(clueCount) >= 6 && Math.max(0, Number(countdownSeconds) || 0) >= 5
+}
