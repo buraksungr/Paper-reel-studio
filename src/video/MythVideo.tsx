@@ -61,7 +61,7 @@ export const MythVideo: React.FC<MythVideoProps> = ({ content, theme, render, vo
       revealAccentSfxFor={({ entry: e }) => mythVerdictSfx(e?.verdict)}
       revealAccentDelaySeconds={MYTH_VERDICT_DELAY_SECONDS}
       answerVoiceDelaySeconds={MYTH_VERDICT_DELAY_SECONDS * 2}
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.mythDone : T.mythStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.mythDone : T.mythStatus)}
       body={(ctx) => <MythBody ctx={ctx} T={T} lang={lang} />}
     />
   )
@@ -74,7 +74,7 @@ const MythBody: React.FC<{ ctx: SimpleFrameContext<MythItem>; T: Record<string, 
   const claim = String(entry?.claim ?? '')
   const verdict = entry?.verdict === 'myth' ? 'myth' : 'true'
   const note = String(entry?.note ?? '')
-  const revealed = phase === 'reveal' || phase === 'cta'
+  const revealed = phase === 'reveal'
 
   const cardIn = spring({ frame: frame - item.start, fps, config: { damping: 18, mass: 0.8 } })
   // DAMGA: büyükten küçüğe iner, hafif döner, oturduğunda titrer (baskı hissi)

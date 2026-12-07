@@ -83,7 +83,7 @@ export const MapVideo: React.FC<MapVideoProps> = ({ content, theme, render, voic
       bodyId="map"
       promptSfx="paper.wav"
       revealAccentSfx="shutter.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.mapDone : T.mapStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.mapDone : T.mapStatus)}
       body={(ctx) => <MapBody ctx={ctx} T={T} content={content} render={render} voice={voice} lang={lang} />}
     />
   )

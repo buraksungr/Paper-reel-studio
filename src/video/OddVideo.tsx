@@ -50,7 +50,7 @@ export const OddVideo: React.FC<OddVideoProps> = ({ content, theme, render, voic
       bodyId="odd"
       promptSfx="slide.wav"
       revealAccentSfx="shutter.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.oddDone : T.oddStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.oddDone : T.oddStatus)}
       body={(ctx) => <OddBody ctx={ctx} T={T} />}
     />
   )
@@ -68,7 +68,7 @@ const OddBody: React.FC<{ ctx: SimpleFrameContext<OddItem>; T: Record<string, st
   const words = Array.isArray(entry?.words) ? entry.words.map((w) => String(w ?? '')) : []
   const oddIndex = Math.max(0, Math.min(3, Number(entry?.oddIndex ?? 0)))
   const group = String(entry?.group ?? '')
-  const revealed = phase === 'reveal' || phase === 'cta'
+  const revealed = phase === 'reveal'
 
   const groupIn = revealed ? spring({ frame: frame - item.revealStart, fps, delay: Math.round(0.5 * fps), config: { damping: 15, mass: 0.7 } }) : 0
 

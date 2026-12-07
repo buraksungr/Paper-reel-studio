@@ -27,9 +27,9 @@
 - [x] Verify yeşil ve commit adayı.
 
 ## 4. Görsel kanıt
-- [ ] Yanlış Hangisi?, Mit mi Gerçek mi, Ülkeyi Bil için sessiz örnek MP4 ve kare çıkarımı.
-- [ ] İlk cevap görünür, CTA cevaptan önce, yalnız ilk parçada, yeni kart metni taşmıyor: karelerle raporla.
-- [ ] Verify yeşil ve commit.
+- [x] Üç sessiz MP4 üretildi, ffprobe video-only doğruladı; kareler çıkarıldı. `artifacts/v1.6.4/visual-proof/evidence.md`.
+- [x] Yanlış Hangisi?, Mit mi Gerçek mi, Ülkeyi Bil kart/cevap kareleri görsel olarak incelendi; cevaplar görünür, CTA cevaptan önce, metin taşmıyor. Yanlış Hangisi? part 2 MP4/karede CTA yok ve cevap var.
+- [x] `visual-evidence.test.mjs` kanıt MP4'lerini ve kareleri verify'da doğrular.
 
 ## 5. Timeline/ses eşliği
 - [ ] insertCtaPhase önizleme ve MP4'te tek timeline'dan türetiliyor; sonraki cevap dahil audio klipleri senkron kayıyor: kod/test doğrulaması.

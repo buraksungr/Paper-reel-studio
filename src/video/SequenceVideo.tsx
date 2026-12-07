@@ -61,7 +61,7 @@ export const SequenceVideo: React.FC<SequenceVideoProps> = ({ content, theme, re
       bodyId="sequence"
       promptSfx="pencil.wav"
       revealAccentSfx="correct.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.sequenceDone : T.sequenceStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.sequenceDone : T.sequenceStatus)}
       body={(ctx) => <SequenceBody ctx={ctx} T={T} />}
     />
   )
@@ -73,7 +73,7 @@ const SequenceBody: React.FC<{ ctx: SimpleFrameContext<SequenceItem>; T: Record<
   const { entry, item, phase, countdownProgress } = ctx
   const numbers = asArray<unknown>(entry?.numbers).map((n) => Number(n)).filter((n) => Number.isFinite(n))
   const answer = Number(entry?.answer ?? 0)
-  const revealed = phase === 'reveal' || phase === 'cta'
+  const revealed = phase === 'reveal'
   const greenOn = phase === 'reveal'
 
   const rowIn = spring({ frame: frame - item.start, fps, config: { damping: 18, mass: 0.8 } })

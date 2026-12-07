@@ -84,7 +84,7 @@ export const FlagVideo: React.FC<FlagVideoProps> = ({ content, theme, render, vo
       bodyId="flag"
       promptSfx="paper.wav"
       revealAccentSfx="shutter.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.flagDone : T.flagStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.flagDone : T.flagStatus)}
       body={(ctx) => <FlagBody ctx={ctx} T={T} content={content} render={render} voice={voice} lang={lang} />}
     />
   )

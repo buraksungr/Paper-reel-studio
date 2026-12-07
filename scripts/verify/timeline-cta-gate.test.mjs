@@ -54,6 +54,7 @@ for (const [name, build, content] of cases) {
 const directCards = new Set(['quiz','crossword','duel','order','clue','passaparola'])
 for (const [name] of cases) {
   const source = directCards.has(name) ? fs.readFileSync(path.resolve(`src/video/${({quiz:'Quiz',crossword:'Crossword',duel:'Duel',order:'Order',clue:'Clue',passaparola:'Passaparola'})[name]}Video.tsx`), 'utf8') : fs.readFileSync(path.resolve(`src/video/${({falseone:'FalseOne',myth:'Myth',proverb:'Proverb',odd:'Odd',anagram:'Anagram',match:'Match',flag:'Flag',sequence:'Sequence',map:'Map'})[name]}Video.tsx`), 'utf8')
+  assert.ok(!source.includes("phase === 'reveal' || phase === 'cta'"), `${name}: CTA never enables answer visuals early`)
   if (directCards.has(name)) assert.ok(/<CtaCard[^>]*startFrame=\{(?:item|activeItem)\.ctaStart\}/s.test(source), `${name}: card starts at CTA frame`)
   else assert.ok(source.includes('<SimpleFrame') && fs.readFileSync(path.resolve('src/video/components/SimpleFrame.tsx'), 'utf8').includes('startFrame={item.ctaStart}'), `${name}: shared card starts at CTA frame`)
   if (name === 'quiz') assert.ok(source.includes("phase !== 'cta'"), 'quiz badge hides exactly as CTA card phase begins')

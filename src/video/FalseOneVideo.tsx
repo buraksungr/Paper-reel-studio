@@ -70,7 +70,7 @@ export const FalseOneVideo: React.FC<FalseOneVideoProps> = ({ content, theme, re
       bodyId="falseone"
       promptSfx="paper.wav"
       revealAccentSfx="myth-false.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.falseOneDone : T.falseOneStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.falseOneDone : T.falseOneStatus)}
       body={(ctx) => <FalseOneBody ctx={ctx} T={T} />}
     />
   )

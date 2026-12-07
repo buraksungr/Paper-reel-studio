@@ -51,7 +51,7 @@ export const ProverbVideo: React.FC<ProverbVideoProps> = ({ content, theme, rend
       bodyId="proverb"
       promptSfx="paper.wav"
       revealAccentSfx="letter.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.proverbDone : T.proverbStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.proverbDone : T.proverbStatus)}
       body={(ctx) => <ProverbBody ctx={ctx} T={T} />}
     />
   )
@@ -76,10 +76,10 @@ const ProverbBody: React.FC<{ ctx: SimpleFrameContext<ProverbItem>; T: Record<st
   const windowFrames = Math.max(1, countdownEndOf(item) - item.countdownStart)
   const step = staggerStep(fps, Math.max(1, letters.length), windowFrames)
   const openCount =
-    phase === 'reveal' || phase === 'cta'
+    phase === 'reveal'
       ? letters.length
       : Math.max(0, Math.min(letters.length, Math.floor((frame - item.countdownStart) / Math.max(1, step))))
-  const done = phase === 'reveal' || phase === 'cta'
+  const done = phase === 'reveal'
   const cardIn = spring({ frame: frame - item.start, fps, config: { damping: 18, mass: 0.8 } })
 
   return (

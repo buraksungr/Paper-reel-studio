@@ -55,7 +55,7 @@ export const MatchVideo: React.FC<MatchVideoProps> = ({ content, theme, render, 
       bodyId="match"
       promptSfx="paper.wav"
       revealAccentSfx="pencil.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.matchDone : T.matchStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.matchDone : T.matchStatus)}
       body={(ctx) => <MatchBody ctx={ctx} T={T} />}
     />
   )
@@ -76,7 +76,7 @@ const MatchBody: React.FC<{ ctx: SimpleFrameContext<MatchItem>; T: Record<string
   const pairs = Array.isArray(entry?.pairs) ? entry.pairs.slice(0, 4) : []
   const category = String(entry?.category ?? '')
   const order = isValidRightOrder(entry?.rightOrder, pairs.length) ? (entry.rightOrder as number[]) : derangement(pairs.length || 4)
-  const revealed = phase === 'reveal' || phase === 'cta'
+  const revealed = phase === 'reveal'
 
   const chipIn = spring({ frame: frame - item.start, fps, config: { damping: 17, mass: 0.7 } })
   // çizgiler SIRAYLA çizilir: her çift cevap penceresinin bir diliminde tamamlanır

@@ -52,7 +52,7 @@ export const AnagramVideo: React.FC<AnagramVideoProps> = ({ content, theme, rend
       bodyId="anagram"
       promptSfx="slide.wav"
       revealAccentSfx="letter.wav"
-      statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.anagramDone : T.anagramStatus)}
+      statusText={(phase) => (phase === 'reveal' ? T.anagramDone : T.anagramStatus)}
       body={(ctx) => <AnagramBody ctx={ctx} T={T} />}
     />
   )
@@ -89,7 +89,7 @@ const AnagramBody: React.FC<{ ctx: SimpleFrameContext<AnagramItem>; T: Record<st
   const word = [...String(entry?.word ?? '').toLocaleUpperCase('tr-TR')]
   const scrambled = [...String(entry?.scrambled ?? '').toLocaleUpperCase('tr-TR')]
   const category = String(entry?.category ?? '')
-  const revealed = phase === 'reveal' || phase === 'cta'
+  const revealed = phase === 'reveal'
   const targets = targetIndexFor(scrambled, word)
   const rowW = Math.max(1, scrambled.length) * (TILE_W + TILE_GAP) - TILE_GAP
 
