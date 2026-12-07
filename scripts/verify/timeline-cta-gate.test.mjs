@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
+import fs from 'node:fs'
 const dir = process.env.VERIFY_DIR ?? path.resolve('.verify')
 const M = await import(pathToFileURL(path.join(dir, 'builders.mjs')).href)
 const opts = { render: M.DEFAULT_RENDER }
@@ -34,7 +35,30 @@ for (const [name, build, content] of cases) {
     assert.equal(ctas.length, expectCta ? 1 : 0, `${name}/${mode}: CTA count`)
     if (expectCta) assert.equal(ctas[0].index, 0, `${name}/${mode}: CTA only first item`)
   }
-  console.log(`✓ ${name}: three-item answer windows and CTA placement across unpartitioned/part1/part2`)
+  const ctaKey = { quiz:'q1-cta', crossword:'c1-cta', duel:'d1-cta', order:'o1-cta', clue:'k1-cta', passaparola:'p1-cta', proverb:'pv1-cta', myth:'my1-cta', odd:'od1-cta', anagram:'an1-cta', match:'ma1-cta', flag:'fl1-cta', sequence:'sq1-cta', map:'mp1-cta', falseone:'fo1-cta' }[name]
+  const withTts = { ...content, audio: { [ctaKey]: { kind:'cta', file:'cta.wav', durationSeconds:4.2 } } }
+  const spokenTimeline = build(withTts, opts)
+  const first = spokenTimeline.items[0]
+  const cardFrames = first.ctaEnd - first.ctaStart
+  const voiceFrames = Math.round(4.2 * spokenTimeline.fps)
+  assert.ok(cardFrames >= voiceFrames && cardFrames - voiceFrames <= Math.round(0.5 * spokenTimeline.fps), `${name}: CTA TTS window + <=0.5s tail`)
+  assert.equal(M.countdownEndOf(first), first.ctaStart, `${name}: no empty countdown-to-CTA frames`)
+  const silentFirst = build(content, opts).items[0]
+  const silentCardSeconds = (silentFirst.ctaEnd - silentFirst.ctaStart) / spokenTimeline.fps
+  assert.ok(silentCardSeconds >= 3 && silentCardSeconds <= 4, `${name}: SFX-only CTA estimate is 3–4 seconds`)
+  console.log(`✓ ${name}: three-item answer windows, CTA placement and TTS timing across unpartitioned/part1/part2`)
+}
+
+// Heart badge and card share the same CTA phase boundary: card mounts on ctaStart,
+// while the CTA badge is shown/hidden from that same phase (zero-frame handoff).
+const directCards = new Set(['quiz','crossword','duel','order','clue','passaparola'])
+for (const [name] of cases) {
+  const source = directCards.has(name) ? fs.readFileSync(path.resolve(`src/video/${({quiz:'Quiz',crossword:'Crossword',duel:'Duel',order:'Order',clue:'Clue',passaparola:'Passaparola'})[name]}Video.tsx`), 'utf8') : fs.readFileSync(path.resolve(`src/video/${({falseone:'FalseOne',myth:'Myth',proverb:'Proverb',odd:'Odd',anagram:'Anagram',match:'Match',flag:'Flag',sequence:'Sequence',map:'Map'})[name]}Video.tsx`), 'utf8')
+  if (directCards.has(name)) assert.ok(/<CtaCard[^>]*startFrame=\{(?:item|activeItem)\.ctaStart\}/s.test(source), `${name}: card starts at CTA frame`)
+  else assert.ok(source.includes('<SimpleFrame') && fs.readFileSync(path.resolve('src/video/components/SimpleFrame.tsx'), 'utf8').includes('startFrame={item.ctaStart}'), `${name}: shared card starts at CTA frame`)
+  if (name === 'quiz') assert.ok(source.includes("phase !== 'cta'"), 'quiz badge hides exactly as CTA card phase begins')
+  else if (directCards.has(name)) assert.ok(source.includes("iconOnly={phase === 'cta'}"), `${name}: heart badge shares CTA phase`)
+  else assert.ok(fs.readFileSync(path.resolve('src/video/components/SimpleFrame.tsx'), 'utf8').includes("iconOnly={phase === 'cta'}"), `${name}: shared heart badge uses CTA phase`)
 }
 
 // Historical Yanlış Hangisi? regression: CTA used to consume the reveal and the item ended at frame 422.

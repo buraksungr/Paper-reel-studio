@@ -21,10 +21,10 @@
 - [x] Verify'a dahil ve yeşil; commit adayı.
 
 ## 3. CTA süresi ve geçiş kapıları
-- [ ] CTA süresi = TTS + ≤0,5 sn; SFX-only okuma süresi.
-- [ ] Geri sayım sonu → CTA boşluğu <0,3 sn.
-- [ ] Kalp rozeti → kart girişinde boşluk yok.
-- [ ] Verify yeşil ve commit.
+- [x] `timeline-cta-gate.test.mjs` tüm 15 şablonda 4,2 sn TTS klibi + ≤0,5 sn CTA tail'i ve SFX-only 3–4 sn penceresini ölçer.
+- [x] Geri sayım sonu `countdownEndOf(item) === ctaStart`; boş bekleme 0 kare (<0,3 sn).
+- [x] 15 şablon için kartın CTA start frame'de monte edildiği ve kalp rozetinin aynı CTA fazına geçtiği kod kapısı.
+- [x] Verify yeşil ve commit adayı.
 
 ## 4. Görsel kanıt
 - [ ] Yanlış Hangisi?, Mit mi Gerçek mi, Ülkeyi Bil için sessiz örnek MP4 ve kare çıkarımı.
