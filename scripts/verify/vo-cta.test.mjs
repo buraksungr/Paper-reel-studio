@@ -52,7 +52,7 @@ for (const lang of ['tr', 'en']) {
     ok(ctas[0]?.key.endsWith('1-cta'), `${lang}/${tpl}: CTA 1. soruda`, ctas[0]?.key)
     // Pasaparola kendi CTA cümlesini kullanır ("İlk kelimeyi görmeden önce…")
     // v1.4.2: Ünlü Tanı kısa başlangıç çağrısını kullanır; ipucu KONUŞULMAZ
-    eq(ctas[0]?.text, tpl === 'passaparola' ? H.passCta : tpl === 'clue' ? H.clueCta : H.cta, `${lang}/${tpl}: CTA metni`)
+    eq(ctas[0]?.text, tpl === 'quiz' ? M.QUIZ_CTA_DEFAULT : tpl === 'passaparola' ? H.passCta : tpl === 'clue' ? H.clueCta : H.cta, `${lang}/${tpl}: CTA metni`)
     const qn = items.filter((i) => i.kind === 'question').length
     const an = items.filter((i) => i.kind === 'answer').length
     ok(
@@ -135,23 +135,19 @@ const withCta = (content, key) => ({
 
 {
   const plain = M.buildQuizTimeline(M.SAMPLE_QUIZ, opts)
-  const withAudio = M.buildQuizTimeline(withCta(M.SAMPLE_QUIZ, 'q1-cta'), opts)
+  const withAudioContent = withCta(M.SAMPLE_QUIZ, 'q1-cta')
+  withAudioContent.audio['q1-answer'] = { kind: 'answer', file: 'audio/q1-answer.wav', durationSeconds: 3.6 }
+  const withAudio = M.buildQuizTimeline(withAudioContent, opts)
   const p0 = plain.items[0]
   const w0 = withAudio.items[0]
-  // v1.0.5: CTA ara ekranı seslendirmesiz modda DA görünür — klip yoksa
-  // sabit ~2.9 sn'lik pencere açılır (yumuşak animasyon + geçiş efekti).
-  ok(
-    p0.ctaStart !== undefined && p0.ctaEnd - p0.ctaStart === Math.round(2.45 * fps),
-    'v1.0.5: CTA kliği yoksa sabit ~2.9 sn CTA penceresi açılır'
-  )
-  eq(plain.totalFrames, M.buildQuizTimeline(M.SAMPLE_QUIZ, opts).totalFrames, 'CTA yokken süre değişmez')
-  ok(w0.ctaStart !== undefined && w0.ctaEnd !== undefined, 'CTA kliği varsa faz açılır')
-  eq(w0.ctaStart, w0.revealStart + (w0.end - w0.revealStart - (w0.ctaEnd - w0.ctaStart)), 'CTA ilk cevap sonrasında başlar')
-  ok(w0.ctaEnd - w0.ctaStart >= 2 * fps && w0.ctaEnd - w0.ctaStart <= 2.5 * fps, 'CTA süresi 2–2.5 sn bandında')
-  ok(w0.ctaStart >= w0.revealStart, 'cevap CTA başlamadan önce açılır')
+  // Quiz CTA now occupies the pre-answer phase and reserves enough time for the full text/audio.
+  ok(p0.ctaStart === p0.revealStart && p0.ctaEnd - p0.ctaStart > Math.round(2.45 * fps), 'quiz without TTS estimates readable time for the long default CTA')
+  eq(plain.totalFrames, M.buildQuizTimeline(M.SAMPLE_QUIZ, opts).totalFrames, 'CTA timeline is deterministic')
+  ok(w0.ctaStart === w0.revealStart && w0.ctaEnd - w0.ctaStart === Math.round((ctaSeconds + 0.1) * fps), 'quiz CTA precedes answer and uses full TTS duration plus short tail')
+  const answerFrames = w0.end - w0.ctaEnd
+  eq(answerFrames, Math.max(Math.round(M.DEFAULT_RENDER.revealSeconds * fps), Math.round((3.6 + 0.8) * fps)), 'answer clip begins after CTA and keeps its own full reveal window')
   eq(withAudio.items[1].ctaStart, undefined, '2. soruda CTA YOK')
-  eq(withAudio.totalFrames - plain.totalFrames, (w0.ctaEnd - w0.ctaStart) - (p0.ctaEnd - p0.ctaStart), 'CTA gerçek klip süresine göre toplamı uzatır')
-  ok(M.countdownEndOf(w0) === w0.revealStart, 'countdownEndOf → cevap başlangıcı')
+  eq(M.countdownEndOf(w0), w0.revealStart, 'countdown ends at CTA overlay on the question screen')
   ok(M.countdownEndOf(withAudio.items[1]) === withAudio.items[1].revealStart, 'countdownEndOf (CTA yok) → reveal')
 }
 
@@ -227,8 +223,16 @@ for (const st of [
   eq(cta.text, 'Bizi takip edin!', 'script override: CTA satırı da düzenlenebilir')
   const a2 = items.find((i) => i.key === 'q2-answer')
   ok(a2.text.length > 0 && a2.text !== 'q2-answer', 'script override: boş düzenleme otomatik metne döner')
+  const defaultQuiz = M.voiceItemsFor(baseState('tr')).find((i) => i.key === 'q1-cta')
+  eq(defaultQuiz.text, M.QUIZ_CTA_DEFAULT, 'Quiz CTA uses the exact default copy')
+  const editedQuiz = M.voiceItemsFor({ ...baseState('tr'), scriptByTemplate: { quiz: { 'q1-cta': 'Kendi CTA metnim.' } } }).find((i) => i.key === 'q1-cta')
+  eq(editedQuiz.text, 'Kendi CTA metnim.', 'manually edited Quiz CTA is the exact TTS text')
+  const emptyQuiz = M.voiceItemsFor({ ...baseState('tr'), scriptByTemplate: { quiz: { 'q1-cta': '   ' } }, quiz: { ...M.SAMPLE_QUIZ, ctaMessage: '' } }).find((i) => i.key === 'q1-cta')
+  eq(emptyQuiz.text, M.QUIZ_CTA_DEFAULT, 'empty Quiz CTA falls back to exact default')
+  const persistedQuiz = M.voiceItemsFor({ ...baseState('tr'), quiz: { ...M.SAMPLE_QUIZ, ctaMessage: 'Saved CTA text.' } }).find((i) => i.key === 'q1-cta')
+  eq(persistedQuiz.text, 'Saved CTA text.', 'saved Quiz CTA persists through regenerated content / app state')
   const untouched = M.voiceItemsFor(baseState('tr')).find((i) => i.key === 'q1-question')
-  ok(untouched.text.includes('A:'), 'script override: diğer şablonlar/durumlar etkilenmez')
+  ok(untouched.text.includes('A:'), 'script override: other template/question behavior remains')
   const otherTpl = M.voiceItemsFor({ ...st, template: 'duel' })
   ok(!otherTpl.some((i) => i.text === 'Elle yazılmış soru metni.'), 'script override: şablonlar arası sızma yok')
 }
@@ -395,8 +399,8 @@ eq(M.hostLines('tr').duelChoices('Ahmet', 'Gündüz'), 'Ahmet mi, yoksa Gündüz
 eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 'TR sunucu: düello kalıbı (ı/e uyumu)')
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
-eq(M.APP_VERSION, '1.6.2', 'sürüm etiketi 1.6.2')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.2', 'kurulum dosyası adı 1.6.2')
+eq(M.APP_VERSION, '1.6.3', 'sürüm etiketi 1.6.3')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.3', 'kurulum dosyası adı 1.6.3')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {
@@ -412,13 +416,19 @@ eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.2', 'kurulum dosyası ad�
   ok(!/iconOnly[^]*BEĞEN & TAKİP ET/.test(badge), 'Badge: rozet içinde "BEĞEN & TAKİP ET" yazısı yok')
   for (const v of VIDEOS) {
     const src = read(`src/video/${v}Video.tsx`)
-    ok(/iconOnly=\{phase === 'cta'\}/.test(src), `${v}: CTA fazında rozet yalnızca kalp`)
+    if (v === 'Quiz') ok(src.includes("{phase !== 'cta' ? <Movable id=\"badge\"") && !src.includes('iconOnly={phase === \'cta\'}'), 'Quiz: CTA sırasında arka plan rozeti gizlenir; kart içi ikonlar tek kalır')
+    else ok(/iconOnly=\{phase === 'cta'\}/.test(src), `${v}: CTA fazında rozet yalnızca kalp`)
   }
 
   // b) CTA kart metni tek kaynaktan (i18n) gelir — konuşulan cümleyle ayrışmaz
   const ctaCard = read('src/video/components/CtaCard.tsx')
-  ok(/hostLines\(/.test(ctaCard) && /ctaCardText\(/.test(ctaCard), 'CtaCard: metni i18n hostLines’tan alıyor')
-  ok(!/hesabımızı takip etmeyi unutmayın/.test(ctaCard), 'CtaCard: eski uzun CTA cümlesi kalıntısı yok')
+  ok(/hostLines\(/.test(ctaCard) && /ctaCardText\(/.test(ctaCard), 'CtaCard: default/non-Quiz metinleri mevcut kaynakla çalışıyor')
+  ok(ctaCard.includes('BEĞEN & TAKİP ET') && ctaCard.includes('QUIZ_CTA_HANDLE') && ctaCard.includes('textOverride'), 'Quiz variant restores fixed historic header/handle with editable message')
+  const quizVideo = read('src/video/QuizVideo.tsx')
+  ok(quizVideo.includes('variant="quiz"') && quizVideo.includes('resolveQuizCtaText(content.ctaMessage)'), 'Quiz preview and MP4 use the same saved/editable CTA copy')
+  ok(quizVideo.includes('const answerStart = item.ctaEnd ?? item.revealStart') && quizVideo.includes('<Sequence from={answerStart}'), 'Quiz answer audio/animation begins only after CTA ends')
+  const rightPanel = read('src/renderer/components/RightPanel.tsx')
+  ok(rightPanel.includes("it.kind === 'cta' && st.template !== 'quiz'"), 'Quiz CTA editor has no alternatives menu; other templates retain their controls')
 
   // c) Kapanış (outro) sesi 8 şablonda da monte + mikste
   for (const v of VIDEOS) {

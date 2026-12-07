@@ -42,7 +42,8 @@ const EPS = 0.06 // kare yuvarlama payı (30fps'te ~2 kare)
   ok(tq.items.length >= 3, 'quiz örnek en az 3 soru')
   for (const it of tq.items) {
     const promptSec = (it.countdownStart - it.start) / fps
-    const revealSec = (Math.min(it.end, it.ctaStart ?? it.end) - it.revealStart) / fps
+    const answerStart = it.ctaEnd ?? it.revealStart
+    const revealSec = (it.end - answerStart) / fps
     ok(promptSec <= 2.2 + EPS, `sfx-only soru beklemesi ≤ 2.2 sn (bulunan ${promptSec.toFixed(2)})`)
     ok(promptSec >= 1.1 - EPS, `sfx-only soru beklemesi ≥ 1.1 sn (bulunan ${promptSec.toFixed(2)})`)
     ok(revealSec <= 2.2 + EPS, `sfx-only cevap ekranı ≤ 2.2 sn (bulunan ${revealSec.toFixed(2)})`)
@@ -51,12 +52,13 @@ const EPS = 0.06 // kare yuvarlama payı (30fps'te ~2 kare)
   // intro kartı 1.6–1.9 sn
   const introSec = tq.introFrames / fps
   ok(introSec >= 1.6 - EPS && introSec <= 1.9 + EPS, `intro 1.6–1.9 sn (bulunan ${introSec.toFixed(2)})`)
-  // CTA ekranı 2.3–2.6 sn (klipsiz → CTA_FALLBACK 2.45)
+  // Quiz CTA uses a text-length estimate in SFX-only mode; it must fit the full default sentence.
   const cta = tq.items.find((i) => i.ctaStart !== undefined && i.ctaEnd !== undefined)
   ok(!!cta, 'CTA penceresi mevcut')
   if (cta) {
     const ctaSec = (cta.ctaEnd - cta.ctaStart) / fps
-    ok(ctaSec >= 2.3 - EPS && ctaSec <= 2.6 + EPS, `CTA 2.3–2.6 sn (bulunan ${ctaSec.toFixed(2)})`)
+    ok(cta.ctaStart === cta.revealStart && ctaSec > 2.6, `Quiz CTA pre-answer readable window (bulunan ${ctaSec.toFixed(2)} sn)`)
+    ok(cta.ctaEnd < cta.end, 'Quiz CTA completes before answer reveal ends')
   }
   // Düello da aynı sıkı pencerelerde
   const td = M.buildDuelTimeline(noAudio(M.SAMPLE_DUEL), opt('balanced'))

@@ -11,6 +11,7 @@ import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from 
 import { duelWinner } from './duelBalance'
 import { clampCountryClues, countryIntroFrames, countryQuestionPhases } from './countryClues'
 import { conceptClipSeconds, conceptExtraFrames } from './concept'
+import { estimateQuizCtaSeconds, resolveQuizCtaText } from './quizCta'
 import type {
   CrosswordClue,
   CrosswordContent,
@@ -159,6 +160,16 @@ function ctaFrames(content: unknown, prefix: string, fps: number, tf = 1): numbe
   return clampFrames(desired, Math.round(2 * fps), Math.round(2.5 * fps))
 }
 
+/** Quiz's full-message card uses its complete TTS duration, not the legacy 2.5s cap. */
+function quizCtaFrames(content: unknown, fps: number, tf: number): number {
+  const rec = asRecord(content)
+  const audio = asRecord(rec.audio) as Record<string, SyncedAudio>
+  const spokenFrames = audioFrames(audio['q1-cta'], fps)
+  if (spokenFrames > 0) return spokenFrames + Math.round(0.1 * fps)
+  const text = resolveQuizCtaText(undefined, asString(rec.ctaMessage))
+  return Math.round(estimateQuizCtaSeconds(text) * tf * fps)
+}
+
 /** Kapanış (outro) sunucu anonsunun `content.audio` anahtarı. */
 export const OUTRO_AUDIO_KEY = 'outro'
 
@@ -278,11 +289,13 @@ export function buildQuizTimeline(
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
     // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
-    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? quizCtaFrames(content, fps, tf) : 0
     const revealStart = countdownStart + countdown
-    const ctaStart = cta > 0 ? revealStart + reveal : undefined
+    // Quiz CTA covers the question immediately before answer reveal; the answer waits for the full card/audio window.
+    const ctaStart = cta > 0 ? revealStart : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const end = ctaEnd ?? revealStart + reveal
+    const answerStart = ctaEnd ?? revealStart
+    const end = answerStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })

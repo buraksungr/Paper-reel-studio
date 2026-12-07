@@ -27,6 +27,7 @@ import { prepareCrossword } from '@shared/puzzle'
 import { numberToEnglish, numberToTurkish } from '@shared/numberWords'
 import { generateFlagItems, resolveCountry } from '@shared/flags'
 import { flagSpokenCountry, FLAG_CTA_TEXT_TR } from '@shared/flagSpeech'
+import { resolveQuizCtaText } from '@shared/quizCta'
 /* v1.6.0 — üç yeni şablonun ÜRETİCİLERİ (hepsi yerel: API/internet YOK, ₺0) */
 import { generateSequenceItems } from '@shared/sequence'
 import { generateMapItems } from '@shared/mapGame'
@@ -452,7 +453,7 @@ export function voiceItemsFor(
       const opts = asArray<QuizOption>(q?.options)
       const readOptions = opts.map((o, j) => `${LETTERS[j] ?? String(j + 1)}: ${o?.text ?? ''}.`).join(' ')
       push(`${base}-question`, 'question', `${q?.question ?? ''} ${readOptions}`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
+      if (i === 0) push(`${base}-cta`, 'cta', resolveQuizCtaText(state.scriptByTemplate?.quiz?.['q1-cta'], state.quiz?.ctaMessage))
       const correct = opts.find((o) => o?.correct)
       // v1.0.3: cevap YALNIZCA BİR KEZ okunur — `explanation` cevabı
       // tekrar ediyorsa ("Cevap: 7 gram") ASLA eklenmez.
@@ -1111,7 +1112,7 @@ export const useStudio = create<StudioState>((set, get) => ({
       .catch(() => undefined)
   },
 
-  setQuiz: (quiz) => set(bumpPatch('quiz', { quiz })),
+  setQuiz: (quiz) => set((s) => bumpPatch('quiz', { quiz: { ...quiz, ctaMessage: quiz.ctaMessage ?? s.quiz.ctaMessage } })(s)),
   setCrossword: (crossword) => set(bumpPatch('crossword', { crossword })),
   setDuel: (duel) => set(bumpPatch('duel', { duel })),
   setOrder: (order) => set(bumpPatch('order', { order })),
@@ -1232,12 +1233,24 @@ export const useStudio = create<StudioState>((set, get) => ({
       const cur = { ...(s.scriptByTemplate[s.template] ?? {}) }
       if (text.trim()) cur[key] = text
       else delete cur[key]
-      return { scriptByTemplate: { ...s.scriptByTemplate, [s.template]: cur } }
+      const patch: Partial<StudioState> = { scriptByTemplate: { ...s.scriptByTemplate, [s.template]: cur } }
+      if (s.template === 'quiz' && key === 'q1-cta') {
+        const clean = text.replace(/\s+/g, ' ').trim()
+        const audio = { ...(s.quiz.audio ?? {}) }
+        if (audio['q1-cta']?.text !== clean) delete audio['q1-cta']
+        patch.quiz = { ...s.quiz, ctaMessage: clean, audio }
+      }
+      return patch
     }),
   resetScript: () =>
     set((s) => {
       const next = { ...s.scriptByTemplate }
       delete next[s.template]
+      if (s.template === 'quiz') {
+        const audio = { ...(s.quiz.audio ?? {}) }
+        delete audio['q1-cta']
+        return { scriptByTemplate: next, quiz: { ...s.quiz, ctaMessage: '', audio } }
+      }
       return { scriptByTemplate: next }
     }),
   setSafeZone: (safeZone) => set({ safeZone }),

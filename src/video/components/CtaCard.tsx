@@ -2,6 +2,7 @@ import React from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { COLORS } from '@shared/theme'
 import { hostLines } from '@shared/i18n'
+import { QUIZ_CTA_HANDLE } from '@shared/quizCta'
 import type { VoiceSettings } from '@shared/types'
 import { resolveSfxFiles, sfxVolumeFor } from '@shared/sfx'
 import { display, sans, FULL_CANVAS_TRANSFORM } from '../styles'
@@ -25,6 +26,8 @@ export interface CtaCardProps {
   voice?: VoiceSettings
   /** Template-scoped copy override; leaves every other template's CTA unchanged. */
   textOverride?: string
+  /** Restored historic card styling/copy for Quiz only. */
+  variant?: 'default' | 'quiz'
 }
 
 /** Kalp (Beğen) ikonu — retro baskı rozeti */
@@ -97,10 +100,12 @@ const FollowIcon: React.FC<{ size: number; pop: number }> = ({ size, pop }) => (
  * pürüzsüzce açılır, ctaEnd'te (sunucu cümleyi bitirir bitirmez) kapanır ve
  * hemen ardından cevap açıklanır. 2. ve sonraki sorularda ASLA görünmez.
  */
-export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, endFrame, voice, textOverride }) => {
+export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, endFrame, voice, textOverride, variant = 'default' }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const en = lang === 'en'
+  const quizCard = variant === 'quiz'
+  const cardHandle = quizCard ? QUIZ_CTA_HANDLE : channel
 
   const enter = spring({
     frame: frame - startFrame,
@@ -187,7 +192,7 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
             padding: '8px 22px'
           }}
         >
-          {en ? 'LIKE & FOLLOW' : 'BEĞEN & TAKİP ET'}
+          {quizCard ? 'BEĞEN & TAKİP ET' : en ? 'LIKE & FOLLOW' : 'BEĞEN & TAKİP ET'}
         </div>
 
         {/* ikonlar */}
@@ -215,7 +220,7 @@ export const CtaCard: React.FC<CtaCardProps> = ({ lang, channel, startFrame, end
             letterSpacing: '0.02em'
           }}
         >
-          @{channel}
+          @{cardHandle}
         </div>
       </div>
       </AbsoluteFill>

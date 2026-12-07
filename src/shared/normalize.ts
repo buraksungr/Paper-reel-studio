@@ -237,6 +237,7 @@ export function normalizeQuizContent(raw: unknown): QuizProjectContent {
       })
       .slice(0, 8),
     ...introMeta(c),
+    ctaMessage: typeof c.ctaMessage === 'string' ? c.ctaMessage : undefined,
     audio: audioMap(c.audio)
   }
 }

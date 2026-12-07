@@ -824,11 +824,11 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 /* ---------- 10) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
-  eq(pkg.version, '1.6.2', 'package.json 1.6.2')
-  eq(M.APP_VERSION, '1.6.2', 'bundle APP_VERSION 1.6.2')
-  ok(/APP_VERSION = '1\.6\.2'/.test(read('src/shared/version.ts')), 'version.ts 1.6.2')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.2/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.2')
-  eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.2', 'INSTALLER_BASENAME v1.6.2')
+  eq(pkg.version, '1.6.3', 'package.json 1.6.3')
+  eq(M.APP_VERSION, '1.6.3', 'bundle APP_VERSION 1.6.3')
+  ok(/APP_VERSION = '1\.6\.3'/.test(read('src/shared/version.ts')), 'version.ts 1.6.3')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.3/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.3')
+  eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.3', 'INSTALLER_BASENAME v1.6.3')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v125.test.mjs'), 'workflow v125 kapısını koşuyor')
   ok(wf.includes('v124.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')

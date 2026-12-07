@@ -1007,7 +1007,7 @@ const ScriptPanel: React.FC = () => {
                   {isBusy ? '…' : isReady ? '↻' : en ? '↻ Refresh clip' : '↻ Bu klibi yenile'}
                 </button>
               </div>
-              {it.kind === 'cta' ? (
+              {it.kind === 'cta' && st.template !== 'quiz' ? (
                 <label className="hint" style={{ display: 'block', margin: '6px 0' }}>
                   {en ? 'Ready CTA alternatives' : 'Hazır CTA alternatifleri'}
                   <select

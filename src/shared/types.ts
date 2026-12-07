@@ -575,6 +575,8 @@ export interface IntroMeta {
 export interface QuizProjectContent extends QuizContent, IntroMeta {
   /** içerik üretiminde kullanılan kategori */
   topic?: string
+  /** Quiz-only pre-answer CTA copy; persisted so preview and MP4 use the edited transcript line. */
+  ctaMessage?: string
   audio?: Record<string, SyncedAudio>
 }
 

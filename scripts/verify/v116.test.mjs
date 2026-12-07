@@ -177,9 +177,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.6.2' && /APP_VERSION = '1\.6\.2'/.test(ver), 'sürüm 1.6.2')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.2/.test(ver), 'kurulum adı v1.6.2')
-  ok(M.APP_VERSION === '1.6.2', 'bundle APP_VERSION 1.6.2')
+  ok(pkg.version === '1.6.3' && /APP_VERSION = '1\.6\.3'/.test(ver), 'sürüm 1.6.3')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.3/.test(ver), 'kurulum adı v1.6.3')
+  ok(M.APP_VERSION === '1.6.3', 'bundle APP_VERSION 1.6.3')
 }
 
 console.log(fail === 0 ? 'V116 OK' : `V116 FAIL (${fail})`)

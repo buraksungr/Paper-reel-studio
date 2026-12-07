@@ -23,6 +23,7 @@ import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
 import { partBridgeText } from '@shared/i18n'
 import { partBridgeSpeechText, partFinalAsk } from '@shared/parts'
+import { resolveQuizCtaText } from '@shared/quizCta'
 import { OPTION_LETTERS, quizCorrectIndex, wrapBalanced } from './helpers'
 
 export interface QuizVideoProps {
@@ -65,7 +66,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
 
   const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
-    : frame < item.countdownStart ? 'prompt' : frame < item.revealStart ? 'countdown' : item.ctaStart !== undefined && frame < (item.ctaEnd ?? item.end) ? 'cta' : 'reveal'
+    : frame < item.countdownStart ? 'prompt' : frame < item.revealStart ? 'countdown' : item.ctaStart !== undefined && frame >= item.ctaStart && frame < (item.ctaEnd ?? item.end) ? 'cta' : 'reveal'
 
   const correctIndex = quizCorrectIndex(question)
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
@@ -107,7 +108,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
 
   if (!item) return <PaperBackground background={theme.background} />
 
-  const revealProgress = interpolate(frame, [item.revealStart, item.revealStart + 16], [0, 1], {
+  const answerStart = item.ctaEnd ?? item.revealStart
+  const revealProgress = interpolate(frame, [answerStart, answerStart + 16], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp'
   })
@@ -204,26 +206,25 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
         </Movable>
 
         {/* geri sayım rozeti — sağ üst köşe (Reels üst barı ile sağ ray arasında) */}
-        <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
+        {phase !== 'cta' ? <Movable id="badge" layout={layout} style={{ position: 'absolute', right: 44, top: 176 }}>
           <RedBadge
-            value={phase === 'countdown' ? String(secondsLeft) : phase === 'cta' ? T.ctaBadge : phase === 'reveal' ? '✓' : '…'}
-            iconOnly={phase === 'cta'}
-            label={phase === 'cta' ? T.ctaChip : phase === 'reveal' ? T.badgeDone : T.badgeTime}
+            value={phase === 'countdown' ? String(secondsLeft) : phase === 'reveal' ? '✓' : '…'}
+            label={phase === 'reveal' ? T.badgeDone : T.badgeTime}
             size={190}
             rotate={-8}
             pop={phase === 'countdown' && item ? 1 - ((countdownEndOf(item) - frame) % fps) / fps : 0}
           />
-        </Movable>
+        </Movable> : null}
 
         {/* CTA ara ekranı — yalnızca 1. soruda, cevap açıklanmadan hemen önce;
             süre CTA ses klibine birebir senkron (ctaStart → ctaEnd) */}
         {phase === 'cta' && item?.ctaStart !== undefined && item?.ctaEnd !== undefined ? (
-          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} />
+          <CtaCard lang={lang} channel={brand} startFrame={item.ctaStart} endFrame={item.ctaEnd} voice={voice} variant="quiz" textOverride={resolveQuizCtaText(content.ctaMessage)} />
         ) : null}
       </AbsoluteFill>
 
       {/* durum şeridi */}
-      <Movable
+      {phase !== 'cta' ? <Movable
         id="status"
         layout={layout}
         style={{
@@ -250,9 +251,9 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
             backgroundColor: COLORS.white
           }}
         >
-          {phase === 'prompt' ? T.quizChip : phase === 'countdown' ? T.countdown : phase === 'cta' ? T.ctaChip : T.correctAnswer}
+          {phase === 'prompt' ? T.quizChip : phase === 'countdown' ? T.countdown : T.correctAnswer}
         </div>
-      </Movable>
+      </Movable> : null}
 
       <Sequence from={item.start} layout="none" durationInFrames={item.countdownStart - item.start}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-question`]} volume={voice.enabled ? voice.volume : 0} />
@@ -267,11 +268,11 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
           <VoiceClip audio={content.audio?.['q1-cta']} volume={voice.enabled ? voice.volume : 0} />
         </Sequence>
       ) : null}
-      <Sequence from={item.revealStart} layout="none" durationInFrames={item.end - item.revealStart}>
+      <Sequence from={answerStart} layout="none" durationInFrames={item.end - answerStart}>
         <VoiceClip audio={content.audio?.[`q${activeIndex + 1}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
       <CountdownTicks start={item.countdownStart} seconds={countdownSeconds} fps={fps} voice={voice} />
-      <RevealSfx revealStart={item.revealStart} voice={voice} />
+      <RevealSfx revealStart={answerStart} voice={voice} />
     </PaperBackground>
   )
 }

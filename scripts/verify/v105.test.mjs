@@ -84,9 +84,9 @@ console.log('— 1) Sadece SFX modu —')
 
   // CTA ses klibi YOKKEN de çizelgede (maddeler 3 ile ortak kapı)
   ok(it.ctaStart !== undefined && it.ctaEnd !== undefined, 'CTA penceresi klipler olmadan tanımlı')
-  ok(it.ctaEnd - it.ctaStart >= 2 * FPS && it.ctaEnd - it.ctaStart <= 2.5 * FPS, 'CTA 2–2.5 sn bandında')
-  ok(it.ctaStart >= it.revealStart, 'CTA cevap açıldıktan sonra')
-  ok(it.revealStart < it.ctaStart, 'cevap CTA’dan önce açıklanır')
+  ok(it.ctaStart === it.revealStart && it.ctaEnd - it.ctaStart > 2.5 * FPS, 'Quiz CTA kartı cevap öncesi tam mesajı okuyacak kadar sürer')
+  ok(it.ctaEnd < it.end, 'Quiz CTA, ilk cevabın açıklanmasından önce tamamlanır')
+  ok(it.end - it.ctaEnd >= Math.round(1.7 * FPS), 'Quiz cevap ekranı CTA sonrasında kendi süresini korur')
 
   // MP4 miksi: seslendirme kapalı, SFX açık → efektler VAR, TTS YOK
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prs-v105-'))
