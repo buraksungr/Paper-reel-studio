@@ -4,8 +4,8 @@
  *
  * Doğrulanan kurallar:
  *  1) Çoktan seçmeli: soru + TÜM şıklar okunur ("…? A: … B: …").
- *  2) CTA yalnızca 1. soruda (kabuk oyununda videonun en başında) üretilir;
- *     2. ve sonraki sorularda ASLA tekrarlanmaz.
+ *  2) CTA yalnızca 1. soruda üretilir; 2. ve sonraki sorularda ASLA
+ *     tekrarlanmaz.
  *  3) Zaman çizelgesi CTA fazını gerçek klip süresinden hesaplar; cevap
  *     açıklaması CTA bittikten sonra başlar (kesme/üst üste binme yok).
  *  4) TR/EN dil modu hem metinleri hem Edge ses eşlemesini değiştirir.
@@ -32,9 +32,7 @@ const baseState = (language) => ({
   crossword: { ...M.SAMPLE_CROSSWORD, audio: {} },
   duel: { ...M.SAMPLE_DUEL, audio: {} },
   order: { ...M.SAMPLE_ORDER, audio: {} },
-  shell: { ...M.SAMPLE_SHELL, audio: {} },
   clue: { ...M.SAMPLE_CLUE, audio: {} },
-  arrowword: { ...M.SAMPLE_ARROWWORD, audio: {} },
   passaparola: { ...M.SAMPLE_PASSAPAROLA, audio: {} }
 })
 
@@ -45,7 +43,7 @@ const H_EN = M.hostLines('en')
 /* ---------------- 1) host ağzı + tek seferlik CTA ---------------- */
 for (const lang of ['tr', 'en']) {
   const H = lang === 'en' ? H_EN : H_TR
-  for (const tpl of ['quiz', 'crossword', 'duel', 'order', 'clue', 'arrowword', 'passaparola']) {
+  for (const tpl of ['quiz', 'crossword', 'duel', 'order', 'clue', 'passaparola']) {
     const st = baseState(lang)
     st.template = tpl
     const items = M.voiceItemsFor(st)
@@ -104,14 +102,6 @@ for (const lang of ['tr', 'en']) {
   const dAns = duelItems.find((i) => i.key === 'd1-answer')
   ok(dAns.text.startsWith(H.duelAnswer), `${lang}/duel: cevap sunucu girişiyle`, dAns.text.slice(0, 44) + '…')
 
-  // çengel bulmaca: ipucu + "Cevap: …" anonsu
-  const arrowItems = M.voiceItemsFor({ ...baseState(lang), template: 'arrowword' })
-  const aw1 = arrowItems.find((i) => i.key === 'a1-question')
-  eq(aw1.text, M.SAMPLE_ARROWWORD.entries[0].clue, `${lang}/arrowword: ipucu okunuyor`)
-  const awAns = arrowItems.find((i) => i.key === 'a1-answer')
-  ok(awAns.text.startsWith(H.arrowAnswer) && awAns.text.includes(M.SAMPLE_ARROWWORD.entries[0].answer), `${lang}/arrowword: cevap anonsu`, awAns.text)
-  eq(arrowItems.filter((i) => i.kind === 'cta').length, 1, `${lang}/arrowword: tek CTA`)
-
   // v1.4.2 pasaparola: harf duyurusu KONUŞULMAZ — yalnız tanım + cevap kelimesi
   const passItems = M.voiceItemsFor({ ...baseState(lang), template: 'passaparola' })
   const p1 = passItems.find((i) => i.key === 'p1-question')
@@ -133,27 +123,6 @@ for (const lang of ['tr', 'en']) {
   eq(passCtas[0].key, 'p1-cta', `${lang}/passaparola: CTA anahtarı`)
   eq(passCtas[0].text, H.passCta, `${lang}/passaparola: CTA metni`)
 
-  // kabuk: CTA 1. turun karıştırması bitip cevap AÇILMADAN hemen önce — tek kez
-  const shellItems = M.voiceItemsFor({ ...baseState(lang), template: 'shell' })
-  const shellCta = shellItems.filter((i) => i.kind === 'cta')
-  eq(shellCta.length, 1, `${lang}/shell: tek CTA`)
-  eq(shellCta[0].key, 's1-cta', `${lang}/shell: CTA anahtarı`)
-  eq(shellCta[0].text, H.cta, `${lang}/shell: CTA metni (standart beğen/takip cümlesi)`)
-  // v1.5.5: ilk satır artık kavram şeridi olabilir → ilk İÇERİK satırı sorudur
-  eq(
-    shellItems.filter((i) => i.kind !== 'concept')[0].kind,
-    'question',
-    `${lang}/shell: ilk içerik satırı soru (CTA artık intro'da değil)`
-  )
-  const shellQ = shellItems.find((i) => i.key === 's1-question')
-  eq(shellQ.text, H.shellAsk, `${lang}/shell: konum adlı soru kalıbı`)
-  ok(!/[123]\. bardak|cup [123]/i.test(shellItems.map((i) => i.text).join(' ')), `${lang}/shell: numaralı bardak ifadesi YOK`)
-  // cevap: kazanan konum tek gerçeklik kaynağından (slots.indexOf(ballCup))
-  const win = M.shellWinningSlot(M.SAMPLE_SHELL.rounds[0])
-  const shellA = shellItems.find((i) => i.key === 's1-answer')
-  eq(shellA.text, H.shellAnswerAt(win), `${lang}/shell: cevap = kazanan konum (${win})`)
-  if (lang === 'tr') ok(/Sol|Orta|Sağ/.test(shellA.text), `${lang}/shell: cevap konum adı içeriyor`, shellA.text)
-  else ok(/left|middle|right/i.test(shellA.text), `${lang}/shell: cevap konum adı içeriyor`, shellA.text)
 }
 
 /* --------- 2) zaman çizelgesi CTA fazını klipten hesaplar --------- */
@@ -191,7 +160,6 @@ for (const [name, builder, sample, key] of [
   ['duel', M.buildDuelTimeline, M.SAMPLE_DUEL, 'd1-cta'],
   ['order', M.buildOrderTimeline, M.SAMPLE_ORDER, 'o1-cta'],
   ['clue', M.buildClueTimeline, M.SAMPLE_CLUE, 'k1-cta'],
-  ['arrowword', M.buildArrowwordTimeline, M.SAMPLE_ARROWWORD, 'a1-cta'],
   ['passaparola', M.buildPassaparolaTimeline, M.SAMPLE_PASSAPAROLA, 'p1-cta']
 ]) {
   const t = builder(withCta(sample, key), opts)
@@ -200,23 +168,6 @@ for (const [name, builder, sample, key] of [
   eq(it.revealStart, it.ctaEnd, `${name}: reveal CTA’dan sonra`)
   eq(t.items[1]?.ctaStart, undefined, `${name}: 2. öğede CTA yok`)
   eq(t.introCtaFrames, 0, `${name}: intro CTA’sı yok`)
-}
-
-{
-  const plain = M.buildShellTimeline(M.SAMPLE_SHELL, opts)
-  const withAudio = M.buildShellTimeline(withCta(M.SAMPLE_SHELL, 's1-cta'), opts)
-  eq(plain.introCtaFrames, 0, 'shell: intro CTA kaldırıldı (ara ekran 1. turda)')
-  eq(withAudio.introCtaFrames, 0, 'shell: intro CTA her zaman 0')
-  ok(
-    plain.items[0].ctaStart !== undefined && plain.items[0].ctaEnd - plain.items[0].ctaStart === Math.round(2.45 * fps),
-    'shell v1.0.5: CTA kliği yoksa 1. turda sabit ~2.9 sn ara ekran'
-  )
-  ok(withAudio.items[0].ctaStart !== undefined && withAudio.items[0].ctaEnd > withAudio.items[0].ctaStart, 'shell: 1. turda CTA fazı var')
-  eq(withAudio.items[0].ctaStart, plain.items[0].countdownStart + Math.round(M.DEFAULT_RENDER.countdownSeconds * fps), 'shell: CTA geri sayım bitince başlar (karıştırma sonrası)')
-  eq(withAudio.items[0].ctaEnd - withAudio.items[0].ctaStart, Math.round(ctaSeconds * fps) + Math.round(0.25 * fps), 'shell: ara ekran süresi = gerçek CTA klibi')
-  eq(withAudio.items[0].revealStart, withAudio.items[0].ctaEnd, 'shell: cevap CTA kartı kapanır kapanmaz açıklanır')
-  eq(withAudio.items[1]?.ctaStart, undefined, 'shell: 2. turda CTA YOK')
-  eq(withAudio.totalFrames - plain.totalFrames, withAudio.items[0].revealStart - plain.items[0].revealStart, 'shell: toplam süre CTA kadar uzar')
 }
 
 /* ------------------- 3) bozuk/eksik veri dayanıklılığı ------------------- */
@@ -228,13 +179,11 @@ const garbage = [
   { audio: { 'q1-cta': { durationSeconds: -3 } } },
   { audio: { 'q1-cta': { durationSeconds: NaN } } },
   { audio: { 'q1-cta': { durationSeconds: 9999 } } },
-  { rounds: null, audio: { 's1-cta': { durationSeconds: 2 } } }
 ]
 for (const g of garbage) {
   for (const [name, fn] of [
     ['quiz', M.buildQuizTimeline], ['duel', M.buildDuelTimeline], ['order', M.buildOrderTimeline],
-    ['shell', M.buildShellTimeline], ['clue', M.buildClueTimeline],
-    ['arrowword', M.buildArrowwordTimeline], ['passaparola', M.buildPassaparolaTimeline],
+    ['clue', M.buildClueTimeline], ['passaparola', M.buildPassaparolaTimeline],
     ['crossword', (c, o) => { const p = M.prepareCrossword(c); return M.buildCrosswordTimeline({ ...c, clues: p.clues }, o) }]
   ]) {
     try {
@@ -377,9 +326,7 @@ for (const st of [
     ['crossword', (c, o) => { const p = M.prepareCrossword(c); return M.buildCrosswordTimeline({ ...c, clues: p.clues }, o) }, M.SAMPLE_CROSSWORD],
     ['duel', M.buildDuelTimeline, M.SAMPLE_DUEL],
     ['order', M.buildOrderTimeline, M.SAMPLE_ORDER],
-    ['shell', M.buildShellTimeline, M.SAMPLE_SHELL],
     ['clue', M.buildClueTimeline, M.SAMPLE_CLUE],
-    ['arrowword', M.buildArrowwordTimeline, M.SAMPLE_ARROWWORD],
     ['passaparola', M.buildPassaparolaTimeline, M.SAMPLE_PASSAPAROLA]
   ]
   for (const [name, build, sample] of builders) {
@@ -421,29 +368,22 @@ eq(M.channelFor('tr', 'BenimKanalim'), 'BenimKanalim', 'özel TR kanal adı')
 eq(M.channelFor('en', '   '), 'CluePaper', 'boş özel ad → varsayılan')
 eq(M.labels('en').questionNo, 'QUESTION', 'EN etiket: QUESTION')
 eq(M.labels('tr').questionNo, 'SORU', 'TR etiket: SORU')
-eq(M.labels('en').shellTitle, 'WHICH CUP HAS THE BALL?', 'EN kabuk başlığı')
-eq(M.labels('tr').speedFast, 'ÇOK HIZLI', 'TR hız etiketi')
-eq(M.labels('en').speedFast, 'ULTRA FAST', 'EN hız etiketi')
 eq(Object.keys(M.labels('tr')).length, Object.keys(M.labels('en')).length, 'TR/EN etiket anahtarları eşit')
+/* v1.6.0: kaldırılan altı şablonun etiket/sunucu metinleri SÖZLÜKTEN de silindi */
+for (const gone of ['shellFormat', 'shellTitle', 'shellPosLeft', 'arrowFormat', 'arrowPage', 'arrowClue', 'mathFormat', 'rankFormat', 'wordleFormat', 'sudokuFormat', 'emptyShell', 'emptyMath', 'emptyRank', 'emptyWordle', 'emptySudoku']) {
+  ok(!(gone in M.labels('tr')), `TR etiketlerinde ${gone} yok (şablon kaldırıldı)`)
+  ok(!(gone in M.labels('en')), `EN etiketlerinde ${gone} yok (şablon kaldırıldı)`)
+}
+for (const gone of ['shellAsk', 'shellAnswerAt', 'arrowAnswer', 'rankDirectionVoice', 'wordleAsk', 'wordleAnswer']) {
+  ok(!(gone in M.hostLines('tr')), `TR sunucu metinlerinde ${gone} yok (şablon kaldırıldı)`)
+}
 eq(M.labels('tr').celebFormat, 'ÜNLÜYÜ TANI', 'TR: Ünlüyü Tanı kendi şablonu')
 eq(M.labels('en').celebFormat, 'WHO IS THIS?', 'EN: Who Is This? kendi şablonu')
-eq(M.labels('tr').arrowFormat, 'ÇENGEL BULMACA', 'TR: çengel bulmaca etiketi')
-eq(M.labels('en').arrowFormat, 'ARROWWORD', 'EN: arrowword etiketi')
 eq(M.labels('tr').passFormat, 'BİLGİ ÇARKI', 'TR: Bilgi Çarkı etiketi (Pasaparola adı kalktı)')
 eq(M.labels('en').passFormat, 'QUIZ WHEEL', 'EN: Quiz Wheel etiketi')
 ok(!Object.values(M.labels('tr')).some((v) => /pasaparola/i.test(v)), 'TR etiketlerinde Pasaparola kalıntısı yok')
 ok(!Object.values(M.labels('en')).some((v) => /pasaparola/i.test(v)), 'EN etiketlerinde Pasaparola kalıntısı yok')
 ok(!Object.values(M.hostLines('tr')).some((v) => typeof v === 'string' && /pasaparola/i.test(v)), 'TR sunucu metinlerinde Pasaparola yok')
-eq(M.labels('tr').shellPosLeft, 'SOL', 'TR: SOL etiketi')
-eq(M.labels('tr').shellPosMiddle, 'ORTA', 'TR: ORTA etiketi')
-eq(M.labels('tr').shellPosRight, 'SAĞ', 'TR: SAĞ etiketi')
-eq(M.labels('en').shellPosLeft, 'LEFT', 'EN: LEFT etiketi')
-eq(M.labels('en').shellPosMiddle, 'MIDDLE', 'EN: MIDDLE etiketi')
-eq(M.labels('en').shellPosRight, 'RIGHT', 'EN: RIGHT etiketi')
-eq(M.hostLines('tr').shellAsk, 'Top hangi bardakta? Sol mu, orta mı, sağ mı?', 'TR sunucu: shell soru kalıbı')
-eq(M.hostLines('en').shellAsk, 'Which cup hides the ball? Left, middle, or right?', 'EN sunucu: shell soru kalıbı')
-eq(M.hostLines('tr').shellAnswerAt(1), 'Doğru cevap: Orta bardak!', 'TR sunucu: orta cevabı')
-eq(M.hostLines('en').shellAnswerAt(2), 'The ball is under the right cup!', 'EN sunucu: sağ cevabı')
 eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!', 'TR: CTA ara ekran kartı metni')
 eq(M.hostLines('en').ctaCardText('CluePaper'), "Before we reveal the answer, don't forget to like this video and follow @CluePaper!", 'EN: CTA ara ekran kartı metni')
 eq(M.hostLines('tr').passStartsWith('B'), 'B harfiyle başlar', 'TR sunucu: harf yönlendirmesi')
@@ -454,14 +394,13 @@ eq(M.hostLines('tr').duelChoices('Ahmet', 'Gündüz'), 'Ahmet mi, yoksa Gündüz
 eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 'TR sunucu: düello kalıbı (ı/e uyumu)')
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
-ok(M.hostLines('tr').arrowAnswer.length > 0 && M.hostLines('en').arrowAnswer.length > 0, 'sunucu: çengel cevap girişi')
 eq(M.APP_VERSION, '1.6.0', 'sürüm etiketi 1.6.0')
 eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.0', 'kurulum dosyası adı 1.6.0')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {
   const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
-  const VIDEOS = ['Quiz', 'Crossword', 'Duel', 'Order', 'Clue', 'Arrowword', 'Passaparola', 'Shell']
+  const VIDEOS = ['Quiz', 'Crossword', 'Duel', 'Order', 'Clue', 'Passaparola']
 
   // a) CTA kırmızı dairesel rozeti: YALNIZCA ortalanmış kalp (yazı taşması yok)
   const badge = read('src/video/components/Badge.tsx')

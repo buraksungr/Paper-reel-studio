@@ -14,7 +14,7 @@
  *   4) Hata raporu: bulunan/tanınan/yok sayılan başlıklar + beklenen sütunlar
  *      (tek başına "tanınan başlık yok" YASAK).
  *   5) Örnek şablon: 14 şablonda sampleCsvFor gidiş-dönüşü (parse → build →
- *      aynı şablon, accepted>0); shell null (yerel üretim).
+ *      aynı şablon, accepted>0); kaldırılan şablonlar null döner.
  *   6) Regresyon: v1.3.0 davranışları (düello sayı sütunları, çark harf
  *      sezgisi, bulmaca yön, tanınmayan → null) bozulmadı.
  *   7) SÜRÜM 1.6.0 her yerde.
@@ -206,7 +206,7 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 
 /* ---------- 6) ÖRNEK ŞABLON İNDİR (kabul kriteri 5) ---------- */
 {
-  const supported = ['quiz', 'crossword', 'arrowword', 'duel', 'order', 'passaparola', 'clue', 'proverb', 'myth', 'odd', 'math', 'anagram', 'match', 'flag']
+  const supported = ['quiz', 'crossword', 'duel', 'order', 'passaparola', 'clue', 'proverb', 'myth', 'odd', 'anagram', 'match', 'flag', 'sequence', 'map', 'falseone']
   for (const t of supported) {
     const smp = M.sampleCsvFor(t)
     ok(smp && smp.text.startsWith('\uFEFF'), `${t}: örnek CSV BOM ile başlar (Türkçe Excel)`)
@@ -218,7 +218,15 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
     const doc = M.IMPORT_COLUMN_DOC[t]
     ok(doc && doc.required.length > 0 && doc.optional.length > 0, `${t}: sütun belgesi (zorunlu+opsiyonel) var`)
   }
-  eq(M.sampleCsvFor('shell'), null, 'Bardakta Top örneği yok (yerel üretim)')
+  // v1.6.0: kaldırılan şablonların örnek dosyası YOK (null → bilgi toast'ı)
+  for (const gone of ['shell', 'arrowword', 'math', 'rank', 'wordle', 'sudoku']) {
+    eq(M.sampleCsvFor(gone), null, `${gone}: örnek dosya yok (şablon kaldırıldı)`)
+  }
+  // eski bir dosya "Şablon: Bardakta Top" dediğinde SEZGİYE DÜŞMEZ, net uyarı verir
+  const removedFile = [['Şablon', 'Soru', 'Cevap'], ['Bardakta Top', 'a?', 'b']]
+  eq(M.buildFromRows(removedFile, { current: 'quiz', titleFallback: '' }), null, 'kaldırılan şablon dosyası içe aktarılmaz')
+  ok(M.importFailureReport(removedFile, 'quiz').includes('Bu şablon v1.6.0\'da kaldırıldı'), 'kaldırılan şablon: net uyarı metni')
+  ok(M.importFailureReport(removedFile, 'quiz').includes('Bardakta Top'), 'kaldırılan şablon: adı mesajda geçiyor')
 }
 
 /* ---------- 7) REGRESYON: v1.3.0 davranışları ---------- */
@@ -242,9 +250,7 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
   // tanınmayan sütunlar → null
   eq(M.buildFromRows([['x'], ['y']], { current: 'quiz', titleFallback: '' }), null, 'tanınmayan sütunlar → null')
 
-  // v119 ithalat regresyonları: math cevabı denetlenir, flag koddan
-  const mathBad = M.buildFromRows([['İşlem', 'Cevap'], ['100 − 40', '999']], { current: 'quiz', titleFallback: '' })
-  eq(mathBad, null, 'math: yanlış cevaplı tek satır → null (kabul edilmez)')
+  // v119 ithalat regresyonları: flag koddan çözülür
   const flagOk = M.buildFromRows([['Kod'], ['tr'], ['jp']], { current: 'flag', titleFallback: '' })
   eq(flagOk?.accepted, 2, 'flag: kod sütunu regresyonu')
 }

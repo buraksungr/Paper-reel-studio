@@ -163,7 +163,7 @@ for (const lang of ['tr', 'en']) {
   const cv = read('src/video/ClueVideo.tsx')
   ok(/partLabel=\{content\.partLabel\}/.test(cv), 'ClueVideo: BÖLÜM rozeti TopicCard üzerinde')
   ok(/finish=\{content\.partNext !== true\}/.test(cv) && /partBridgeText/.test(cv), 'ClueVideo: köprü kapanışı (mühür yok, DEVAMI BÖLÜM i/N rozeti)')
-  for (const f of ['QuizVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'ShellVideo', 'ArrowwordVideo', 'PassaparolaVideo']) {
+  for (const f of ['QuizVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'PassaparolaVideo']) {
     const v = read(`src/video/${f}.tsx`)
     ok(/finish=\{content\.partNext !== true\}/.test(v), `${f}: köprü parçada outro mührü çalmaz`)
     ok(/partBridgeText/.test(v) || /partBridgeTop/.test(v), `${f}: DEVAMI BÖLÜM i/N rozeti`)

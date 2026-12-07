@@ -15,7 +15,6 @@ import { runValidationLayer } from '@shared/contentPipeline'
 import { extractItems } from '@shared/contentItems'
 import { generateTextRouted } from './providerAdapters'
 import { normalizeAnswer } from '@shared/puzzle'
-import { SHELL_DIFFICULTY_PLAN } from '@shared/shell'
 import { normalizeContent } from '@shared/normalize'
 import { TEMPLATE_META } from '@shared/templateMeta'
 
@@ -61,18 +60,6 @@ function difficultyBlock(template: string, difficulty: string): string {
 - medium: Aralıklar birkaç yıl-yıl ondalık.
 - hard: Ardışık yıllar / yakın değerler.
 - ultra: Neredeyse aynı dönem, birkaç ay-bir yıl farkla; sıra sezgiyle bulunamasın.`
-    case 'shell':
-      return `${head}
-- easy: 1. tur slow/3 swap, 2. tur slow/4, final medium/5.
-- medium: slow/3, medium/5, fast/6.
-- hard: medium/4, fast/6, fast/8.
-- ultra: fast/6, fast/8, fast/10 (seri aldatmacalı).`
-    case 'arrowword':
-      return `${head}
-- easy: 3-5 harfli çok bilinen kelimeler, dolaysız çengel ipuçları.
-- medium: 4-6 harf, hafif dolaylı ipuçları; kesişim harfleri bol olsun.
-- hard: 5-7 harf, çağrışımlı/espriili çengel ipuçları.
-- ultra: 6-8 harfli niş kelimeler, bilmece gibi ipuçları.`
     case 'passaparola':
       return `${head}
 - easy: Herkesin bildiği tek kelimelik cevaplar, doğrudan tanımlar.
@@ -260,83 +247,6 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
-function shellPrompt(topic: string, _count: number, difficulty = 'medium', nonce = 0): string {
-  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "BARDAKTA TOP" dikkat yarışı hazırlıyorsun.
-
-Konu/kategori: "${topic}"
-${difficultyBlock('shell', difficulty)}
-
-Kurallar:
-- TAM 3 tur üret: 1. tur yavaş (speed "slow", swaps 3), 2. tur orta (speed "medium", swaps 5), final hızlı (speed "fast", swaps 8).
-- "label": tur etiketi, BÜYÜK HARF (örn. "1. TUR — YAVAŞ").
-- "seed": her tur için 1..999 arasında farklı bir tam sayı (karıştırma koreografisini belirler). swaps/speed değerlerini YUKARIDAKİ zorluk satırında verilen kombinasyonla birebir kullan.
-- "title": BÜYÜK HARF, en fazla 20 karakter (örn. "TOP HANGİ BARDAKTA?").
-
-SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
-{
-  "title": "BAŞLIK",
-  "rounds": [
-    { "label": "1. TUR — YAVAŞ", "speed": "slow", "swaps": 3, "seed": 7 }
-  ]
-}`
-}
-
-function cluePrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
-  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "GAZETE KUPÜRÜ: ÜNLÜYÜ TANI" yarışı hazırlıyorsun.
-
-Konu/kategori: "${topic}" (örn. "Türk sineması", "dünya müzik ikonları")
-Kişi sayısı: ${count}
-
-Kurallar:
-- Her öğe iyi bilinen bir ünlü (Türk veya dünya) olmalı; konu ile uyumlu.
-- "hint": TEK SATIR, en fazla 80 karakter, adı söylemeden tanıtan ipucu.
-- "name": AD SOYAD büyük harfle (en fazla 30 karakter). v1.0.7: kişiler için HER ZAMAN tanınabilir TAM AD (örn. "FATİH TERİM", "ŞENOL GÜNEŞ") — tek ad ("FATİH") veya tek soyadı YASAK; ad tek başına muğlaksa yanlış sayılır.
-- "effect": "halftone" | "pixel" | "zoom" — öğeler arasında çeşitlendir.
-- "photo" alanını BOŞ string bırak (fotoğrafı kullanıcı yükleyecek).
-- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÜNLÜYÜ TANI").
-
-SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
-{
-  "title": "BAŞLIK",
-  "items": [
-    { "hint": "Tek satırlık ipucu", "name": "AD SOYAD", "effect": "halftone", "photo": "" }
-  ]
-}`
-}
-
-function arrowwordPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
-  return `Sen bir Türkçe gazete bulmaca editörüsün. Instagram Reels için ÇENGEL BULMACA (arrowword) hazırlıyorsun.
-
-Konu/kategori: "${topic}"
-Kelime sayısı: ${count}
-${difficultyBlock('arrowword', difficulty)}
-${nonce ? `VARYASYON NO: ${nonce} — önceki üretimlerden FARKLI kelimeler/ipuçları kur.` : ''}
-
-Kurallar:
-- Cevaplar TÜRKÇE, TEK KELİME, BÜYÜK HARF, yalnızca harf (boşluk/tire/rakam yok). Türkçe karakterler serbest (Ç Ğ İ Ö Ş Ü).
-- Her cevap 3-7 harf olmalı; kelimeler birbiriyle KESİŞEBİLSİN diye ortak harfler bol olsun (aynı tema).
-- "clue": gazete çengel bulmacası üslubunda EN FAZLA 2-4 KELİMELİK kısa, öz ifade (en fazla 24 karakter; örn. "bakır kahve demliği", "telvesinden fal bakılır") — bu metin ızgaranın İÇİNDEKİ küçük kutuda yazacak; kutuya tam sığmalı, asla cümle uzunluğunda olmamalı.
-- "direction": "right" (sağa) veya "down" (aşağı); yaklaşık yarısı right, yarısı down olsun.
-- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÇENGEL BULMACA").
-- "dateline": gazete künyesi şeridi, en fazla 26 karakter (örn. "PAZAR BULMACA SAYFASI").
-- "photo" alanını BOŞ string bırak (kullanıcı isterse fotoğraf yükler).
-
-SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
-{
-  "title": "ÇENGEL BULMACA",
-  "dateline": "PAZAR BULMACA SAYFASI",
-  "photo": "",
-  "entries": [
-    { "id": "a1", "clue": "Kısa çengel ipucu", "answer": "CEVAP", "direction": "right" }
-  ]
-}`
-}
-
-/* ------------------------------------------------------------------ */
-/* v1.5.0 — yedi yeni şablondan BEŞİNİN istemi                          */
-/* (Hızlı İşlem ve Ülkeyi Bil TAMAMEN YERELDİR: prompt'u YOKTUR)        */
-/* ------------------------------------------------------------------ */
-
 function proverbPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe dil ve halk kültürü editörüsün. Instagram Reels için "ATASÖZÜ / DEYİM TAMAMLA" yarışı hazırlıyorsun.
 
@@ -486,6 +396,29 @@ SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
 }`
 }
 
+function cluePrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
+  return `Sen bir Türkçe içerik editörüsün. Instagram Reels için "GAZETE KUPÜRÜ: ÜNLÜYÜ TANI" yarışı hazırlıyorsun.
+
+Konu/kategori: "${topic}" (örn. "Türk sineması", "dünya müzik ikonları")
+Kişi sayısı: ${count}
+
+Kurallar:
+- Her öğe iyi bilinen bir ünlü (Türk veya dünya) olmalı; konu ile uyumlu.
+- "hint": TEK SATIR, en fazla 80 karakter, adı söylemeden tanıtan ipucu.
+- "name": AD SOYAD büyük harfle (en fazla 30 karakter). v1.0.7: kişiler için HER ZAMAN tanınabilir TAM AD (örn. "FATİH TERİM", "ŞENOL GÜNEŞ") — tek ad ("FATİH") veya tek soyadı YASAK; ad tek başına muğlaksa yanlış sayılır.
+- "effect": "halftone" | "pixel" | "zoom" — öğeler arasında çeşitlendir.
+- "photo" alanını BOŞ string bırak (fotoğrafı kullanıcı yükleyecek).
+- "title": BÜYÜK HARF, en fazla 18 karakter (örn. "ÜNLÜYÜ TANI").
+
+SADECE şu JSON şemasında yanıt ver, başka hiçbir şey yazma:
+{
+  "title": "BAŞLIK",
+  "items": [
+    { "hint": "Tek satırlık ipucu", "name": "AD SOYAD", "effect": "halftone", "photo": "" }
+  ]
+}`
+}
+
 function passaparolaPrompt(topic: string, count: number, difficulty = 'medium', nonce = 0): string {
   return `Sen bir Türkçe yarışma metin yazarısın. Instagram Reels için BİLGİ ÇARKI (harf çarkı) turu hazırlıyorsun.
 
@@ -546,7 +479,7 @@ function languageBlock(language: string, template: string): string {
   const en = language === 'en'
   if (en) {
     const extra =
-      template === 'crossword' || template === 'arrowword'
+      template === 'crossword'
         ? '\n- Every answer MUST be a single ENGLISH word of 3-8 letters, uppercase, A-Z only (no spaces, no hyphens, no Turkish characters). Clues must be VERY short: 2-4 words, max 24 characters (e.g. "copper coffee pot"), because they are printed inside tiny grid boxes and must fit without clipping.\n- CROSSWORD ONLY (v1.0.7): when an answer is a well-known or iconic PERSON (coach, footballer, historical figure, celebrity), prefer the recognizable FULL NAME written as ONE concatenated uppercase word, up to 12 letters (given name + surname merged, no spaces). A lone ambiguous given name is NOT acceptable for people.'
         : template === 'passaparola'
           ? '\n- "letter" MUST be one uppercase letter A-Z. Every "answer" MUST be a single ENGLISH word that BEGINS with its "letter" (the ONLY rule is "starts"). Do not use Turkish letters (Ç Ğ İ Ö Ş Ü). Title must be "QUIZ WHEEL" style — never use the word "Pasaparola".'
@@ -936,30 +869,6 @@ function normalizeOrder(obj: unknown): AnyProjectContent {
   return { title: asString(src.title, 'KRONOLOJİK SIRALA').trim().toUpperCase(), items }
 }
 
-function normalizeShell(obj: unknown): AnyProjectContent {
-  const src = obj as { title?: unknown; rounds?: unknown }
-  const speeds: Array<'slow' | 'medium' | 'fast'> = ['slow', 'medium', 'fast']
-  const rounds = (Array.isArray(src.rounds) ? src.rounds : [])
-    .slice(0, 3)
-    .map((r, i) => {
-      const o = r as { label?: unknown; speed?: unknown; swaps?: unknown; seed?: unknown }
-      const speed = speeds.includes(o.speed as 'slow') ? (o.speed as 'slow' | 'medium' | 'fast') : speeds[i] ?? 'medium'
-      return {
-        id: `r${i + 1}`,
-        label: asString(o.label, `${i + 1}. TUR`).trim().toUpperCase(),
-        speed,
-        swaps: Math.max(1, Math.min(12, Math.round(Number(o.swaps) || 3 + i * 2))),
-        seed: Math.max(1, Math.min(99999, Math.round(Number(o.seed) || (i + 1) * 17)))
-      }
-    })
-  const fallback = [
-    { id: 'r1', label: '1. TUR — YAVAŞ', speed: 'slow' as const, swaps: 3, seed: 7 },
-    { id: 'r2', label: '2. TUR — ORTA', speed: 'medium' as const, swaps: 5, seed: 21 },
-    { id: 'r3', label: 'FİNAL — ÇOK HIZLI', speed: 'fast' as const, swaps: 8, seed: 42 }
-  ]
-  return { title: asString(src.title, 'TOP HANGİ BARDAKTA?').trim().toUpperCase(), rounds: rounds.length ? rounds : fallback }
-}
-
 function normalizeClue(obj: unknown): AnyProjectContent {
   const src = obj as { title?: unknown; items?: unknown }
   const effects: Array<'halftone' | 'pixel' | 'zoom'> = ['halftone', 'pixel', 'zoom']
@@ -976,30 +885,6 @@ function normalizeClue(obj: unknown): AnyProjectContent {
     })
     .filter((it) => it.hint.length > 0 && it.name.length > 0)
   return { title: asString(src.title, 'ÜNLÜYÜ TANI').trim().toUpperCase(), items }
-}
-
-function normalizeArrowword(obj: unknown): AnyProjectContent {
-  const src = obj as { title?: unknown; dateline?: unknown; photo?: unknown; photoEntryId?: unknown; entries?: unknown }
-  const dirs: Array<'right' | 'down' | 'left' | 'up'> = ['right', 'down', 'left', 'up']
-  const entries = (Array.isArray(src.entries) ? src.entries : [])
-    .map((it, i) => {
-      const o = it as { id?: unknown; clue?: unknown; answer?: unknown; direction?: unknown }
-      const answer = normalizeAnswer(asString(o.answer))
-      return {
-        id: asString(o.id, `a${i + 1}`) || `a${i + 1}`,
-        clue: asString(o.clue).trim().slice(0, 60),
-        answer,
-        direction: dirs.includes(o.direction as 'right') ? (o.direction as 'right' | 'down' | 'left' | 'up') : i % 2 === 0 ? 'right' : 'down'
-      }
-    })
-    .filter((it) => it.clue.length > 0 && it.answer.length >= 2)
-  return {
-    title: asString(src.title, 'ÇENGEL BULMACA').trim().toUpperCase().slice(0, 30),
-    dateline: asString(src.dateline, '').trim().slice(0, 40),
-    photo: asString(src.photo, ''),
-    photoEntryId: asString(src.photoEntryId, ''),
-    entries
-  }
 }
 
 function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent {
@@ -1072,7 +957,7 @@ export function registerContentHandlers(store: SettingsStore) {
       return { ok: false, error: 'Yapılandırılmış sağlayıcı yok. Ayarlar → Sağlayıcılar bölümünden en az bir ücretsiz API anahtarı ekleyin (Gemini / Groq / OpenRouter / Cloudflare).' }
     }
     // v1.5.0: üst sınır şablon kayıt defterinden (yeni şablonlar dahil)
-    const countMax = TEMPLATE_META[req.template]?.maxCount ?? (req.template === 'passaparola' ? 28 : req.template === 'shell' ? 3 : 12)
+    const countMax = TEMPLATE_META[req.template]?.maxCount ?? (req.template === 'passaparola' ? 28 : 12)
     const count = Math.max(1, Math.min(countMax, Math.round(req.count || 5)))
     const topic = (req.topic || '').trim() || 'genel kültür'
     const prompts: Record<string, (t: string, c: number, d?: string, n?: number) => string> = {
@@ -1080,9 +965,7 @@ export function registerContentHandlers(store: SettingsStore) {
       crossword: crosswordPrompt,
       duel: duelPrompt,
       order: orderPrompt,
-      shell: shellPrompt,
       clue: cluePrompt,
-      arrowword: arrowwordPrompt,
       passaparola: passaparolaPrompt,
       // v1.5.0: yapay zekâ ile üretilen beş yeni şablon
       // (math + flag YERELDİR: store.generateLocal, 0 API çağrısı)
@@ -1154,10 +1037,8 @@ export function registerContentHandlers(store: SettingsStore) {
         crossword: normalizeCrossword,
         duel: normalizeDuel,
         order: normalizeOrder,
-        shell: normalizeShell,
-        clue: normalizeClue,
-        arrowword: normalizeArrowword,
-        passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr'),
+          clue: normalizeClue,
+          passaparola: (o: unknown) => normalizePassaparola(o, req.language ?? settings.language ?? 'tr'),
         // v1.5.0: yeni şablonlar ortak normalizeContent üzerinden geçer
         proverb: (o: unknown) => normalizeContent('proverb', o) as AnyProjectContent,
         myth: (o: unknown) => normalizeContent('myth', o) as AnyProjectContent,
@@ -1247,9 +1128,7 @@ export function registerContentHandlers(store: SettingsStore) {
         crossword: ['clues', 3],
         duel: ['items', 1],
         order: ['items', 1],
-        shell: ['rounds', 1],
         clue: ['items', 1],
-        arrowword: ['entries', 3],
         passaparola: ['rounds', 3],
         // v1.5.0: yeni şablonlar (en az 1 öğe; eksikler store'da tamamlanır)
         proverb: ['items', 1],
@@ -1261,17 +1140,6 @@ export function registerContentHandlers(store: SettingsStore) {
       const [key, min] = minLen[req.template] ?? ['questions', 1]
       if (len(key) < min) {
         return { ok: false, error: 'Model yeterli içerik üretemedi. Konuyu değiştirip tekrar deneyin.', raw }
-      }
-      // Bardakta Top: zorluk -> karıştırma hızı/hamle sayısı
-      if (req.template === 'shell') {
-        const cfg = SHELL_DIFFICULTY_PLAN
-        const rounds = (content as { rounds: Array<{ speed: 'slow' | 'medium' | 'fast'; swaps: number }> }).rounds
-        const plan = cfg[difficulty] ?? cfg.medium
-        rounds.forEach((r, i) => {
-          const p = plan[i] ?? plan[plan.length - 1]
-          r.speed = p.speed
-          r.swaps = p.swaps
-        })
       }
       return { ok: true, content, raw }
     } catch (err) {

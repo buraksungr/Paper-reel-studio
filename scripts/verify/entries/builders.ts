@@ -5,9 +5,7 @@ export { sanitizeRender } from '../../../src/shared/safe'
 export * from '../../../src/shared/demo'
 export * from '../../../src/shared/normalize'
 export * from '../../../src/shared/puzzle'
-export * from '../../../src/shared/shell'
 export * from '../../../src/shared/i18n'
-export * from '../../../src/shared/arrowword'
 export * from '../../../src/shared/passaparola'
 export * from '../../../src/shared/version'
 export * from '../../../src/shared/ttsText'
@@ -28,7 +26,8 @@ export * from '../../../src/shared/importBuilder'
 export * from '../../../src/shared/parts'
 export * from '../../../src/shared/clueEffects'
 export * from '../../../src/shared/templateMeta'
-export * from '../../../src/shared/mathGen'
+export * from '../../../src/shared/numberWords'
+export * from '../../../src/shared/random'
 export * from '../../../src/shared/flags'
 export * from '../../../src/shared/proverbs'
 export * from '../../../src/shared/anagram'
@@ -78,17 +77,8 @@ export {
   spellTld,
   FALLBACK_CLUE_TYPES
 } from '../../../src/shared/countryClues'
-// v1.6.0: ALTI YENİ ŞABLON — üretici/doğrulayıcı modüller + harita siluetleri
+// v1.6.0: ÜÇ YENİ ŞABLON — üretici/doğrulayıcı modüller + harita siluetleri
 export * from '../../../src/shared/sequence'
-export * from '../../../src/shared/rank'
-export * from '../../../src/shared/wordle'
-export {
-  WORDLE_ALPHABET,
-  WORDLE_WORDS,
-  WORDLE_BY_CATEGORY,
-  WORDLE_CATEGORY_BY_WORD
-} from '../../../src/shared/wordleWords'
-export * from '../../../src/shared/sudoku'
 export * from '../../../src/shared/mapGame'
 export {
   MAP_SILHOUETTE_BOX,
@@ -104,5 +94,4 @@ export {
 export { MAP_SOURCE_VERSION, MAP_SOURCE_RETRIEVED, MAP_BOX, MAP_SHAPES } from '../../../src/shared/mapShapesData'
 export * from '../../../src/shared/falseOne'
 export { FALSE_ONE_SEEDS } from '../../../src/shared/falseOneData'
-export { RANK_SEEDS, RANK_DATA_SOURCES, RANK_DATA_RETRIEVED } from '../../../src/shared/rankData'
 export { voiceItemsFor, mixedVoiceKeysFor } from '../../../src/renderer/store'

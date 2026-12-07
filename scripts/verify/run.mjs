@@ -2,12 +2,13 @@
  * Çevrimdışı doğrulama kapıları (regression gates).
  *
  * `npm run verify` dört testi sırayla çalıştırır:
- *   1) builders.test.mjs      — 6 zaman çizelgesi + 56 düşmanca girdi (çökme yok)
+ *   1) builders.test.mjs      — 6 zaman çizelgesi + düşmanca girdiler (çökme yok)
  *   2) tts.test.mjs           — Edge ses eşlemesi (TR/EN), retry, klip doğrulama
  *   3) keypool.test.mjs       — v1.0.4: çoklu ücretsiz anahtar havuzu + rotasyon
  *   4) vo-cta.test.mjs        — sunucu ağzı metinler, TEK seferlik CTA, dinamik fazlar
- *   5) v105.test.mjs        — SFX-only, giriş kartı, TTS saflığı, tur zinciri,
- *                              fotoğraf çapası, şeffaf PNG/ICO (v1.0.5 kapıları)
+ *   5) v105.test.mjs        — SFX-only, giriş kartı, TTS saflığı, şeffaf PNG/ICO
+ *                              (v1.0.5 kapıları; tur zinciri + fotoğraf çapası
+ *                              v1.6.0'da kaldırılan şablonlarla birlikte çıktı)
  *   6) v106.test.mjs        — v1.0.6: sıkı tempo pencereleri, tempo sıralaması,
  *                              SFX paketleri, displayTopic, Zorluk kutusu, düello dengesi
  *   7) v107.test.mjs        — v1.0.7: düello yön doğrulama, Passaparola Part 1/2,
@@ -15,7 +16,7 @@
  *   8) v108.test.mjs        — v1.0.8: SÜRE rozeti, çark geometrisi, başlık boşlukları,
  *                              Bilgi Çarkı fact-check geçişi
  *   9) v110.test.mjs        — v1.1.0: taşıma modu, kademeli netleşme, çark yığını,
- *                              tam ipucu listesi, fotoğrafsız çengel
+ *                              tam ipucu listesi
  *  10) v111.test.mjs        — v1.1.1: tam tuval karartma/doku, kesin harfle
  *                              başlar (contains yok), otomatik harf düzeltme
  *  11) v112.test.mjs        — v1.2.0: sağlayıcı yönlendirme/failover, pin
@@ -32,9 +33,9 @@
  *                              geçiş konuşmaları + Template konu sütunu + React #300
  *  17) v118.test.mjs        — v1.4.2: Ünlü Tanı portre efektleri (gerçek
  *                              nokta baskı/keskin piksel/yakın kesit) + MP4 kalitesi
- *  18) v119.test.mjs        — v1.5.0: yedi yeni şablon (kayıt defteri,
- *                              yerel üreticiler, zaman çizelgeleri, ses
- *                              anahtarları, Template Yükle, UI kablolaması)
+ *  18) v119.test.mjs        — v1.5.0: yeni şablonlar (kayıt defteri, yerel
+ *                              üretici, zaman çizelgeleri, ses anahtarları,
+ *                              Template Yükle, UI kablolaması)
  *  19) v120.test.mjs        — v1.5.1: React #185 düzeltmesi (durağan
  *                              getSnapshot), hata sınırı, çökme günlüğü,
  *                              DEV React + jsdom çalışma kanıtı
@@ -57,13 +58,15 @@
  *  24) v124.test.mjs        — v1.5.5: giriş kartında KAVRAM ŞERİDİ (ayar/metin/
  *                              15 zaman çizelgesi/ses satırı/bölme/miks) +
  *                              Mit mi Gerçek mi? KARAR MÜHRÜ sesleri
- *  25) v125.test.mjs        — v1.6.0: ALTI YENİ YEREL ŞABLON (Sıradaki Sayı,
- *                              Büyükten Küçüğe, Kelime Tahmini, Mini Sudoku,
- *                              Harita Tanı, Yanlış Hangisi?) — kayıt defteri,
- *                              deterministik üreticiler, kodda kanıtlanan
- *                              doğruluk (tek devam/tek çözüm/tek kelime/sıra),
- *                              veri paketleri + atıf, 6 zaman çizelgesi, ses
- *                              önekleri, Template Yükle, UI kablolaması
+ *  25) v125.test.mjs        — v1.6.0: ÜÇ YEREL ŞABLON (Sıradaki Sayı, Harita
+ *                              Tanı, Yanlış Hangisi?) + KALDIRILAN ALTI ŞABLONUN
+ *                              BEKÇİSİ (Bardakta Top, Çengel Bulmaca, Hızlı İşlem,
+ *                              Büyükten Küçüğe, Kelime Tahmini, Mini Sudoku) —
+ *                              kayıt defteri, deterministik üreticiler, kodda
+ *                              kanıtlanan doğruluk (tek devam/tanınabilir siluet/
+ *                              güvenli ifade), veri paketleri + atıf, 3 zaman
+ *                              çizelgesi, ses önekleri, Template Yükle, eski
+ *                              dosya/kayıt uyarısı + göç, UI kablolaması
  *
  * Testler kaynak kodu esbuild ile paketleyip düz Node altında çalıştırır;
  * Electron veya internet gerekmez (4. test ffmpeg bulamazsa ATLANIR).

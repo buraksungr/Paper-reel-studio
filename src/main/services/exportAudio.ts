@@ -32,24 +32,18 @@ import { TEMPLATE_IDS } from '@shared/types'
 import { TEMPLATE_META } from '@shared/templateMeta'
 import {
   buildAnagramTimeline,
-  buildArrowwordTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
   buildFlagTimeline,
   buildMatchTimeline,
-  buildMathTimeline,
   buildMythTimeline,
   buildOddTimeline,
   buildOrderTimeline,
   buildPassaparolaTimeline,
   buildProverbTimeline,
   buildQuizTimeline,
-  buildShellTimeline,
   buildSequenceTimeline,
-  buildRankTimeline,
-  buildWordleTimeline,
-  buildSudokuTimeline,
   buildMapTimeline,
   buildFalseOneTimeline,
   type Timeline
@@ -77,38 +71,26 @@ export function timelineFor(template: TemplateId, content: AnyProjectContent, re
       return buildDuelTimeline(content as never, opts)
     case 'order':
       return buildOrderTimeline(content as never, opts)
-    case 'shell':
-      return buildShellTimeline(content as never, opts)
-    case 'arrowword':
-      return buildArrowwordTimeline(content as never, opts)
     case 'passaparola':
       return buildPassaparolaTimeline(content as never, opts)
     case 'clue':
       return buildClueTimeline(content as never, opts)
-    // v1.5.0: yedi yeni şablon
+    // v1.5.0: yeni şablonlar
     case 'proverb':
       return buildProverbTimeline(content as never, opts)
     case 'myth':
       return buildMythTimeline(content as never, opts)
     case 'odd':
       return buildOddTimeline(content as never, opts)
-    case 'math':
-      return buildMathTimeline(content as never, opts)
     case 'anagram':
       return buildAnagramTimeline(content as never, opts)
     case 'match':
       return buildMatchTimeline(content as never, opts)
     case 'flag':
       return buildFlagTimeline(content as never, opts)
-    // v1.6.0: altı yeni şablon (hepsi yerel üretim)
+    // v1.6.0: üç yeni yerel şablon
     case 'sequence':
       return buildSequenceTimeline(content as never, opts)
-    case 'rank':
-      return buildRankTimeline(content as never, opts)
-    case 'wordle':
-      return buildWordleTimeline(content as never, opts)
-    case 'sudoku':
-      return buildSudokuTimeline(content as never, opts)
     case 'map':
       return buildMapTimeline(content as never, opts)
     case 'falseone':
@@ -183,11 +165,9 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
   const voiceVolume = voice.enabled ? Math.max(0.05, Math.min(1.6, voice.volume ?? 1)) : 0
   const sfxVolume = Math.max(0, Math.min(1.4, voice.sfxVolume ?? 0.8))
 
-  // Eski intro-CTA yolu (v1.0.1): artık kullanılmıyor — Bardakta Top'ta da
-  // CTA, 1. turun cevap penceresinde (item.ctaStart) aşağıdaki genel dalla çalar.
-  if (template === 'shell' && timeline.introCtaFrames > 0) {
-    pushVoice(`${prefix}1-cta`, 0, voiceVolume)
-  }
+  // Eski intro-CTA yolu (v1.0.1) KALDIRILDI: CTA her şablonda ilk öğenin
+  // cevap penceresinde (item.ctaStart) aşağıdaki genel dalla çalar.
+  // (Bardakta Top şablonu v1.6.0'da kaldırıldığı için özel dalı da yok.)
   // v1.0.6: INTRO paketi — kullanıcı seçimi TEK ses; seçim yoksa v1.0.5 whoosh + kağıt
   const introSel = sfxChoiceFor('intro', voice.sfxChoices)
   if (introSel) {

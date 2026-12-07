@@ -56,9 +56,7 @@ console.log('— 1) Sadece SFX modu —')
     crossword: B.SAMPLE_CROSSWORD,
     duel: B.SAMPLE_DUEL,
     order: B.SAMPLE_ORDER,
-    shell: B.SAMPLE_SHELL,
     clue: B.SAMPLE_CLUE,
-    arrowword: B.SAMPLE_ARROWWORD,
     passaparola: B.SAMPLE_PASSAPAROLA,
     scriptByTemplate: {}
   }
@@ -115,16 +113,14 @@ console.log('— 1) Sadece SFX modu —')
 }
 
 /* ------------------------------------------------------------------ */
-console.log('— 2) Giriş kartı (Konu & Zorluk) 8 şablonda —')
+console.log('— 2) Giriş kartı (Konu & Zorluk) 6 şablonda —')
 {
   const builders = [
     ['quiz', B.buildQuizTimeline, B.SAMPLE_QUIZ],
     ['crossword', B.buildCrosswordTimeline, B.SAMPLE_CROSSWORD],
     ['duel', B.buildDuelTimeline, B.SAMPLE_DUEL],
     ['order', B.buildOrderTimeline, B.SAMPLE_ORDER],
-    ['shell', B.buildShellTimeline, B.SAMPLE_SHELL],
     ['clue', B.buildClueTimeline, B.SAMPLE_CLUE],
-    ['arrowword', B.buildArrowwordTimeline, B.SAMPLE_ARROWWORD],
     ['passaparola', B.buildPassaparolaTimeline, B.SAMPLE_PASSAPAROLA]
   ]
   for (const [name, fn, content] of builders) {
@@ -156,51 +152,6 @@ console.log('— 3) TTS metin saflığı —')
   ok(!json.includes('Soru 1:') && !json.includes('[enerjik]'), 'contents önek/etiket taşımaz')
   ok(!/sunucusu|host gibi|Read this|sadece metni/i.test(json), 'contents talimat cümlesi taşımaz')
   eq(body.generationConfig.responseModalities.join(','), 'AUDIO', 'responseModalities AUDIO')
-}
-
-/* ------------------------------------------------------------------ */
-console.log('— 4) Bardakta Top tur zinciri —')
-{
-  const content = B.makeShellContent(3, 'medium', 4242)
-  const chain = B.shellRoundChain(content)
-  eq(chain.length, 3, '3 tur zinciri')
-  ok(chain[0].startSlots.join(',') === '0,1,2', '1. tur [0,1,2] ile başlar')
-  ok(chain[1].startSlots.join(',') === chain[0].endSlots.join(','), '2. tur 1. turun BİTİŞ dizisinden başlar (reset yok)')
-  ok(chain[2].startSlots.join(',') === chain[1].endSlots.join(','), '3. tur 2. turun BİTİŞ dizisinden başlar')
-  ok(chain.every((c) => c.ballCup === chain[0].ballCup), 'top aynı fiziksel bardakta taşınır')
-  ok(chain.every((c) => c.winningSlot === c.endSlots.indexOf(c.ballCup)), 'winningSlot = endSlots.indexOf(ballCup) (%100)')
-  ok(chain[0].speedFactor > chain[1].speedFactor && chain[1].speedFactor > chain[2].speedFactor, 'her tur bir öncekinden hızlı (çarpan küçülür)')
-  const t0 = B.shellShuffleSeconds(content.rounds[0], 0)
-  const t1 = B.shellShuffleSeconds(content.rounds[1], 1)
-  const t2 = B.shellShuffleSeconds(content.rounds[2], 2)
-  ok(t0 > t1 && t1 > t2, `karıştırma süreleri azalır: ${t0.toFixed(2)} > ${t1.toFixed(2)} > ${t2.toFixed(2)} sn`)
-  // görsel animasyon ile çizelge aynı hareketleri kullanır
-  ok(B.shellMoves(content.rounds[2], 2).every((m, i) => Math.abs(m.at - B.shellRoundChain(content)[2].moves[i].at) < 1e-9), 'hareket zamanları zincirle birebir')
-}
-
-/* ------------------------------------------------------------------ */
-console.log('— 5) Çengel bulmaca fotoğraf çapası —')
-{
-  const entries = [
-    { id: 'a1', clue: 'Yazı aracı', answer: 'KALEM', direction: 'right' },
-    { id: 'a2', clue: 'Fotoğraftaki nesne', answer: 'SAAT', direction: 'right' },
-    { id: 'a3', clue: 'Ölçü aleti', answer: 'TERAZI', direction: 'down' },
-    { id: 'a4', clue: 'Yansıtıcı', answer: 'AYNA', direction: 'right' },
-    { id: 'a5', clue: 'Defter yaprağı', answer: 'SAYFA', direction: 'down' }
-  ]
-  // v1.1.0: FOTOĞRAF bloğu KALDIRILDI — photoEnabled ne olursa olsun blok
-  // ayrılmaz; o hücreler normal ızgaraya katılır, tüm kelimeler kesişimli kalır
-  const on = B.buildArrowword({ title: 'T', photoEnabled: true, photoEntryId: 'a2', entries })
-  ok(on.photo === undefined || on.photo === null, 'v1.1.0: fotoğraf bloğu ayrılmaz (kutu kaldırıldı)')
-  ok(on.order.length >= 4, `kelimeler kompakt ızgarada (${on.order.length}/5)`)
-  const a2 = on.order.find((o) => o.id === 'a2')
-  ok(a2 !== undefined, 'eski fotoğraf cevabı normal kelime olarak yerleşir')
-  const a2Cells = new Set((a2?.cells ?? []).map((c) => `${c.row}:${c.col}`))
-  const crossing = on.order.filter((o) => o.id !== 'a2' && o.cells.some((c) => a2Cells.has(`${c.row}:${c.col}`)))
-  ok(crossing.length > 0, `çapa izole değil: ${crossing.length} kelime onunla kesişiyor`)
-  const off = B.buildArrowword({ title: 'T', photoEnabled: false, entries })
-  ok(off.photo === undefined || off.photo === null, 'fotoğraf kapalı: boş çerçeve YOK')
-  ok(off.rows > 0 && off.cols > 0, 'fotoğraf kapalı: ızgara normal kurulur')
 }
 
 /* ------------------------------------------------------------------ */

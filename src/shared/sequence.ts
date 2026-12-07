@@ -18,7 +18,7 @@
  * dizileri değiştirilmez. React #185/#300 kuralı: burada hook YOKTUR.
  */
 import type { Difficulty, SequenceItem } from './types'
-import { numberToEnglish, numberToTurkish } from './mathGen'
+import { numberToEnglish, numberToTurkish } from './numberWords'
 
 /** Dizide ekranda gösterilecek EN FAZLA sayı ("?" hariç). */
 export const SEQUENCE_MAX_NUMBERS = 6

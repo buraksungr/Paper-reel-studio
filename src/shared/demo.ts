@@ -7,36 +7,26 @@ import { normalizeAnswer } from './puzzle'
 import type {
   AnagramContent,
   AppSettings,
-  ArrowwordContent,
   ClueContent,
   CrosswordClue,
   CrosswordContent,
   DuelContent,
   FlagContent,
   MatchContent,
-  MathContent,
   MythContent,
   OddContent,
   OrderContent,
   PassaparolaContent,
   ProverbContent,
   QuizContent,
-  ShellContent,
   ThemeSettings
 ,
   SequenceContent,
-  RankContent,
-  WordleContent,
-  SudokuContent,
   MapContent,
   FalseOneContent
 } from './types'
 import { scrambleWord } from './anagram'
-import { spokenForExpression } from './mathGen'
 import { generateSequenceItems } from './sequence'
-import { generateRankItems } from './rank'
-import { generateWordleItems } from './wordle'
-import { generateSudokuItems } from './sudoku'
 import { generateFalseOneItems } from './falseOne'
 import { COLORS, VIDEO } from './theme'
 import { DEFAULT_RENDER } from './timeline'
@@ -146,15 +136,6 @@ export const SAMPLE_ORDER: OrderContent = {
   ]
 }
 
-export const SAMPLE_SHELL: ShellContent = {
-  title: 'TOP HANGİ BARDAKTA?',
-  rounds: [
-    { id: 'r1', label: '1. TUR — YAVAŞ', speed: 'slow', swaps: 3, seed: 7 },
-    { id: 'r2', label: '2. TUR — ORTA', speed: 'medium', swaps: 5, seed: 21 },
-    { id: 'r3', label: 'FİNAL — ÇOK HIZLI', speed: 'fast', swaps: 8, seed: 42 }
-  ]
-}
-
 export const SAMPLE_CLUE: ClueContent = {
   title: 'ÜNLÜYÜ TANI',
   items: [
@@ -172,21 +153,6 @@ export const SAMPLE_CLUE: ClueContent = {
       effect: 'pixel',
       photo: ''
     }
-  ]
-}
-
-export const SAMPLE_ARROWWORD: ArrowwordContent = {
-  title: 'ÇENGEL BULMACA',
-  dateline: 'PAZAR BULMACA SAYFASI',
-  photo: '',
-  photoEntryId: '',
-  entries: [
-    { id: 'a1', clue: 'Kahvenin bakır demliği', answer: 'CEZVE', direction: 'right' },
-    { id: 'a2', clue: 'Kahve yanında ikram edilir', answer: 'LOKUM', direction: 'down' },
-    { id: 'a3', clue: 'Telvesinden bakılır', answer: 'FAL', direction: 'right' },
-    { id: 'a4', clue: 'Kahveye atılan tatlandırıcı', answer: 'ŞEKER', direction: 'down' },
-    { id: 'a5', clue: 'Kahvenin içildiği küçük kap', answer: 'FİNCAN', direction: 'right' },
-    { id: 'a6', clue: 'Falda çıkanların anlattığı', answer: 'YORUM', direction: 'down' }
   ]
 }
 
@@ -259,15 +225,6 @@ export const SAMPLE_ODD: OddContent = {
     { id: 'od2', words: ['Mozart', 'Bach', 'Chopin', 'Picasso'], oddIndex: 3, group: 'Besteciler' },
     { id: 'od3', words: ['Elma', 'Armut', 'Havuç', 'Kiraz'], oddIndex: 2, group: 'Meyveler' }
   ]
-}
-
-/** Hızlı İşlem — sonuçlar spokenForExpression ile okunuşa çevrilir */
-export const SAMPLE_MATH: MathContent = {
-  title: 'HIZLI İŞLEM',
-  items: ['17 × 6', '48 + 27', '96 ÷ 8', '(7 + 5) × 4'].map((expression, i) => {
-    const answer = [102, 75, 12, 48][i]
-    return { id: `mt${i + 1}`, expression: `${expression} = ?`, answer, spoken: spokenForExpression(expression) }
-  })
 }
 
 /** Karışık Harfler — karışık dizilimler deterministik seed ile üretilir */
@@ -353,24 +310,6 @@ export const SAMPLE_FLAG: FlagContent = {
 export const SAMPLE_SEQUENCE: SequenceContent = {
   title: 'SIRADAKİ SAYI',
   items: generateSequenceItems(4, 'medium', [], 20260101)
-}
-
-/** Büyükten Küçüğe Sırala — sıra kodda hesaplanır (yakın beraberlik düşer) */
-export const SAMPLE_RANK: RankContent = {
-  title: 'BÜYÜKTEN KÜÇÜĞE',
-  items: generateRankItems(3, 'medium', [], 20260102)
-}
-
-/** Kelime Tahmini — renkler ve tek anlamlılık kodda hesaplanır */
-export const SAMPLE_WORDLE: WordleContent = {
-  title: 'KELİME TAHMİNİ',
-  items: generateWordleItems(4, 'medium', [], 20260103)
-}
-
-/** Mini Sudoku — çözümün tek olduğu kanıtlanmış bulmacalar */
-export const SAMPLE_SUDOKU: SudokuContent = {
-  title: 'MİNİ SUDOKU',
-  items: generateSudokuItems(3, 'medium', [], 20260104)
 }
 
 /** Harita Tanı — silueti pakette gömülü, tanınabilir ülkeler */

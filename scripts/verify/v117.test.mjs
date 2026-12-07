@@ -139,7 +139,7 @@ for (const lang of ['tr', 'en']) {
   ok(tWith.outroFrames >= Math.round(3.1 * tWith.fps), 'outro süresi ≥ klip süresi (3.1 sn)')
 
   // Ekran metni: video bileşenleri köprü/kapanış cümlesini gösterir
-  for (const f of ['ClueVideo', 'QuizVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'ShellVideo', 'ArrowwordVideo', 'PassaparolaVideo']) {
+  for (const f of ['ClueVideo', 'QuizVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'PassaparolaVideo']) {
     const v = read(`src/video/${f}.tsx`)
     ok(/partBridgeSpeechText\(/.test(v) && /partFinalAsk\(/.test(v), `${f}: geçiş/kapanış konuşması EKRANDA`)
   }

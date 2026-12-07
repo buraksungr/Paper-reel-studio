@@ -125,7 +125,7 @@ export function clueTypesFor(difficulty: unknown): CountryClueType[] {
 /* Seslendirme yardımcıları (sayılar YAZIYLA, harfler TEK TEK)          */
 /* ------------------------------------------------------------------ */
 
-/** 0..999 → İngilizce (mathGen.numberToEnglish ≥1M'de rakam döndürür) */
+/** 0..999 → İngilizce (numberWords.numberToEnglish ≥1M'de rakam döndürür) */
 const ONES_EN = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
 const TEENS_EN = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
 const TENS_EN = ['', 'ten', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']

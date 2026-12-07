@@ -59,7 +59,7 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/vo-cta.test.mjs
 
-      - name: "Gate 5/25: v1.0.5 features (SFX-only, intro card, TTS purity, shell chain, photo anchor, transparent icon) [non-blocking]"
+      - name: "Gate 5/25: v1.0.5 features (SFX-only, intro card, TTS purity, transparent icon) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v105.test.mjs
 
@@ -75,7 +75,7 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/v108.test.mjs
 
-      - name: "Gate 9/25: v1.1.0 features (drag mode, gradual unblur, wheel stack, full clue list, photo-free arrowword) [non-blocking]"
+      - name: "Gate 9/25: v1.1.0 features (drag mode, gradual unblur, wheel stack, full clue list) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v110.test.mjs
 
@@ -111,7 +111,7 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/v118.test.mjs
 
-      - name: "Gate 18/25: v1.5.0 seven new templates (registry, local math/flag generators, timelines, voice keys, spreadsheet import, UI wiring) [non-blocking]"
+      - name: "Gate 18/25: v1.5.0 new templates (registry, local Guess-the-Country generator, timelines, voice keys, spreadsheet import, UI wiring) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v119.test.mjs
 
@@ -135,7 +135,7 @@ jobs:
         continue-on-error: true
         run: node scripts/verify/v124.test.mjs
 
-      - name: "Gate 24/25: v1.6.0 six new local templates (Sıradaki Sayı, Büyükten Küçüğe, Kelime Tahmini, Mini Sudoku, Harita Tanı, Yanlış Hangisi? — registry, deterministic generators, code-proven correctness: single next value / single solution / single word / computed order, offline data packs + attribution, 6 timelines, voice prefixes, spreadsheet import, UI wiring) [non-blocking]"
+      - name: "Gate 24/25: v1.6.0 local templates + removed-template guard (Sıradaki Sayı, Harita Tanı, Yanlış Hangisi? — registry, deterministic generators, code-proven correctness, offline data packs + attribution, timelines, voice prefixes, spreadsheet import; the six removed templates are gone from the codebase and legacy files/records are rejected with a clear warning and migrated safely) [non-blocking]"
         continue-on-error: true
         run: node scripts/verify/v125.test.mjs
 

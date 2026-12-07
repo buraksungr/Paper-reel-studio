@@ -232,7 +232,7 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
   eq(M.countdownDigitFor(wide, 100, 3), 1, 'geniş pencere: 1 tam 100. karede')
   eq(M.countdownDigitFor(undefined, 10, 3), 0, 'öğe yoksa 0')
   // kaynak kablolama: tüm video bileşenleri TEK yardımcıyı kullanır (önizleme=MP4)
-  const vids = ['ArrowwordVideo', 'ClueVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'PassaparolaVideo', 'QuizVideo', 'ShellVideo']
+  const vids = ['ClueVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'PassaparolaVideo', 'QuizVideo']
   for (const v of vids) {
     const src = read(`src/video/${v}.tsx`)
     ok(/countdownDigitFor\(/.test(src), `${v}: countdownDigitFor kullanılıyor`)

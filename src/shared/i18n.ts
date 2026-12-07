@@ -46,29 +46,8 @@ const TR = {
   orderFormat: 'KRONOLOJİK SIRALA',
   mixedOrder: 'KARIŞIK SIRA',
   correctOrder: 'DOĞRU SIRALAMA',
-  shellFormat: 'BARDAKTA TOP',
-  shellTitle: 'TOP HANGİ BARDAKTA?',
-  followBall: 'Topu takip et, bardakları karıştırıyorum…',
-  ballWas: 'Top işte buradaydı!',
-  pickGuess: 'TAHMİNİNİ SEÇ',
-  correctCup: 'DOĞRU BARDAK',
-  shellPosLeft: 'SOL',
-  shellPosMiddle: 'ORTA',
-  shellPosRight: 'SAĞ',
-  watch: 'İZLE…',
-  roundsDone: 'TUR BİTTİ',
-  round: 'TUR',
-  speedSlow: 'YAVAŞ',
-  speedMedium: 'ORTA',
-  speedFast: 'ÇOK HIZLI',
   clueFormat: 'ÜNLÜYÜ TANI',
   clipping: 'GAZETE KUPÜRÜ',
-  arrowFormat: 'ÇENGEL BULMACA',
-  arrowPage: 'BULMACA SAYFASI',
-  arrowClue: 'İPUCU',
-  arrowPhoto: 'FOTOĞRAF',
-  arrowSolved: 'KELİME ÇÖZÜLDÜ',
-  arrowEmpty: 'Bu projede henüz çengel bulmaca kelimesi yok. Sağdaki editörden kelime ekleyin.',
   passFormat: 'BİLGİ ÇARKI',
   passWheel: 'HARF ÇARKI',
   passStarts: 'harfiyle başlar',
@@ -96,12 +75,11 @@ const TR = {
   emptyCross: 'Bu projede henüz kelime yok. Sağdaki editörden kelime ekleyin.',
   emptyDuel: 'Bu projede henüz düello yok. Sağdaki editörden öğe ekleyin.',
   emptyOrder: 'Bu projede henüz sıralama turu yok. Sağdaki editörden tur ekleyin.',
-  emptyShell: 'Bu projede henüz tur yok. Sağdaki panelden yerel koreografi üretin.',
   emptyClue: 'Bu projede henüz kupür yok. Sağdaki editörden kupür ekleyin.',
   halftone: 'NOKTA BASKI',
   pixel: 'PİKSEL BASKI',
   zoom: 'YAKIN KESİT',
-  /** ---- v1.5.0: yedi yeni şablon ---- */
+  /** ---- v1.5.0: yeni şablonlar ---- */
   proverbFormat: 'ATASÖZÜ TAMAMLA',
   proverbBlank: 'EKSİK KELİME',
   proverbLetters: 'HARF',
@@ -120,11 +98,6 @@ const TR = {
   oddDone: 'FARKLI OLAN İŞARETLİ',
   oddGroup: 'GRUP',
   emptyOdd: 'Bu projede henüz set yok. Sağdaki editörden ekleyin veya yapay zekâ ile üretin.',
-  mathFormat: 'HIZLI İŞLEM',
-  mathStatus: 'SONUCU BUL',
-  mathDone: 'SONUÇ',
-  mathResult: 'CEVAP',
-  emptyMath: 'Bu projede henüz işlem yok. Sağdaki panelden yerel üretim yapın.',
   anagramFormat: 'KARIŞIK HARFLER',
   anagramStatus: 'HARFLERİ DİZ',
   anagramDone: 'KELİME BULUNDU',
@@ -144,26 +117,13 @@ const TR = {
   flagFactsNote: 'Nüfus: Dünya Bankası {yıl} · diğer olgular: GeoNames',
   emptyFlag: 'Bu projede henüz ülke yok. Sağdaki panelden yerel seçim yapın.',
 
-  /* -------- v1.6.0: altı yeni şablon -------- */
+  /* -------- v1.6.0: üç yeni şablon -------- */
   sequenceFormat: 'SIRADAKİ SAYI',
   sequenceAsk: 'SIRADAKİ SAYI KAÇ?',
   sequenceStatus: 'DİZİYİ ÇÖZ',
   sequenceDone: 'CEVAP',
   sequenceNext: 'SIRADAKİ',
   emptySequence: 'Bu projede henüz dizi yok. Sağdaki panelden yerel üretim yapın.',
-  rankFormat: 'BÜYÜKTEN KÜÇÜĞE SIRALA',
-  emptyRank: 'Bu projede henüz sıralama yok. Sağdaki panelden yerel üretim yapın.',
-  wordleFormat: 'KELİME TAHMİNİ',
-  wordleAsk: 'BEŞ HARFLİ KELİMEYİ BUL',
-  wordleStatus: 'RENKLERİ İZLE',
-  wordleDone: 'CEVAP',
-  wordleAnswerRow: 'CEVAP',
-  emptyWordle: 'Bu projede henüz kelime yok. Sağdaki panelden yerel üretim yapın.',
-  sudokuFormat: 'MİNİ SUDOKU',
-  sudokuAsk: 'BOŞ KUTULARI DOLDUR',
-  sudokuStatus: '4×4 · HER SATIR, SÜTUN VE KUTUDA 1-4',
-  sudokuDone: 'ÇÖZÜLDÜ',
-  emptySudoku: 'Bu projede henüz bulmaca yok. Sağdaki panelden yerel üretim yapın.',
   mapFormat: 'HARİTA TANI',
   mapAsk: 'BU HANGİ ÜLKE?',
   mapStatus: 'İPUÇLARINI İZLE',
@@ -215,29 +175,8 @@ const EN: Record<LabelKey, string> = {
   orderFormat: 'CHRONOLOGICAL ORDER',
   mixedOrder: 'MIXED ORDER',
   correctOrder: 'CORRECT ORDER',
-  shellFormat: 'CUP BALL',
-  shellTitle: 'WHICH CUP HAS THE BALL?',
-  followBall: 'Keep your eyes on the ball, I’m shuffling the cups…',
-  ballWas: 'The ball was right here!',
-  pickGuess: 'PICK YOUR GUESS',
-  correctCup: 'CORRECT CUP',
-  shellPosLeft: 'LEFT',
-  shellPosMiddle: 'MIDDLE',
-  shellPosRight: 'RIGHT',
-  watch: 'WATCH…',
-  roundsDone: 'ROUNDS DONE',
-  round: 'ROUND',
-  speedSlow: 'SLOW',
-  speedMedium: 'MEDIUM',
-  speedFast: 'ULTRA FAST',
   clueFormat: 'GUESS THE CELEBRITY',
   clipping: 'NEWS CLIPPING',
-  arrowFormat: 'ARROWWORD',
-  arrowPage: 'PUZZLE PAGE',
-  arrowClue: 'CLUE',
-  arrowPhoto: 'PHOTO',
-  arrowSolved: 'WORDS SOLVED',
-  arrowEmpty: 'No arrowword entries yet. Add words in the editor on the right.',
   passFormat: 'QUIZ WHEEL',
   passWheel: 'LETTER WHEEL',
   passStarts: 'Starts with',
@@ -265,12 +204,11 @@ const EN: Record<LabelKey, string> = {
   emptyCross: 'No words yet. Add entries in the editor on the right.',
   emptyDuel: 'No duels yet. Add items in the editor on the right.',
   emptyOrder: 'No ordering rounds yet. Add rounds in the editor on the right.',
-  emptyShell: 'No rounds yet. Generate a local choreography from the panel on the right.',
   emptyClue: 'No clippings yet. Add one in the editor on the right.',
   halftone: 'HALFTONE',
   pixel: 'PIXEL PRINT',
   zoom: 'CLOSE CROP',
-  /** ---- v1.5.0: seven new templates ---- */
+  /** ---- v1.5.0: new templates ---- */
   proverbFormat: 'FINISH THE PROVERB',
   proverbBlank: 'MISSING WORD',
   proverbLetters: 'LETTERS',
@@ -289,11 +227,6 @@ const EN: Record<LabelKey, string> = {
   oddDone: 'ODD ONE MARKED',
   oddGroup: 'GROUP',
   emptyOdd: 'No sets yet. Add one in the editor on the right or generate with AI.',
-  mathFormat: 'QUICK MATH',
-  mathStatus: 'FIND THE RESULT',
-  mathDone: 'RESULT',
-  mathResult: 'ANSWER',
-  emptyMath: 'No problems yet. Generate them locally from the panel on the right.',
   anagramFormat: 'SCRAMBLED LETTERS',
   anagramStatus: 'ARRANGE THE LETTERS',
   anagramDone: 'WORD FOUND',
@@ -313,26 +246,13 @@ const EN: Record<LabelKey, string> = {
   flagFactsNote: 'Population: World Bank {yıl} · other facts: GeoNames',
   emptyFlag: 'No countries yet. Pick them locally from the panel on the right.',
 
-  /* -------- v1.6.0: six new templates -------- */
+  /* -------- v1.6.0: three new templates -------- */
   sequenceFormat: 'NEXT NUMBER',
   sequenceAsk: 'WHAT COMES NEXT?',
   sequenceStatus: 'SOLVE THE SEQUENCE',
   sequenceDone: 'ANSWER',
   sequenceNext: 'NEXT',
   emptySequence: 'No sequences yet. Generate them locally from the panel on the right.',
-  rankFormat: 'LARGEST TO SMALLEST',
-  emptyRank: 'No rankings yet. Generate them locally from the panel on the right.',
-  wordleFormat: 'WORD GUESS',
-  wordleAsk: 'FIND THE FIVE-LETTER WORD',
-  wordleStatus: 'WATCH THE COLOURS',
-  wordleDone: 'ANSWER',
-  wordleAnswerRow: 'ANSWER',
-  emptyWordle: 'No words yet. Generate them locally from the panel on the right.',
-  sudokuFormat: 'MINI SUDOKU',
-  sudokuAsk: 'FILL THE EMPTY CELLS',
-  sudokuStatus: '4×4 · 1-4 IN EVERY ROW, COLUMN AND BOX',
-  sudokuDone: 'SOLVED',
-  emptySudoku: 'No puzzles yet. Generate them locally from the panel on the right.',
   mapFormat: 'GUESS THE MAP',
   mapAsk: 'WHICH COUNTRY IS IT?',
   mapStatus: 'WATCH THE CLUES',
@@ -459,21 +379,10 @@ export function hostLines(lang?: string, channel?: string) {
      */
     sequenceAsk: en ? 'What number comes next?' : 'Sıradaki sayı kaç?',
     sequenceAnswer: en ? 'The next number is' : 'Sıradaki sayı',
-    /**
-     * v1.6.0 BÜYÜKTEN KÜÇÜĞE SIRALA: yönerge EKRANDA yazılıdır, ses de aynı
-     * yönü söyler (izleyici kulaklıkla izlerken yönü kaçırmaz).
-     */
-    rankDirectionVoice: (desc: boolean) =>
-      en ? (desc ? 'From the largest to the smallest.' : 'From the smallest to the largest.') : desc ? 'Büyükten küçüğe.' : 'Küçükten büyüğe.',
-    /** v1.6.0 KELİME TAHMİNİ: cevap yalnızca kelimedir (kategori OKUNMAZ) */
-    wordleAnswer: en ? 'The word is' : 'Kelime',
-    /** v1.6.0 KELİME TAHMİNİ: tahminler okunduktan sonra sorulan kısa soru */
-    wordleAsk: en ? 'Which word is it?' : 'Hangi kelime?',
     /** v1.6.0 YANLIŞ HANGİSİ?: üç ifade okunduktan sonra sorulan kısa soru */
     falseOneAsk: en ? 'Which one is wrong?' : 'Yanlış hangisi?',
     /** v1.6.0 YANLIŞ HANGİSİ?: cevap anında YALNIZCA harf söylenir */
     falseOneAnswer: (letter: string) => (en ? `${letter}.` : `${letter}.`),
-    arrowAnswer: en ? 'The answer is' : 'Doğru cevap',
     /** Bilgi Çarkı: "B harfiyle başlar: ..." / "Starts with B: ..." */
     passStartsWith: (letter: string) => (en ? `Starts with ${letter}` : `${letter} harfiyle başlar`),
     passHasLetter: (letter: string) => (en ? `Contains the letter ${letter}` : `İçinde ${letter} harfi geçer`),
@@ -481,19 +390,6 @@ export function hostLines(lang?: string, channel?: string) {
     orderAnswer: en ? 'The correct order is' : 'Doğru sıra',
     crossAnswer: en ? 'The answer is' : 'Doğru cevap',
     clueAnswer: en ? 'The answer is' : 'Doğru cevap',
-    /**
-     * Bardakta Top: numara YOK, konum adları kullanılır.
-     * Soru: "Top hangi bardakta? Sol mu, orta mı, sağ mı?"
-     */
-    shellAsk: en
-      ? 'Which cup hides the ball? Left, middle, or right?'
-      : 'Top hangi bardakta? Sol mu, orta mı, sağ mı?',
-    /** Cevap: "Doğru cevap: Orta bardak!" / "The ball is under the middle cup!" */
-    shellAnswerAt: (slot: number) => {
-      const sideTr = ['Sol', 'Orta', 'Sağ'][slot] ?? 'Orta'
-      const sideEn = ['left', 'middle', 'right'][slot] ?? 'middle'
-      return en ? `The ball is under the ${sideEn} cup!` : `Doğru cevap: ${sideTr} bardak!`
-    },
     /**
      * CTA ara ekranı kart metni (görsel; kanal adı @ ile).
      * Konuşulan CTA cümlesiyle birebir aynı anlam — ekranda @ görünür,

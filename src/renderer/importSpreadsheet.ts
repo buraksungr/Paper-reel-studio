@@ -42,7 +42,7 @@ export async function readSpreadsheetRows(file: File): Promise<RowsMatrix> {
 /**
  * v1.5.2: "Örnek şablon indir" — uygulamanın kendi kabul ettiği sütun
  * adlarıyla doldurulmuş örnek CSV'yi indirir (UTF-8 BOM + ";" → Türkçe Excel
- * uyumlu). Bardakta Top yerel üretildiği için örneği yoktur → false.
+ * uyumlu). Örnek sütun belgesi olmayan şablon için false döner.
  */
 export function downloadSampleTemplate(template: TemplateId): boolean {
   const sample = sampleCsvFor(template)

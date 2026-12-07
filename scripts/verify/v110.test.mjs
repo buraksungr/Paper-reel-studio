@@ -64,17 +64,6 @@ const num = (src, re) => {
   ok(/isSolved && c\.answer/.test(cross), 'çözülen satır cevabını listede gösterir')
 }
 
-/* ---------- 3) Çengel Bulmaca fotoğrafsız ---------- */
-{
-  const aw = read('src/shared/arrowword.ts')
-  ok(/const withPhoto = false/.test(aw), 'yerleşim motoru fotoğraf bloğu ayırmaz')
-  const video = read('src/video/ArrowwordVideo.tsx')
-  ok(!/PhotoBox|ArrowLink/.test(video), 'PhotoBox/ArrowLink bileşenleri kaldırıldı')
-  ok(!/layout\.photo \? \(/.test(video), 'ızgarada foto koşulu yok')
-  const rp = read('src/renderer/components/RightPanel.tsx')
-  ok(!/Fotoğraf Kullan/.test(rp), 'editörde fotoğraf anahtarı yok')
-}
-
 /* ---------- 4) Ünlüyü Tanı ipuçsuz + kademeli netleşme ---------- */
 {
   const clue = read('src/video/ClueVideo.tsx')
@@ -115,8 +104,8 @@ const num = (src, re) => {
   const types = read('src/shared/types.ts')
   ok(/export type ElementOffsets = Record<string, \{ x: number; y: number \}>/.test(types), 'ElementOffsets tipi')
   ok(/layoutOffsets\?: Record<string, ElementOffsets>/.test(types), 'AppSettings kalıcılığı')
-  // 8 şablonun hepsi layout prop'u alır ve Movable kullanır
-  for (const f of ['QuizVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'ShellVideo', 'ClueVideo', 'ArrowwordVideo', 'PassaparolaVideo']) {
+  // kalan şablonların hepsi layout prop'u alır ve Movable kullanır
+  for (const f of ['QuizVideo', 'CrosswordVideo', 'DuelVideo', 'OrderVideo', 'ClueVideo', 'PassaparolaVideo']) {
     const t = read(`src/video/${f}.tsx`)
     ok(/layout\?: LayoutProps/.test(t), `${f}: layout prop`)
     ok((t.match(/<Movable/g) ?? []).length >= 3, `${f}: en az 3 taşınabilir öğe`)

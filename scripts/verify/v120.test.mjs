@@ -6,7 +6,7 @@
  *      Düzeltme: `rawSlotFor` (ham yuva referansı — yalnızca setter'da yenilenir).
  *   2) ÇALIŞAN KANIT (DEV React, minified değil, jsdom): eski kalıp döngüye
  *      GİRER (harness'ın hatayı yakaladığı kanıtlanır), yeni kalıp GİRMEZ;
- *      gerçek RightPanel 21 şablonun hepsinde hatasız monte edilir.
+ *      gerçek RightPanel 15 şablonun hepsinde hatasız monte edilir.
  *   3) STATİK TARAMA: renderer'da hiçbir seçicide contentFor/voiceItemsFor/
  *      normalizeContent veya seçici içinde nesne/dizi üreten kalıp yok.
  *   4) HATA SINIRI: main.tsx ErrorBoundary ile sarılı; "Yeniden dene" ve
@@ -105,7 +105,7 @@ const require_ = createRequire(import.meta.url)
   ok(/catch \{[\s\S]{0,80}raw = null/.test(mst) && /sanitizeSettings/.test(mst), 'main ayar deposu: bozuk JSON → varsayılan şemayla birleştirme (veri kaybı yok)')
 
   const app = read('src/renderer/App.tsx')
-  for (const id of ['proverb', 'myth', 'odd', 'math', 'anagram', 'match', 'flag']) {
+  for (const id of ['proverb', 'myth', 'odd', 'anagram', 'match', 'flag', 'sequence', 'map', 'falseone']) {
     ok(app.includes(`${id}: '`), `App üst bar adı: ${id}`)
   }
 }
@@ -133,7 +133,7 @@ const require_ = createRequire(import.meta.url)
   const U = require_(path.resolve('.verify/uiloop.cjs'))
   const { React, createRoot, useStudio, contentFor, rawSlotFor, installMockStudio, RightPanel, TEMPLATE_IDS } = U
   if (!dom.window.studio) installMockStudio()
-  eq(TEMPLATE_IDS.length, 21, '21 şablon kimliği (v1.6.0: +6 yerel şablon)')
+  eq(TEMPLATE_IDS.length, 15, '15 şablon kimliği (v1.6.0: 6 şablon kaldırıldı)')
 
   const LOOP_RE = /Maximum update depth|#185|getSnapshot/i
 
@@ -174,7 +174,7 @@ const require_ = createRequire(import.meta.url)
   eq(fixed.loop, 0, 'rawSlotFor seçicisi döngü üretmez')
   ok(fixed.renders <= 10, `rawSlotFor render sayısı sınırlı (${fixed.renders} ≤ 10)`)
 
-  // c) GERÇEK RightPanel 21 şablonun hepsinde temiz monte edilir
+  // c) GERÇEK RightPanel 15 şablonun hepsinde temiz monte edilir
   const errors = []
   const orig = console.error
   console.error = (...a) => errors.push(a.map(String).join(' '))
@@ -193,7 +193,7 @@ const require_ = createRequire(import.meta.url)
   }
   console.error = orig
   const loops = errors.filter((e) => LOOP_RE.test(e))
-  eq(loops.length, 0, `RightPanel 21 şablonda döngüsüz${loops[0] ? ' → ' + loops[0].slice(0, 140) : ''}`)
+  eq(loops.length, 0, `RightPanel 15 şablonda döngüsüz${loops[0] ? ' → ' + loops[0].slice(0, 140) : ''}`)
   eq(thrown, '', `RightPanel mount çökmedi${thrown ? ' → ' + thrown.slice(0, 140) : ''}`)
 
   // d) ErrorBoundary çöken çocuğu yakalar: siyah ekran yerine uyarı çizer

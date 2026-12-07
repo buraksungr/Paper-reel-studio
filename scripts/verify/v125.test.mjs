@@ -1,41 +1,40 @@
 /**
- * v1.6.0 doğrulama kapısı — ALTI YENİ YEREL ŞABLON:
- *   Sıradaki Sayı · Büyükten Küçüğe · Kelime Tahmini · Mini Sudoku ·
- *   Harita Tanı · Yanlış Hangisi?
+ * v1.6.0 doğrulama kapısı — ÜÇ YEREL ŞABLON + KALDIRILAN ALTI ŞABLON:
+ *   Kalan yerel şablonlar: Sıradaki Sayı · Harita Tanı · Yanlış Hangisi?
+ *   Kaldırılanlar: Bardakta Top · Çengel Bulmaca · Hızlı İşlem ·
+ *                  Büyükten Küçüğe · Kelime Tahmini · Mini Sudoku
  *
- * Bu şablonların ortak sözü: YAPAY ZEKÂ YOK, İNTERNET YOK, ₺0 — ve ekrana
+ * Kalan şablonların ortak sözü: YAPAY ZEKÂ YOK, İNTERNET YOK, ₺0 — ve ekrana
  * gelen her bilginin DOĞRULUĞU KODDA KANITLANIR. Kapı tam olarak bu sözü
  * denetler:
  *
- *   1) KAYIT DEFTERİ: 21 şablon; altısı da `source: 'local'`; önek/kompozisyon
+ *   1) KAYIT DEFTERİ: 15 şablon; üçü de `source: 'local'`; önek/kompozisyon
  *      kimlikleri benzersiz; V16_TEMPLATE_TYPES listesi types.ts ile aynı.
  *   2) ÜRETİCİLER: deterministik (aynı tohum → aynı çıktı), sayı kırpma,
- *      tekrar/avoid, zorluk davranışı (dizi uzunluğu, ipucu sayısı, tahmin
- *      satırı, satır sayısı), ve her şablonun SERT doğrulaması:
+ *      tekrar/avoid, zorluk davranışı (dizi uzunluğu, ipucu sayısı), ve her
+ *      şablonun SERT doğrulaması:
  *        • dizi: TEK doğru devam (birden fazla kural uyuyorsa RED)
- *        • sıralama: sıra KODDA; eşit/%0,5 yakın değer RED
- *        • kelime: tahminler sözlükte TEK kelime bırakmalı; kategori sızdırmaz
- *        • sudoku: TEK çözüm (countSolutions === 1)
  *        • harita: siluet pakette + ekranda tanınabilir (doluluk ≥ eşik)
  *        • yanlış-hangisi: 3 ifade ≤10 kelime, yıl iddiası ve yasaklı konu RED
- *   3) VERİ PAKETLERİ: 223 kelimelik sözlük (hepsi 2 VE 3 tahminle çözülebilir),
- *      26 sıralama kaydı, 36 yanlış-hangisi kaydı, 178 ülke silueti.
- *   4) ZAMAN ÇİZELGELERİ: 6 builder; giriş/öğe hizası, TEK CTA, tempo sırası,
- *      düşmanca girdi dayanıklılığı; sıralama = Kronolojik Sıra matematiği
- *      (yalnız önek farklı); harita = Ülkeyi Bil ipucu damgaları; sudoku
- *      öğe başına SES BEKLEMEZ; kelime süresi tahmin satırı sayısından gelir.
- *   5) SESLENDİRME: sq/rk/wd/sd/mp/fo önekleri; sudoku'da YALNIZCA çağrı +
- *      kapanış; haritada ipucu sesi varsayılan KAPALI; kelime kategorisi ve
- *      yanlış-hangisi düzeltmesi ASLA okunmaz; cevaplar kısa (sayı/harf/kelime).
- *   6) TEMPLATE YÜKLE: altı şablonun sütunları sezilir, geçerli satır kabul,
- *      geçersiz satır GEREKÇESİYLE düşer (sessiz kayıp yok); örnek CSV var.
- *   7) UI KABLOLAMASI: LeftPanel 21 kart, PreviewPanel 21 kompozisyon + 21
- *      zaman çizelgesi dalı, Root 21 <Composition>, RightPanel 21 editör +
- *      yerel üretim kartı, store 21 yuva/setter, exportAudio 21 dal.
- *   8) LİSANS/ATIF: harita verisi world-atlas (ISC) + Natural Earth (kamu malı)
- *      — atıf dosyası pakette; sıralama/yanlış-hangisi havuzlarının kaynak ve
- *      erişim tarihi kodda kayıtlı.
- *   9) SÜRÜM: 1.6.0 her yerde.
+ *   3) VERİ PAKETLERİ: 36 yanlış-hangisi kaydı, 178 ülke silueti, atıf dosyaları.
+ *   4) ZAMAN ÇİZELGELERİ: 3 builder; giriş/öğe hizası, TEK CTA, tempo sırası,
+ *      düşmanca girdi dayanıklılığı; harita = Ülkeyi Bil ipucu damgaları.
+ *   5) SESLENDİRME: sq/mp/fo önekleri; haritada ipucu sesi varsayılan KAPALI;
+ *      yanlış-hangisi düzeltmesi ASLA okunmaz; cevaplar kısa (sayı/harf).
+ *   6) NORMALİZASYON: türetilmiş alanlar dosyadan kabul edilmez, kodda hesaplanır;
+ *      çelişen/kuralsız kayıt GEREKÇESİYLE düşer.
+ *   7) TEMPLATE YÜKLE: üç şablonun sütunları sezilir, örnek CSV var.
+ *   8) KALDIRILAN ŞABLON BEKÇİSİ: 6 kimlik kayıt defterinde YOK, dosyalar silinmiş,
+ *      kod tabanında kalıntı yok; eski bir dosya (Şablon sütunu VEYA ayırt edici
+ *      sütunlar) içe aktarılmaz ve kullanıcıya NET uyarı gösterilir; eski
+ *      localStorage kayıtları göç edilir (çökme yok, geçmiş korunur, uyarı banner'ı).
+ *   9) UI KABLOLAMASI: LeftPanel 15 kart, PreviewPanel 15 kompozisyon + 15 zaman
+ *      çizelgesi dalı, Root 15 <Composition>, RightPanel 15 editör + yerel üretim
+ *      kartı, store 15 yuva/setter, exportAudio 15 dal.
+ *  10) LİSANS/ATIF: harita verisi world-atlas (ISC) + Natural Earth (kamu malı)
+ *      — atıf dosyası pakette; yanlış-hangisi havuzunun kaynak ve erişim tarihi
+ *      kodda kayıtlı.
+ *  11) SÜRÜM: 1.6.0 her yerde.
  *
  * Çalıştırma: node scripts/verify/build.mjs && VERIFY_DIR=.verify node scripts/verify/v125.test.mjs
  */
@@ -58,39 +57,30 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 const V = await import(pathToFileURL(path.resolve('.verify/vo.mjs')).href)
 const X = await import(pathToFileURL(path.resolve('.verify/media.cjs')).href)
 
-const IDS = ['sequence', 'rank', 'wordle', 'sudoku', 'map', 'falseone']
+/* v1.6.0: üç yerel şablon kaldı; altı şablon kaldırıldı */
+const IDS = ['sequence', 'map', 'falseone']
+const REMOVED = ['shell', 'arrowword', 'math', 'rank', 'wordle', 'sudoku']
 const ALL_IDS = [
-  'quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowword', 'passaparola',
-  'proverb', 'myth', 'odd', 'math', 'anagram', 'match', 'flag', ...IDS
+  'quiz', 'crossword', 'duel', 'order', 'clue', 'passaparola',
+  'proverb', 'myth', 'odd', 'anagram', 'match', 'flag', ...IDS
 ]
-const PREFIX = { sequence: 'sq', rank: 'rk', wordle: 'wd', sudoku: 'sd', map: 'mp', falseone: 'fo' }
-const COMPOSITION = {
-  sequence: 'SequenceReel', rank: 'RankReel', wordle: 'WordleReel',
-  sudoku: 'SudokuReel', map: 'MapReel', falseone: 'FalseOneReel'
-}
-const VIDEO = {
-  sequence: 'SequenceVideo', rank: 'RankVideo', wordle: 'WordleVideo',
-  sudoku: 'SudokuVideo', map: 'MapVideo', falseone: 'FalseOneVideo'
-}
+const PREFIX = { sequence: 'sq', map: 'mp', falseone: 'fo' }
+const COMPOSITION = { sequence: 'SequenceReel', map: 'MapReel', falseone: 'FalseOneReel' }
+const VIDEO = { sequence: 'SequenceVideo', map: 'MapVideo', falseone: 'FalseOneVideo' }
 const TL = {
-  sequence: M.buildSequenceTimeline, rank: M.buildRankTimeline, wordle: M.buildWordleTimeline,
-  sudoku: M.buildSudokuTimeline, map: M.buildMapTimeline, falseone: M.buildFalseOneTimeline
+  sequence: M.buildSequenceTimeline, map: M.buildMapTimeline, falseone: M.buildFalseOneTimeline
 }
-const SAMPLE = {
-  sequence: M.SAMPLE_SEQUENCE, rank: M.SAMPLE_RANK, wordle: M.SAMPLE_WORDLE,
-  sudoku: M.SAMPLE_SUDOKU, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE
-}
+const SAMPLE = { sequence: M.SAMPLE_SEQUENCE, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE }
 const GEN = {
-  sequence: M.generateSequenceItems, rank: M.generateRankItems, wordle: M.generateWordleItems,
-  sudoku: M.generateSudokuItems, map: M.generateMapItems, falseone: M.generateFalseOneItems
+  sequence: M.generateSequenceItems, map: M.generateMapItems, falseone: M.generateFalseOneItems
 }
 const RENDER = M.sanitizeRender({ fps: 30 })
 const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 
 /* ---------- 1) KAYIT DEFTERİ ---------- */
 {
-  eq(Object.keys(M.TEMPLATE_META).length, 21, 'TEMPLATE_META 21 şablon tanımlar')
-  eq(M.V16_TEMPLATE_IDS.join(','), IDS.join(','), 'V16_TEMPLATE_IDS altı yeni şablonu listeler')
+  eq(Object.keys(M.TEMPLATE_META).length, 15, 'TEMPLATE_META 15 şablon tanımlar (v1.6.0: 6 şablon kaldırıldı)')
+  eq(M.V16_TEMPLATE_IDS.join(','), IDS.join(','), 'V16_TEMPLATE_IDS kalan üç yerel şablonu listeler')
   const types = read('src/shared/types.ts')
   for (const id of IDS) {
     ok(types.includes(`'${id}'`), `types.ts TEMPLATE_IDS içinde ${id}`)
@@ -105,15 +95,20 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     ok(Boolean(M.TEMPLATE_META[id].titleTr) && Boolean(M.TEMPLATE_META[id].nameEn), `${id} TR başlığı + EN adı var`)
     ok(Boolean(M.TEMPLATE_META[id].countLabelTr) && Boolean(M.TEMPLATE_META[id].countLabelEn), `${id} sayaç etiketleri var`)
   }
-  // önekler ve kompozisyon kimlikleri 21 şablonda BENZERSİZ
+  // önekler ve kompozisyon kimlikleri 15 şablonda BENZERSİZ
   const prefixes = ALL_IDS.map((id) => M.TEMPLATE_META[id].audioPrefix)
-  eq(new Set(prefixes).size, prefixes.length, '21 şablonun ses öneki benzersiz')
+  eq(new Set(prefixes).size, prefixes.length, '15 şablonun ses öneki benzersiz')
   const comps = ALL_IDS.map((id) => M.TEMPLATE_META[id].compositionId)
-  eq(new Set(comps).size, comps.length, '21 şablonun kompozisyon kimliği benzersiz')
+  eq(new Set(comps).size, comps.length, '15 şablonun kompozisyon kimliği benzersiz')
   const stems = ALL_IDS.map((id) => M.TEMPLATE_META[id].fileStem)
-  eq(new Set(stems).size, stems.length, '21 şablonun dosya adı gövdesi benzersiz')
-  eq(M.TEMPLATE_IDS?.length ?? ALL_IDS.length, 21, 'TEMPLATE_IDS 21 kimlik taşır')
-  eq(M.NEW_TEMPLATE_IDS.length, 13, 'NEW_TEMPLATE_IDS 13 (v1.5.0 + v1.6.0 yerel şablonlar)')
+  eq(new Set(stems).size, stems.length, '15 şablonun dosya adı gövdesi benzersiz')
+  eq(ALL_IDS.length, 15, 'kayıt defteri 15 kimlik taşır')
+  eq(M.NEW_TEMPLATE_IDS.length, 9, 'NEW_TEMPLATE_IDS 9 (v1.5.0 + kalan v1.6.0 yerel şablonlar)')
+  // types.ts'deki TEMPLATE_IDS dizisi kayıt defteriyle birebir aynı
+  const typesList = (types.match(/export const TEMPLATE_IDS: TemplateId\[\] = \[([\s\S]*?)\]/) ?? [, ''])[1]
+    .split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean)
+  eq(typesList.join(','), ALL_IDS.join(','), 'types.ts TEMPLATE_IDS = kayıt defteri (aynı sıra)')
+  for (const id of REMOVED) ok(!typesList.includes(id), `types.ts TEMPLATE_IDS içinde ${id} YOK`)
 }
 
 /* ---------- 2) ÜRETİCİLER — determinizm, sınırlar, zorluk, tekrar ---------- */
@@ -177,116 +172,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const second = M.generateSequenceItems(4, 'medium', first.map((it) => it.numbers.join(',')), 3)
   const overlap = second.filter((it) => first.some((f) => f.numbers.join(',') === it.numbers.join(',')))
   eq(overlap.length, 0, 'sequence: avoid listesi tekrar üretimi engeller')
-
-  // --- Büyükten Küçüğe: sıra KODDA, beraberlik RED ---
-  for (const d of DIFFS) {
-    const items = M.generateRankItems(6, d, [], 17)
-    for (const it of items) {
-      ok(it.entries.length >= M.RANK_MIN_ENTRIES && it.entries.length <= M.RANK_MAX_ENTRIES, `rank/${d}: satır sayısı ${M.RANK_MIN_ENTRIES}-${M.RANK_MAX_ENTRIES}`)
-      const verdict = M.verifyRankItem(it.prompt, it.direction, it.entries.map((e) => ({ label: e.label, value: e.value, display: e.display })))
-      ok(verdict.ok, `rank/${d}: üretilen sıralama doğrulamadan geçer`)
-      // rank alanı yöne göre KODDA hesaplanmış olmalı
-      const order = M.rankOrder(it.entries.map((e) => e.value), it.direction)
-      ok(Array.isArray(order), `rank/${d}: sıra hesaplanabilir (beraberlik yok)`)
-      eq(order.join(','), it.entries.map((e) => e.rank).join(','), `rank/${d}: ekrandaki sıra kodda hesaplanan sıradır`)
-      ok(it.entries.every((e) => typeof e.label === 'string' && e.label.length > 0), `rank/${d}: satır adları dolu`)
-      ok(it.entries.every((e) => Array.from(e.label).length <= M.RANK_LABEL_MAX), `rank/${d}: satır adı ekran sınırında`)
-      ok(it.entries.every((e) => Array.from(e.display).length <= M.RANK_DISPLAY_MAX), `rank/${d}: gösterim ekran sınırında`)
-      ok(typeof it.prompt === 'string' && it.prompt.length > 0, `rank/${d}: yönerge dolu`)
-    }
-  }
-  eq(M.rankOrder([100, 100, 50], 'desc'), null, 'rank: eşit değerler → sıra yok (belirsiz)')
-  eq(M.rankOrder([100, 99.8, 50], 'desc'), null, `rank: %${M.RANK_TIE_TOLERANCE * 100} içindeki yakın değerler belirsiz sayılır`)
-  ok(Array.isArray(M.rankOrder([100, 90, 50], 'desc')), 'rank: açık farklar sıralanır')
-  eq(M.rankOrder([1, 2, 3], 'desc').join(','), [3, 2, 1].join(','), 'rank: büyükten küçüğe sıra')
-  eq(M.rankOrder([3, 2, 1], 'asc').join(','), [3, 2, 1].join(','), 'rank: küçükten büyüğe sıra')
-  eq(M.rankOrder([5], 'desc'), null, 'rank: tek satır sıralanmaz')
-  ok(!M.verifyRankItem('p', 'desc', [
-    { label: 'A', value: 10, display: '10' }, { label: 'B', value: 10, display: '10' }, { label: 'C', value: 5, display: '5' }
-  ]).ok, 'rank: beraberlik içeren kayıt reddedilir')
-  ok(!M.verifyRankItem('p', 'desc', [{ label: 'A', value: 10, display: '10' }, { label: 'B', value: 5, display: '5' }]).ok, 'rank: 2 satır yetersiz')
-  // yön çeşitliliği: havuzda her iki yön de var
-  const dirs = new Set(M.RANK_SEEDS.map((s) => s[1]))
-  ok(dirs.has('desc') && dirs.has('asc'), 'rank: havuzda hem büyükten küçüğe hem küçükten büyüğe var')
-  eq(M.normalizeRankDirection('yukarı'), 'desc', 'rank: tanınmayan yön → büyükten küçüğe')
-  eq(M.normalizeRankDirection('asc'), 'asc', 'rank: asc korunur')
-  // parseRankValue: TR biçimleri
-  eq(M.parseRankValue('9.980.000'), 9980000, 'rank: TR binlik ayracı nokta')
-  eq(M.parseRankValue('1,5'), 1.5, 'rank: TR ondalık ayracı virgül')
-  eq(M.parseRankValue('1.234,5'), 1234.5, 'rank: TR binlik + ondalık')
-  eq(M.parseRankValue('95 kg'), 95, 'rank: birim yok sayılır (gösterim ayrı sütunda taşınır)')
-  eq(M.parseRankValue('1,5 milyon'), 1500000, 'rank: "milyon" çarpanı çözülür')
-  eq(M.parseRankValue('2 milyar'), 2000000000, 'rank: "milyar" çarpanı çözülür')
-  eq(M.parseRankValue('-2700'), -2700, 'rank: negatif değer korunur')
-  eq(M.parseRankValue('abc'), null, 'rank: sayı olmayan değer null')
-  ok(M.rankDirectionLabel('desc', 'tr').length > 0 && M.rankDirectionLabel('asc', 'en').length > 0, 'rank: yön etiketleri TR/EN var')
-
-  // --- Kelime Tahmini: TEK anlamlı çözüm + Türkçe büyük harf ---
-  for (const d of DIFFS) {
-    const items = M.generateWordleItems(6, d, [], 23)
-    const wantGuesses = d === 'hard' || d === 'ultra' ? 2 : 3
-    for (const it of items) {
-      eq(it.guesses.length, wantGuesses, `wordle/${d}: tahmin satırı sayısı`)
-      eq(it.answer.length, M.WORDLE_LENGTH, `wordle/${d}: cevap ${M.WORDLE_LENGTH} harf`)
-      ok(M.WORDLE_WORDS.includes(it.answer), `wordle/${d}: cevap gömülü sözlükte`)
-      // tahmin zinciri sözlükte TEK kelime bırakmalı (bulmaca belirsiz olamaz)
-      const cands = M.wordleCandidates(it.guesses)
-      eq(cands.length, 1, `wordle/${d}: tahminler tek kelimeye indirir (${it.answer})`)
-      eq(cands[0], it.answer, `wordle/${d}: kalan tek kelime cevaptır`)
-      // renkler KODDA hesaplanır: elle yazılan renkler tutmazsa yakalanır
-      for (const g of it.guesses) {
-        eq(g.marks.join(','), M.wordleMarks(it.answer, g.word).join(','), `wordle/${d}: ${g.word} renkleri kodda hesaplananla aynı`)
-        ok(g.marks.every((m) => m === 'green' || m === 'yellow' || m === 'grey'), `wordle/${d}: geçerli renk değerleri`)
-      }
-      ok(!it.guesses.some((g) => g.word === it.answer), `wordle/${d}: cevap tahmin satırlarında görünmez`)
-      ok(!M.categoryLeak(it.category, it.answer), `wordle/${d}: kategori cevabı sızdırmaz`)
-    }
-  }
-  eq(M.wordleUpper('ıslak'), 'ISLAK', 'wordle: Türkçe ı → I (dilsiz toUpperCase değil)')
-  eq(M.wordleUpper(' i stan '), 'İSTAN', 'wordle: Türkçe i → İ, boşluklar atılır')
-  eq(M.wordleUpper('istanbullular'), 'İSTAN', `wordle: uzun hücre ${M.WORDLE_LENGTH} harfe kırpılır`)
-  eq(M.wordleUpper('kitap'), 'KİTAP', 'wordle: Türkçe k → K, i → İ')
-  ok(!M.verifyWordleItem('XXXXX', ['KALEM'], '', 0).ok, 'wordle: sözlükte olmayan kelime reddedilir')
-  ok(!M.verifyWordleItem('KİTAP', ['SALON', 'BEYAZ'], '', 0).ok, 'wordle: belirsiz tahmin zinciri reddedilir')
-  ok(M.categoryLeak('Kitaplık', 'KİTAP'), 'wordle: kategori cevabı içeriyorsa sızıntı sayılır')
-  // mükerrer harf kotası (resmî kural): fazla yeşil verilmez
-  eq(M.wordleMarks('KİTAP', 'KİTAP').join(','), Array.from({ length: M.WORDLE_LENGTH }, () => 'green').join(','), 'wordle: tam eşleşme hepsi yeşil')
-  eq(M.wordleMarks('KİTAP', 'KITAP').length, M.WORDLE_LENGTH, `wordle: renkler her zaman ${M.WORDLE_LENGTH} hane`)
-  // mükerrer harf kotası (resmî kural): cevapta bir tane olan harf iki kez yeşil/sarı olmaz
-  const dup = M.wordleMarks('KİTAP', 'KAKIM')
-  ok(dup.filter((m) => m !== 'grey').length <= 2, `wordle: mükerrer harf kotası uygulanır (${dup.join(',')})`)
-
-  // --- Mini Sudoku: TEK çözüm + zorluk ipucu sayısı ---
-  const GIVENS = { easy: 9, medium: 8, hard: 7, ultra: 6 }
-  for (const d of DIFFS) {
-    const items = M.generateSudokuItems(5, d, [], 13)
-    for (const it of items) {
-      eq(it.puzzle.length, M.SUDOKU_CELLS, `sudoku/${d}: 16 hücre`)
-      eq(it.solution.length, M.SUDOKU_CELLS, `sudoku/${d}: çözüm 16 hücre`)
-      eq(it.givens, GIVENS[d], `sudoku/${d}: ipucu sayısı`)
-      ok(M.isValidSudokuGrid(it.puzzle), `sudoku/${d}: verilen ızgara kurallara uygun`)
-      eq(M.countSolutions(it.puzzle, 3), 1, `sudoku/${d}: TEK çözüm (çok çözümlü bulmaca yayımlanmaz)`)
-      ok(M.isCompleteSudokuGrid(it.solution), `sudoku/${d}: çözüm tamamlanmış ızgara`)
-      ok(it.puzzle.every((v, i) => v === 0 || v === it.solution[i]), `sudoku/${d}: verilenler çözümle uyumlu`)
-    }
-  }
-  ok(!M.verifySudokuItem([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).ok, 'sudoku: çok çözümlü/az ipuçlu ızgara reddedilir')
-  ok(!M.verifySudokuItem([1, 1, 2, 3, 4, 2, 3, 1, 2, 3, 1, 4, 3, 4, 1, 2]).ok, 'sudoku: kuralı çiğneyen ızgara reddedilir')
-  ok(!M.verifySudokuItem('bozuk').ok, 'sudoku: sayı olmayan girdi reddedilir')
-  eq(M.sudokuItemFromRow('1 2 3 4 3 4 1 2 2 1 4 3 4 3 2 1', '', 0).item, null, 'sudoku: dolu (ipucusuz) ızgara reddedilir')
-  ok(M.sudokuFillOrder([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).length === 15, 'sudoku: dolma sırası boş hücreleri sayar')
-  // hücre ayrıştırma: üç belgelenmiş biçim + hatalı biçimde SESSİZ KABUL YOK
-  const grid = M.generateSudokuItems(1, 'easy', [], 42)[0].puzzle
-  eq(M.parseSudokuCells(grid).join(','), grid.join(','), 'sudoku: dizi biçimi çözülür')
-  eq(M.parseSudokuCells(grid.map((v) => (v === 0 ? '.' : String(v))).join(' ')).join(','), grid.join(','), 'sudoku: boşluk ayraçlı biçim çözülür')
-  eq(M.parseSudokuCells(grid.map((v) => (v === 0 ? '.' : String(v))).join('')).join(','), grid.join(','), 'sudoku: bitişik biçim çözülür')
-  eq(M.parseSudokuCells(grid.map((v) => (v === 0 ? '0' : String(v))).join(' ')).join(','), grid.join(','), 'sudoku: 0 boş hücre sayılır')
-  eq(M.parseSudokuCells(grid.slice(0, 15).join(' ')), null, 'sudoku: 15 hücre null (yanlış ızgara uydurulmaz)')
-  eq(M.parseSudokuCells(`${grid.join('')}1`), null, 'sudoku: 17 hücrelik metin null')
-  eq(M.parseSudokuCells('1 2 3'), null, 'sudoku: 3 hücre null')
-  eq(M.parseSudokuCells(''), null, 'sudoku: boş hücre null')
-  ok(M.sudokuItemFromRow(grid.join(' ')).item === null || M.sudokuItemFromRow(grid.join(' ')).item !== undefined, 'sudoku: satır kurucu hata fırlatmaz')
-  ok(M.SUDOKU_FILL_SECONDS > 0 && M.SUDOKU_SETTLE_SECONDS > 0, 'sudoku: animasyon süreleri pozitif')
 
   // --- Harita Tanı: siluet pakette + tanınabilir + tekrar yok ---
   for (const d of DIFFS) {
@@ -354,36 +239,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 
 /* ---------- 3) VERİ PAKETLERİ (çevrimdışı, atıflı) ---------- */
 {
-  // sözlük: 5 harf, benzersiz, Türkçe alfabede, HEPSİ çözülebilir
-  eq(M.WORDLE_WORDS.length, 223, 'wordle: gömülü sözlük 223 kelime')
-  eq(new Set(M.WORDLE_WORDS).size, M.WORDLE_WORDS.length, 'wordle: sözlükte tekrar yok')
-  ok(M.WORDLE_WORDS.every((w) => w.length === M.WORDLE_LENGTH), 'wordle: her kelime 5 harf')
-  ok(M.WORDLE_WORDS.every((w) => Array.from(w).every((c) => M.WORDLE_ALPHABET.includes(c))), 'wordle: her harf Türkçe bulmaca alfabesinde')
-  ok(Object.keys(M.WORDLE_BY_CATEGORY).length >= 20, 'wordle: en az 20 kategori')
-  ok(M.WORDLE_WORDS.every((w) => Boolean(M.WORDLE_CATEGORY_BY_WORD[w])), 'wordle: her kelimenin kategorisi var')
-  // her kelime 2 VE 3 tahminle TEK anlamlı çözülebilir (yayımlanabilirlik kanıtı)
-  let unsolvable2 = 0
-  let unsolvable3 = 0
-  for (const w of M.WORDLE_WORDS) {
-    const g2 = M.solveWordleGuesses(w, { seedGuesses: 2 })
-    if (!g2 || M.wordleCandidates(g2).length !== 1 || M.wordleCandidates(g2)[0] !== w) unsolvable2++
-    const g3 = M.solveWordleGuesses(w, { seedGuesses: 3 })
-    if (!g3 || M.wordleCandidates(g3).length !== 1 || M.wordleCandidates(g3)[0] !== w) unsolvable3++
-  }
-  eq(unsolvable2, 0, 'wordle: sözlükteki HER kelime 2 tahminle tek anlamlı çözülür')
-  eq(unsolvable3, 0, 'wordle: sözlükteki HER kelime 3 tahminle tek anlamlı çözülür')
-
-  // sıralama havuzu: her kayıt doğrulanabilir (beraberlik yok)
-  ok(M.RANK_SEEDS.length >= 26, `rank: havuzda en az 26 kayıt (${M.RANK_SEEDS.length})`)
-  eq(new Set(M.RANK_SEEDS.map((s) => M.rankSeedSignature(s))).size, M.RANK_SEEDS.length, 'rank: havuzda tekrar eden kayıt yok')
-  let badSeeds = 0
-  for (const seed of M.RANK_SEEDS) {
-    if (!M.rankItemFromSeed(seed, 0)) badSeeds++
-  }
-  eq(badSeeds, 0, 'rank: havuzdaki HER kayıt geçerli bir sıralama üretir')
-  ok(typeof M.RANK_DATA_SOURCES === 'string' && M.RANK_DATA_SOURCES.length > 40, 'rank: veri kaynakları kodda kayıtlı')
-  ok(/^\d{4}-\d{2}-\d{2}$/.test(M.RANK_DATA_RETRIEVED), 'rank: veri erişim tarihi kayıtlı')
-
   // yanlış-hangisi havuzu: her kayıt doğrulanabilir + yasaklı konu yok
   ok(M.FALSE_ONE_SEEDS.length >= 36, `falseone: havuzda en az 36 kayıt (${M.FALSE_ONE_SEEDS.length})`)
   let badFo = 0
@@ -395,6 +250,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   }
   eq(badFo, 0, 'falseone: havuzdaki HER kayıt üç rotasyonda da doğrulamadan geçer')
   eq(new Set(M.FALSE_ONE_SEEDS.map((s) => M.falseOneSeedSignature(s))).size, M.FALSE_ONE_SEEDS.length, 'falseone: havuzda tekrar eden kayıt yok')
+  eq(new Set(M.FALSE_ONE_SEEDS.map((s) => s[0])).size >= 15, true, 'falseone: havuz en az 15 kategori kapsıyor')
 
   // harita siluetleri: 178 ülke, hepsi oynatılabilir, kaynak/atıf kayıtlı
   const codes = M.mapShapeCodes()
@@ -425,6 +281,20 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(exists('scripts/map-silhouettes/build.mjs'), 'map: siluet üretici betiği deposunda')
   ok(exists('src/shared/mapShapesData.ts'), 'map: üretilmiş siluet verisi pakette')
   ok(read('src/shared/mapShapesData.ts').includes('ELLE DÜZENLENMEZ') || /GENERATED|ÜRETİLMİŞ|DO NOT EDIT/i.test(read('src/shared/mapShapesData.ts')), 'map: üretilmiş dosya uyarı başlığı taşıyor')
+
+  // kaldırılan şablonların veri paketleri DEPODAN SİLİNDİ (ölü kod/veri taşınmaz)
+  for (const f of [
+    'src/shared/shell.ts', 'src/shared/arrowword.ts', 'src/shared/mathGen.ts',
+    'src/shared/rank.ts', 'src/shared/rankData.ts', 'src/shared/wordle.ts',
+    'src/shared/wordleWords.ts', 'src/shared/sudoku.ts'
+  ]) {
+    ok(!exists(f), `${f} silindi (kaldırılan şablonun veri paketi)`)
+  }
+  // sayı okunuşu + deterministik rastgelelik ortak modüllere taşındı (kayıp yok)
+  ok(exists('src/shared/numberWords.ts') && exists('src/shared/random.ts'), 'numberWords + random ortak modülleri duruyor')
+  eq(M.numberToTurkish(2024), 'iki bin yirmi dört', 'numberToTurkish(2024) çalışıyor (Hızlı İşlem’den taşındı)')
+  eq(typeof M.mulberry32(7)(), 'number', 'mulberry32 deterministik üreteç çalışıyor')
+  eq(M.mulberry32(7)(), M.mulberry32(7)(), 'mulberry32 aynı tohumla aynı ilk değeri verir')
 }
 
 /* ---------- 4) ZAMAN ÇİZELGELERİ ---------- */
@@ -466,12 +336,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     eq(X.AUDIO_PREFIX[id], PREFIX[id], `${id}: export ses öneki`)
   }
 
-  // Büyükten Küçüğe = Kronolojik Sıra matematiği (yalnızca ses öneki farklı)
-  const rankTl = M.buildRankTimeline(M.SAMPLE_RANK, { render: RENDER })
-  const asOrder = M.buildOrderTimeline(M.rankToOrderContent(M.SAMPLE_RANK, 'tr'), { render: RENDER, audioPrefix: 'rk' })
-  eq(JSON.stringify(rankTl), JSON.stringify(asOrder), 'rank: zaman çizelgesi Kronolojik Sıra ile birebir aynı')
-  ok(!JSON.stringify(rankTl).includes('"o1-'), 'rank: ses anahtarları order öneki taşımaz')
-
   // Harita Tanı = Ülkeyi Bil ipucu damga matematiği
   const mapTl = M.buildMapTimeline(M.SAMPLE_MAP, { render: RENDER })
   const flagTl = M.buildFlagTimeline(M.SAMPLE_FLAG, { render: RENDER })
@@ -485,40 +349,13 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const many = M.buildMapTimeline(M.SAMPLE_MAP, { render: M.sanitizeRender({ ...RENDER, countryClues: 6 }) })
   ok(many.totalFrames >= few.totalFrames, 'map: daha çok ipucu → daha uzun (veya eşit) video')
 
-  // Mini Sudoku: ÖĞE BAŞINA SES YOK — süreler animasyondan
-  const sdTl = M.buildSudokuTimeline(M.SAMPLE_SUDOKU, { render: RENDER })
-  for (const [i, it] of sdTl.items.entries()) {
-    const empties = M.SUDOKU_CELLS - M.SAMPLE_SUDOKU.items[i].givens
-    const expected = Math.min(
-      9 * RENDER.fps,
-      Math.max(2.4 * RENDER.fps, Math.round((empties * M.SUDOKU_FILL_SECONDS + M.SUDOKU_SETTLE_SECONDS + M.SUDOKU_GREEN_SECONDS) * RENDER.fps))
-    )
-    eq(it.end - it.revealStart, expected, `sudoku: açılış süresi hücre sayısından hesaplanır (${empties} boş)`)
-  }
-  const big = M.buildSudokuTimeline({ title: 'T', items: M.generateSudokuItems(2, 'easy', [], 4) }, { render: RENDER })
-  const small = M.buildSudokuTimeline({ title: 'T', items: M.generateSudokuItems(2, 'ultra', [], 4) }, { render: RENDER })
-  ok(small.items[0].end - small.items[0].revealStart > big.items[0].end - big.items[0].revealStart, 'sudoku: az ipucu (çok boş) → uzun açılış')
-
-  // Kelime Tahmini: soru fazı tahmin satırı sayısından; ses varsa klibe oturur
-  const w3 = M.buildWordleTimeline({ title: 'T', items: M.generateWordleItems(2, 'easy', [], 6) }, { render: RENDER })
-  const w2 = M.buildWordleTimeline({ title: 'T', items: M.generateWordleItems(2, 'hard', [], 6) }, { render: RENDER })
-  ok(w3.items[0].countdownStart - w3.items[0].start > w2.items[0].countdownStart - w2.items[0].start, 'wordle: 3 satırlı bulmaca 2 satırlıdan uzun düşünme süresi alır')
-  ok(w2.items[0].countdownStart - w2.items[0].start >= Math.round(M.WORDLE_MIN_PROMPT_SECONDS * RENDER.fps), 'wordle: soru fazı asgari sürenin altında değil')
-  ok(w3.items[0].end - w3.items[0].revealStart >= Math.round(M.WORDLE_REVEAL_FLOOR_SECONDS * RENDER.fps), 'wordle: açılış zemini korunur')
-  // sesli bulmaca: soru fazı klibin gerçek uzunluğuna oturur (önizleme = MP4)
-  const voiced = M.buildWordleTimeline(
-    { ...M.SAMPLE_WORDLE, audio: { wd1: undefined, 'wd1-question': { kind: 'question', file: 'a/wd1-question.wav', durationSeconds: 4 } } },
-    { render: RENDER }
-  )
-  ok(voiced.items[0].countdownStart - voiced.items[0].start >= Math.round(4 * RENDER.fps), 'wordle: sesli soru fazı klip süresini kapsar')
-
   // Sıradaki Sayı / Yanlış Hangisi?: açılış zemini
   const sqTl = M.buildSequenceTimeline(M.SAMPLE_SEQUENCE, { render: RENDER })
   ok(sqTl.items.every((it) => it.end - it.revealStart >= Math.round(2 * RENDER.fps)), 'sequence: açılış fazı ≥2 sn (sayı okunabilsin)')
   const foTl = M.buildFalseOneTimeline(M.SAMPLE_FALSE_ONE, { render: RENDER })
   ok(foTl.items.every((it) => it.end - it.revealStart >= Math.round(2.5 * RENDER.fps)), 'falseone: açılış fazı düzeltme cümlesini okutacak kadar uzun')
 
-  // kavram şeridi altı yeni şablonda da çalışır (v1.5.5 ortak altyapısı)
+  // kavram şeridi üç yerel şablonda da çalışır (v1.5.5 ortak altyapısı)
   for (const id of IDS) {
     const plain = TL[id](SAMPLE[id], { render: RENDER })
     const withClip = TL[id]({ ...SAMPLE[id], audio: { concept: { kind: 'concept', file: 'a/c.wav', durationSeconds: 3 } } }, { render: RENDER })
@@ -528,7 +365,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     eq(off.introFrames, plain.introFrames, `${id}: şerit kapalıyken giriş uzamaz`)
   }
 
-  // parçalı çıktı (v1.4.0 genel bölme) altı şablonda da çalışır
+  // parçalı çıktı (v1.4.0 genel bölme) üç şablonda da çalışır
   for (const id of IDS) {
     ok(M.canSplitContent(id, SAMPLE[id], 2), `${id}: 2 parçaya bölünebilir`)
     const p1 = M.splitContent(id, SAMPLE[id], 1, 2, 'tr')
@@ -544,12 +381,12 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 {
   const slots = {
     quiz: M.SAMPLE_QUIZ, crossword: M.SAMPLE_CROSSWORD, duel: M.SAMPLE_DUEL, order: M.SAMPLE_ORDER,
-    shell: M.SAMPLE_SHELL, clue: M.SAMPLE_CLUE, arrowword: M.SAMPLE_ARROWWORD, passaparola: M.SAMPLE_PASSAPAROLA,
-    proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD, math: M.SAMPLE_MATH,
+    clue: M.SAMPLE_CLUE, passaparola: M.SAMPLE_PASSAPAROLA,
+    proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD,
     anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH, flag: M.SAMPLE_FLAG,
-    sequence: M.SAMPLE_SEQUENCE, rank: M.SAMPLE_RANK, wordle: M.SAMPLE_WORDLE,
-    sudoku: M.SAMPLE_SUDOKU, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE
+    sequence: M.SAMPLE_SEQUENCE, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE
   }
+  eq(Object.keys(slots).length, 15, 'seslendirme: 15 şablonun içerik yuvası var')
   const mk = (template, settings) => ({
     template,
     settings: { language: 'tr', voice: { enabled: true, sfxOnly: false }, render: RENDER, ...settings },
@@ -584,30 +421,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(!/^(Cevap|Doğru cevap|Soru)/i.test(sqAnswer.text), 'sequence: cevapta "Cevap:" dolgusu yok')
   ok(sq.find((i) => i.key === 'sq1-question').text.length > sqAnswer.text.length, 'sequence: soru (dizi okunuşu) cevaptan uzun')
 
-  // Büyükten Küçüğe: yönerge + yön okunur; cevap sırayı sayar
-  const rk = V.voiceItemsFor(mk('rank'))
-  const rkQ = rk.find((i) => i.key === 'rk1-question').text
-  ok(/büyükten küçüğe|küçükten büyüğe/i.test(rkQ), `rank: soru yönü de söyler (${rkQ.slice(0, 80)})`)
-  const rkA = rk.find((i) => i.key === 'rk1-answer').text
-  ok(/1\./.test(rkA) && /2\./.test(rkA), `rank: cevap sırayı sayar (${rkA.slice(0, 80)})`)
-
-  // Kelime Tahmini: kategori ASLA okunmaz, cevap yalnızca kelimedir
-  const wd = V.voiceItemsFor(mk('wordle'))
-  const wdAnswer = wd.find((i) => i.key === 'wd1-answer').text
-  eq(wdAnswer, `${M.SAMPLE_WORDLE.items[0].answer.toLocaleLowerCase('tr-TR').replace(/^./, (c) => c.toLocaleUpperCase('tr-TR'))}.`, 'wordle: cevap yalnızca kelime')
-  const category = M.SAMPLE_WORDLE.items[0].category
-  ok(category.length > 0, 'wordle: örnek içerikte kategori var (editör alanı)')
-  ok(!wd.some((i) => i.text.toLocaleUpperCase('tr-TR').includes(category)), 'wordle: kategori seslendirilmez')
-  ok(wd.find((i) => i.key === 'wd1-question').text.includes(M.SAMPLE_WORDLE.items[0].guesses[0].word.toLocaleLowerCase('tr-TR').replace(/^./, (c) => c.toLocaleUpperCase('tr-TR')).slice(0, 4)), 'wordle: soru hazır tahminleri okur')
-
-  // Mini Sudoku: ÖĞE BAŞINA SES YOK — yalnızca çağrı + kapanış (+ kavram)
-  const sd = V.voiceItemsFor(mk('sudoku'))
-  eq(sd.filter((i) => i.key.startsWith('sd') && i.kind === 'question').length, 0, 'sudoku: hiçbir öğe sorusu seslendirilmez')
-  eq(sd.filter((i) => i.key.startsWith('sd') && i.kind === 'answer').length, 0, 'sudoku: hiçbir öğe cevabı seslendirilmez')
-  eq(sd.filter((i) => i.kind === 'cta').length, 1, 'sudoku: beğen/takip çağrısı bir kez')
-  eq(sd.filter((i) => i.kind === 'outro').length, 1, 'sudoku: kapanış bir kez')
-  eq(sd.length, 3, 'sudoku: toplam 3 satır (kavram + çağrı + kapanış)')
-
   // Harita Tanı: ipucu sesi varsayılan KAPALI (Ülkeyi Bil ile aynı ayar)
   const mpOff = V.voiceItemsFor(mk('map'))
   eq(mpOff.filter((i) => i.key === 'mp1-question').length, 0, 'map: ipucu seslendirmesi kapalıyken soru klibi yok')
@@ -630,15 +443,14 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const correction = M.SAMPLE_FALSE_ONE.items[0].correction
   ok(!fo.some((i) => i.text.includes(correction)), 'falseone: düzeltme cümlesi SESLENDİRİLMEZ (yalnızca ekran)')
 
-  // sunucu scripti düzenlemesi altı şablonda da çalışır
+  // sunucu scripti düzenlemesi üç şablonda da çalışır
   for (const id of IDS) {
-    // Mini Sudoku'da öğe sesi YOK — düzenlenebilir satır çağrı satırıdır
-    const key = id === 'sudoku' ? `${PREFIX[id]}1-cta` : `${PREFIX[id]}1-answer`
+    const key = `${PREFIX[id]}1-answer`
     const edited = V.voiceItemsFor({ ...mk(id), scriptByTemplate: { [id]: { [key]: 'Elle yazılmış cevap.' } } })
     eq(edited.find((i) => i.key === key)?.text, 'Elle yazılmış cevap.', `${id}: kullanıcı scripti otomatik metnin yerine geçer`)
   }
 
-  // parçalı modda köprü konuşmaları (v1.4.1) altı şablonda da üretilir
+  // parçalı modda köprü konuşmaları (v1.4.1) üç şablonda da üretilir
   for (const id of IDS) {
     const parts = V.voiceItemsFor({ ...mk(id), partCount: 2 })
     ok(parts.some((i) => i.key === 'outro-part2'), `${id}: 2 parçada köprü kapanışı üretilir`)
@@ -683,7 +495,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   }
 
   // türetilmiş alanlar dosyadan geldiği gibi KABUL EDİLMEZ — kodda yeniden hesaplanır
-  // dosyadaki cevap YOKSA kodda hesaplanır; kural/okunuş alanları doldurulur
   const computedSeq = M.runValidationLayer('sequence', {
     title: 'T',
     items: [{ id: 'sq1', numbers: [2, 4, 6, 8] }]
@@ -704,39 +515,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   eq(M.normalizeSequenceItem({ numbers: [2, 4, 6, 8], answer: 999 }, 0, 'tr'), null, 'sequence: normalize çelişen cevabı reddeder')
   eq(M.normalizeSequenceItem({ numbers: [2, 4, 6, 8], answer: 10 }, 0, 'tr')?.spoken.length > 0, true, 'sequence: normalize okunuşu üretir')
 
-  const fakeRank = M.runValidationLayer('rank', {
-    title: 'T',
-    items: [{ id: 'rk1', prompt: 'Sırala', direction: 'desc', entries: [
-      { id: 'r1', label: 'A', value: 30, display: '30', rank: 3 },
-      { id: 'r2', label: 'B', value: 20, display: '20', rank: 2 },
-      { id: 'r3', label: 'C', value: 10, display: '10', rank: 1 }
-    ] }]
-  })
-  eq(fakeRank.content.items[0].entries.map((e) => e.rank).join(','), '1,2,3', 'rank: dosyadaki ters rank değerleri kodda düzeltilir')
-
-  const badRank = M.runValidationLayer('rank', {
-    title: 'T',
-    items: [{ id: 'rk1', prompt: 'Sırala', direction: 'desc', entries: [
-      { id: 'r1', label: 'A', value: 10, display: '10' },
-      { id: 'r2', label: 'B', value: 10, display: '10' },
-      { id: 'r3', label: 'C', value: 5, display: '5' }
-    ] }]
-  })
-  eq(badRank.content.items.length, 0, 'rank: beraberlik içeren kayıt düşer')
-  ok(badRank.dropped.length > 0, 'rank: düşen kayıt raporlanır')
-
-  const badWordle = M.runValidationLayer('wordle', { title: 'T', items: [{ id: 'wd1', answer: 'ZZZZZ', guesses: [], category: '' }] })
-  eq(badWordle.content.items.length, 0, 'wordle: sözlükte olmayan kelime düşer')
-
-  const leakWordle = M.runValidationLayer('wordle', {
-    title: 'T',
-    items: [{ id: 'wd1', answer: M.generateWordleItems(1, 'medium', [], 5)[0].answer, guesses: M.generateWordleItems(1, 'medium', [], 5)[0].guesses, category: M.generateWordleItems(1, 'medium', [], 5)[0].answer }]
-  })
-  ok(leakWordle.content.items.length === 0 || leakWordle.content.items[0].category === '', 'wordle: kategoriyi sızdıran ipucu temizlenir ya da öğe düşer')
-
-  const badSudoku = M.runValidationLayer('sudoku', { title: 'T', items: [{ id: 'sd1', puzzle: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], solution: [] }] })
-  eq(badSudoku.content.items.length, 0, 'sudoku: kuralı çiğneyen ızgara düşer')
-
   const badMap = M.runValidationLayer('map', { title: 'T', items: [{ id: 'mp1', code: 'zz', country: 'Yok', countryEn: 'None' }] })
   eq(badMap.content.items.length, 0, 'map: kataloğu olmayan ülke düşer')
 
@@ -755,13 +533,13 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   // sızıntı muafiyeti: bu şablonlarda cevap zaten ekranda (genel sızıntı filtresi uygulanmaz)
   const seqLeak = M.runValidationLayer('sequence', { title: 'T', items: [{ id: 'sq1', numbers: [5, 10, 15, 20], answer: 25, spoken: 'beş, on', rule: 'sabit artış' }] })
   eq(seqLeak.content.items.length, 1, 'sequence: cevap ekranda olacağı için sızıntı filtresi öğeyi düşürmez')
-  const sdLeak = M.runValidationLayer('sudoku', { title: 'T', items: M.generateSudokuItems(1, 'easy', [], 2) })
-  eq(sdLeak.content.items.length, 1, 'sudoku: çözüm ızgarası sızıntı sayılmaz')
+  const mapLeak = M.runValidationLayer('map', { title: 'T', items: M.generateMapItems(1, 'easy', [], 2) })
+  eq(mapLeak.content.items.length, 1, 'map: ülke adı cevap olarak ekranda görüneceği için sızıntı sayılmaz')
 }
 
 /* ---------- 7) TEMPLATE YÜKLE (spreadsheet/CSV) ---------- */
 {
-  // altı şablonun hepsi sütun belgesine + örnek dosyaya sahip
+  // üç şablonun hepsi sütun belgesine + örnek dosyaya sahip
   for (const id of IDS) {
     ok(Boolean(M.IMPORT_COLUMN_DOC[id]), `${id}: sütun belgesi var`)
     const doc = M.IMPORT_COLUMN_DOC[id]
@@ -773,7 +551,13 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     ok(sample && sample.text.startsWith('\uFEFF'), `${id}: örnek CSV UTF-8 BOM ile başlar`)
     ok(sample.filename === `${M.TEMPLATE_META[id].fileStem}-ornek.csv`, `${id}: örnek dosya adı şablon gövdesini kullanır`)
     ok(sample.text.includes(';'), `${id}: örnek CSV noktalı virgül ayraçlı (Türkçe Excel)`)
+    // örnek dosya GİDİŞ-DÖNÜŞÜ: aynı şablon sezilir ve satırlar kabul edilir
+    const built = M.buildFromRows(M.parseDelimited(sample.text), { current: id, titleFallback: '' })
+    eq(built?.template, id, `${id}: örnek dosya aynı şablonu sezdirir`)
+    ok(built && built.accepted > 0, `${id}: örnek satırlar kabul edilir (${built?.accepted})`)
   }
+  eq(Object.keys(M.IMPORT_COLUMN_DOC).length, 15, 'sütun belgesi 15 şablonu kapsar (kaldırılanlar yok)')
+  for (const id of REMOVED) ok(!M.IMPORT_COLUMN_DOC[id], `${id}: sütun belgesi kaldırıldı`)
 
   // Sıradaki Sayı
   const seq = M.buildFromRows(
@@ -796,92 +580,6 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   // dosyadaki yanlış cevap denetlenir
   const seqWrong = M.buildFromRows([['Dizi', 'Cevap'], ['2 | 4 | 6 | 8', '11']], { current: 'sequence', titleFallback: '' })
   ok(!seqWrong || seqWrong.accepted === 0, 'sequence: dosyadaki yanlış cevap satırı düşürür')
-
-  // Büyükten Küçüğe: satır grupları
-  const rank = M.buildFromRows(
-    [
-      ['Yönerge', 'Etiket', 'Değer', 'Gösterim', 'Yön', 'Konu'],
-      ['Bu gezegenleri çapına göre sırala', 'Jüpiter', '139820', '139.820 km', 'Büyükten küçüğe', 'Uzay'],
-      ['Bu gezegenleri çapına göre sırala', 'Dünya', '12742', '12.742 km', 'Büyükten küçüğe', 'Uzay'],
-      ['Bu gezegenleri çapına göre sırala', 'Mars', '6779', '6.779 km', 'Büyükten küçüğe', 'Uzay'],
-      ['Yarım grup', 'Tek', '1', '1', 'Büyükten küçüğe', 'Uzay']
-    ],
-    { current: 'rank', titleFallback: '' }
-  )
-  ok(rank && rank.template === 'rank', 'rank: dosya sezildi')
-  eq(rank.content.items.length, 1, 'rank: tam grup kabul, yarım grup düşer')
-  eq(rank.content.items[0].entries.map((e) => e.rank).join(','), '1,2,3', 'rank: sıra dosya sırasına göre değil DEĞERE göre kurulur')
-  eq(rank.content.items[0].direction, 'desc', 'rank: yön sütunu çözüldü')
-  eq(rank.topic, 'Uzay', 'rank: Konu sütunu akar')
-  // sayısal olmayan değer satırı düşürür (gerekçesiyle)
-  const rankBad = M.buildFromRows(
-    [
-      ['Yönerge', 'Etiket', 'Değer'],
-      ['Sırala', 'A', 'bilinmiyor'],
-      ['Sırala', 'B', '5'],
-      ['Sırala', 'C', '1']
-    ],
-    { current: 'rank', titleFallback: '' }
-  )
-  ok(!rankBad || rankBad.content.items.length === 0, 'rank: sayısal olmayan değer grubu düşürür')
-  // birim YAZILABİLİR (gösterim sütunu taşır): "139.820 km" → 139820
-  const rankUnit = M.buildFromRows(
-    [
-      ['Yönerge', 'Etiket', 'Değer', 'Gösterim'],
-      ['Çapına göre sırala', 'Jüpiter', '139.820 km', '139.820 km'],
-      ['Çapına göre sırala', 'Dünya', '12.742 km', '12.742 km'],
-      ['Çapına göre sırala', 'Mars', '6.779 km', '6.779 km']
-    ],
-    { current: 'rank', titleFallback: '' }
-  )
-  ok(rankUnit && rankUnit.accepted === 3, 'rank: birimli değerler kabul edilir')
-  eq(rankUnit?.content.items[0].entries[0].value, 139820, 'rank: TR binlik ayracı çözüldü')
-  // beraberlik düşer
-  const rankTie = M.buildFromRows(
-    [
-      ['Yönerge', 'Etiket', 'Değer'],
-      ['Sırala', 'A', '10'],
-      ['Sırala', 'B', '10'],
-      ['Sırala', 'C', '5']
-    ],
-    { current: 'rank', titleFallback: '' }
-  )
-  ok(!rankTie || rankTie.content.items.length === 0, 'rank: beraberlik içeren grup düşer')
-
-  // Kelime Tahmini
-  const wd = M.buildFromRows(
-    [
-      ['Kelime', 'Tahminler', 'Tür', 'Konu'],
-      ['MARTI', 'ARMUT | KAVUN | LİMON', 'Hayvan', 'Kelimeler'],
-      ['ZZZZZ', 'ARMUT | KAVUN', 'Yok', 'Kelimeler'],
-      ['KİTAP', 'SALON | BEYAZ', 'Okul', 'Kelimeler']
-    ],
-    { current: 'wordle', titleFallback: '' }
-  )
-  ok(wd && wd.template === 'wordle', 'wordle: dosya sezildi')
-  eq(wd.accepted, 1, 'wordle: yalnızca tek anlamlı çözülen bulmaca kabul')
-  eq(wd.content.items[0].answer, 'MARTI', 'wordle: cevap korundu')
-  eq(wd.content.items[0].guesses.length, 3, 'wordle: üç tahmin satırı kuruldu')
-  ok(wd.issues.some((s) => /ZZZZZ/.test(s)), 'wordle: sözlükte olmayan kelime gerekçesiyle raporlandı')
-  ok(wd.issues.some((s) => /KİTAP|belirsiz|Belirsiz/.test(s)), 'wordle: belirsiz bulmaca gerekçesiyle raporlandı')
-
-  // Mini Sudoku
-  const sdPuzzle = M.generateSudokuItems(1, 'easy', [], 42)[0]
-  const sd = M.buildFromRows(
-    [
-      ['Bulmaca', 'Çözüm', 'Konu'],
-      [sdPuzzle.puzzle.map((v) => (v === 0 ? '.' : String(v))).join(' '), '', 'Bulmaca'],
-      ['1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0', '', 'Bulmaca']
-    ],
-    { current: 'sudoku', titleFallback: '' }
-  )
-  ok(sd && sd.template === 'sudoku', 'sudoku: dosya sezildi')
-  eq(sd.accepted, 1, 'sudoku: geçerli ızgara kabul, bozuk ızgara düştü')
-  eq(sd.content.items[0].puzzle.join(''), sdPuzzle.puzzle.join(''), 'sudoku: nokta boş hücre sayıldı')
-  eq(M.countSolutions(sd.content.items[0].puzzle, 3), 1, 'sudoku: içe aktarılan bulmacanın tek çözümü var')
-  // dosyadaki çözüm denetlenir
-  const sdWrong = M.buildFromRows([['Bulmaca', 'Çözüm'], [sdPuzzle.puzzle.join(' '), '1111111111111111']], { current: 'sudoku', titleFallback: '' })
-  ok(!sdWrong || sdWrong.accepted === 0, 'sudoku: yanlış çözüm sütunu satırı düşürür')
 
   // Harita Tanı
   const mp = M.buildFromRows(
@@ -918,8 +616,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   // şablon sezgisi: "Şablon" sütunu söz hakkına sahip
   for (const [id, header] of [
     ['sequence', ['Şablon', 'Dizi']],
-    ['wordle', ['Şablon', 'Kelime', 'Tahminler']],
-    ['sudoku', ['Şablon', 'Bulmaca']],
+    ['map', ['Şablon', 'Kod', 'Ülke']],
     ['falseone', ['Şablon', 'İfade 1', 'İfade 2', 'İfade 3', 'Yanlış']]
   ]) {
     const alias = M.TEMPLATE_META[id].nameTr
@@ -930,24 +627,12 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   }
   // sütun sezgisi (Şablon sütunu yokken)
   eq(M.detectTemplate(M.mapHeaders(['Dizi', 'Cevap']), 'quiz'), 'sequence', 'detect: Dizi sütunu → Sıradaki Sayı')
-  eq(M.detectTemplate(M.mapHeaders(['Bulmaca']), 'quiz'), 'sudoku', 'detect: Bulmaca sütunu → Mini Sudoku')
-  eq(M.detectTemplate(M.mapHeaders(['Tahminler', 'Kelime']), 'quiz'), 'wordle', 'detect: Tahminler sütunu → Kelime Tahmini')
   eq(M.detectTemplate(M.mapHeaders(['İfade 1', 'İfade 2', 'İfade 3', 'Yanlış']), 'quiz'), 'falseone', 'detect: İfade sütunları → Yanlış Hangisi?')
-  eq(M.detectTemplate(M.mapHeaders(['Yönerge', 'Etiket', 'Değer', 'Gösterim']), 'quiz'), 'rank', 'detect: Yönerge+Etiket+Gösterim → Büyükten Küçüğe')
-  eq(M.detectTemplate(M.mapHeaders(['Yönerge', 'Etiket', 'Değer', 'Yön']), 'quiz'), 'rank', 'detect: Yön sütunu → Büyükten Küçüğe')
-  // Gösterim/Yön YOKSA hücre içeriği karar verir: ölçüler → rank, yıllar → order
-  const rankRows = [['Sırala', 'Jüpiter', '139820'], ['Sırala', 'Dünya', '12742'], ['Sırala', 'Mars', '6779']]
-  const yearRows = [['Sırala', 'Rönesans', '1400'], ['Sırala', 'Sanayi Devrimi', '1760'], ['Sırala', 'Cumhuriyet', '1923']]
-  const bareCols = M.mapHeaders(['Yönerge', 'Etiket', 'Değer'])
-  eq(M.detectTemplate(bareCols, 'quiz', rankRows), 'rank', 'detect: birimsiz BÜYÜK sayılar → Büyükten Küçüğe')
-  eq(M.detectTemplate(bareCols, 'quiz', yearRows), 'order', 'detect: yıl biçimli değerler → Kronolojik Sıra')
-  eq(M.detectTemplate(bareCols, 'rank'), 'rank', 'detect: aktif şablon Büyükten Küçüğe ise korunur')
   eq(M.detectTemplate(M.mapHeaders(['Kod', 'Ülke']), 'map'), 'map', 'detect: aktif şablon haritayken Kod → Harita Tanı')
+  eq(M.detectTemplate(M.mapHeaders(['Kod', 'Ülke']), 'flag'), 'flag', 'detect: aktif şablon Ülkeyi Bil iken Kod → flag (haritaya kaymaz)')
   // eski şablonların sezgisi BOZULMADI (regresyon)
   eq(M.detectTemplate(M.mapHeaders(['Soru', 'A Değer', 'B Değer']), 'quiz'), 'duel', 'detect regresyon: düello')
   eq(M.detectTemplate(M.mapHeaders(['Komut', 'Etiket', 'Yıl']), 'quiz'), 'order', 'detect regresyon: kronolojik sıra')
-  eq(M.detectTemplate(M.mapHeaders(['İşlem']), 'quiz'), 'math', 'detect regresyon: hızlı işlem')
-  eq(M.detectTemplate(M.mapHeaders(['Kod', 'Ülke']), 'flag'), 'flag', 'detect regresyon: ülkeyi bil')
   eq(M.detectTemplate(M.mapHeaders(['İpucu', 'Cevap', 'Yön']), 'crossword'), 'crossword', 'detect regresyon: kare bulmaca')
   // hata raporu yeni şablonların kurallarını da anlatıyor
   const report = M.importFailureReport([['Bilinmeyen'], ['x']], 'sequence')
@@ -956,48 +641,144 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(/geçerli değil|HİÇBİR/i.test(emptyReport), 'import: hiçbir satır geçerli değilse net mesaj')
 }
 
-/* ---------- 8) UI KABLOLAMASI ---------- */
+/* ---------- 8) KALDIRILAN ŞABLON BEKÇİSİ (v1.6.0) ---------- */
+{
+  // a) kayıt defteri: kaldırılan kimlikler YOK, ama adları biliniyor (uyarı için)
+  for (const id of REMOVED) {
+    ok(!M.TEMPLATE_META[id], `${id}: kayıt defterinde YOK`)
+    ok(!ALL_IDS.includes(id), `${id}: şablon listesinde YOK`)
+    ok(M.isRemovedTemplate(id), `isRemovedTemplate(${id}) → true`)
+    ok(typeof M.removedTemplateName(id) === 'string' && M.removedTemplateName(id).length > 2, `${id}: kaldırılan adı biliniyor (${M.removedTemplateName(id)})`)
+    eq(M.resolveRemovedTemplateAlias(M.removedTemplateName(id)), id, `${id}: TR adı kaldırılan olarak çözülür`)
+    eq(M.resolveRemovedTemplateAlias(id), id, `${id}: kimliği kaldırılan olarak çözülür`)
+  }
+  eq(M.REMOVED_TEMPLATE_IDS.join(','), REMOVED.join(','), 'REMOVED_TEMPLATE_IDS altı kimliği listeler')
+  eq(M.removedTemplateNamesList().length, 6, 'kaldırılan ad listesi 6 kayıt')
+  ok(M.removedTemplateNamesList().every((n) => n.length > 2), 'kaldırılan ad listesi dolu adlar taşır')
+  for (const id of ALL_IDS) ok(!M.isRemovedTemplate(id), `${id}: kalan şablon "kaldırıldı" sayılmaz`)
+  eq(M.isRemovedTemplate('uzay-yarisi'), false, 'uydurma kimlik kaldırılmış sayılmaz')
+
+  // b) içe aktarma: eski dosya ASLA içe aktarılmaz, net uyarı verilir
+  for (const id of REMOVED) {
+    const name = M.removedTemplateName(id)
+    const matrix = [['Şablon', 'Soru', 'Cevap'], [name, 'a?', 'b']]
+    eq(M.buildFromRows(matrix, { current: 'quiz', titleFallback: '' }), null, `${id}: eski dosya içe aktarılmaz`)
+    const msg = M.importFailureReport(matrix, 'quiz')
+    ok(msg.includes("v1.6.0'da kaldırıldı"), `${id}: uyarı metni sürümü anıyor`)
+    ok(msg.includes(name), `${id}: uyarı metni şablon adını söylüyor`)
+    ok(/15/.test(msg), `${id}: uyarı metni kalan şablon sayısını veriyor`)
+    eq(M.resolveTemplateAlias(name), null, `${id}: adı geçerli şablon olarak ÇÖZÜLMEZ`)
+    eq(M.sampleCsvFor(id), null, `${id}: örnek dosya üretilmez`)
+  }
+  // EN uyarı metni de var
+  ok(/removed in v1\.6\.0/.test(M.removedTemplateMessage('shell', true)), 'EN uyarı metni üretiliyor')
+
+  // c) ayırt edici sütunlar da kaldırılan şablonu ele verir (yanlış şablona düşmez)
+  eq(M.removedTemplateFromColumns(M.mapHeaders(['Bulmaca', 'Çözüm'])), 'sudoku', 'sütun imzası: Bulmaca → Mini Sudoku')
+  eq(M.removedTemplateFromColumns(M.mapHeaders(['İşlem', 'Cevap'])), 'math', 'sütun imzası: İşlem → Hızlı İşlem')
+  eq(M.removedTemplateFromColumns(M.mapHeaders(['Yönerge', 'Etiket', 'Değer', 'Gösterim'])), 'rank', 'sütun imzası: Gösterim+Değer+Etiket → Büyükten Küçüğe')
+  eq(M.removedTemplateFromColumns(M.mapHeaders(['Soru', 'Şık A', 'Şık B', 'Doğru Şık'])), null, 'sütun imzası: geçerli quiz dosyası yanlış alarm vermez')
+  eq(M.removedTemplateFromColumns(M.mapHeaders(['Komut', 'Etiket', 'Yıl'])), null, 'sütun imzası: geçerli order dosyası yanlış alarm vermez')
+  eq(M.removedTemplateFromColumns(M.mapHeaders(['Dizi', 'Cevap'])), null, 'sütun imzası: sequence dosyası yanlış alarm vermez')
+  const sudokuFile = [['Bulmaca', 'Çözüm'], ['1 2 3 4 3 4 1 2 2 1 4 3 4 3 2 1', '']]
+  eq(M.buildFromRows(sudokuFile, { current: 'quiz', titleFallback: '' }), null, 'eski sudoku dosyası içe aktarılmaz')
+  ok(/Mini Sudoku/.test(M.importFailureReport(sudokuFile, 'quiz')), 'eski sudoku dosyası: uyarı şablon adını söylüyor')
+  const mathFile = [['İşlem', 'Cevap'], ['12 + 9 = ?', '21']]
+  eq(M.buildFromRows(mathFile, { current: 'quiz', titleFallback: '' }), null, 'eski math dosyası içe aktarılmaz')
+  ok(/Hızlı İşlem/.test(M.importFailureReport(mathFile, 'quiz')), 'eski math dosyası: uyarı şablon adını söyluyor')
+
+  // d) kaynak ağacında kalıntı YOK: video/shared dosyaları silindi
+  for (const f of [
+    'src/video/ShellVideo.tsx', 'src/video/ArrowwordVideo.tsx', 'src/video/MathVideo.tsx',
+    'src/video/RankVideo.tsx', 'src/video/WordleVideo.tsx', 'src/video/SudokuVideo.tsx'
+  ]) {
+    ok(!exists(f), `${f} silindi`)
+  }
+  const cleanFiles = [
+    'src/video/Root.tsx', 'src/renderer/components/PreviewPanel.tsx', 'src/renderer/components/LeftPanel.tsx',
+    'src/renderer/components/RightPanel.tsx', 'src/renderer/store.ts', 'src/shared/types.ts',
+    'src/shared/timeline.ts', 'src/shared/normalize.ts', 'src/shared/contentPipeline.ts',
+    'src/main/services/exportAudio.ts', 'src/main/services/render.ts', 'src/main/services/gemini.ts'
+  ]
+  for (const f of cleanFiles) {
+    const src = read(f)
+    for (const gone of ['ShellVideo', 'ArrowwordVideo', 'MathVideo', 'RankVideo', 'WordleVideo', 'SudokuVideo']) {
+      ok(!src.includes(gone), `${f}: ${gone} kalıntısı yok`)
+    }
+    for (const gone of ["'shell'", "'arrowword'", "'math'", "'rank'", "'wordle'", "'sudoku'"]) {
+      ok(!src.includes(gone), `${f}: ${gone} şablon dalı yok`)
+    }
+  }
+  // templateMeta kaldırma API'sini TAŞIR (uyarı metinleri buradan gelir)
+  const tm = read('src/shared/templateMeta.ts')
+  for (const fn of ['REMOVED_TEMPLATE_IDS', 'REMOVED_TEMPLATE_NAMES', 'REMOVED_TEMPLATE_ALIASES', 'isRemovedTemplate', 'removedTemplateName', 'removedTemplateNamesList']) {
+    ok(tm.includes(fn), `templateMeta: ${fn} dışa açık`)
+  }
+  const ib = read('src/shared/importBuilder.ts')
+  for (const fn of ['resolveRemovedTemplateAlias', 'removedTemplateMessage', 'removedTemplateFromColumns']) {
+    ok(ib.includes(`export function ${fn}`), `importBuilder: ${fn} dışa açık`)
+  }
+
+  // e) eski localStorage kayıtları GÖÇ EDİLİR: çökme yok, geçmiş korunur, uyarı var
+  const store = read('src/renderer/store.ts')
+  ok(/function migrateRemovedTemplates\(/.test(store), 'store: migrateRemovedTemplates göçü var')
+  ok(store.includes('isRemovedTemplate') && store.includes('removedTemplateName'), 'store: göç kaldırma API’sini kullanır')
+  ok(/legacyRemoved: string\[\]/.test(store), 'store: legacyRemoved durumu tanımlı')
+  ok(/dismissLegacyRemoved: \(\) => set\(\{ legacyRemoved: \[\] \}\)/.test(store), 'store: uyarı kapatılabilir')
+  ok(/catch \{[\s\S]{0,200}göç başarısız olsa da/.test(store), 'store: göç çökerse uygulama yine açılır (try/catch)')
+  ok(/Kullanıldı geçmişi KORUNUR/.test(store), 'store: usedHistory bilinçli olarak korunuyor')
+  const app = read('src/renderer/App.tsx')
+  ok(/legacyRemoved\.length > 0/.test(app), 'App: uyarı yalnızca kayıt bulunduysa çizilir')
+  ok(/className="legacy-removed"/.test(app) && /role="status"/.test(app), 'App: uyarı erişilebilir bir durum bölgesi')
+  ok(/Bu şablon kaldırıldı/.test(app), 'App: uyarı metni kullanıcıya açık')
+  ok(/dismissLegacyRemoved/.test(app), 'App: "Anladım" düğmesi uyarıyı kapatır')
+  ok(read('src/renderer/styles.css').includes('.legacy-removed'), 'styles: uyarı şeridi stillenmiş')
+}
+
+/* ---------- 9) UI KABLOLAMASI ---------- */
 {
   const lp = read('src/renderer/components/LeftPanel.tsx')
   for (const id of ALL_IDS) ok(lp.includes(`id: '${id}'`), `LeftPanel'de ${id} kartı`)
-  eq((lp.match(/^    id: '/gm) ?? []).length, 21, 'LeftPanel 21 şablon kartı listeler')
+  eq((lp.match(/^    id: '/gm) ?? []).length, 15, 'LeftPanel 15 şablon kartı listeler')
 
   const pp = read('src/renderer/components/PreviewPanel.tsx')
   for (const id of IDS) {
     ok(pp.includes(`${id}: ${VIDEO[id]} as unknown as AnyComp`), `PreviewPanel COMPOSITIONS'ta ${id} → ${VIDEO[id]}`)
-    ok(pp.includes(`if (template === '${id}') return ${COMPOSITION[id].replace('Reel', '')}Timeline`.replace('buildSequence', 'buildSequence')) || pp.includes(`build${id === 'falseone' ? 'FalseOne' : id[0].toUpperCase() + id.slice(1)}Timeline(content as never, opts)`), `PreviewPanel zaman çizelgesi dalı ${id}`)
+    const tlFn = `build${id === 'falseone' ? 'FalseOne' : id[0].toUpperCase() + id.slice(1)}Timeline`
+    ok(pp.includes(tlFn), `PreviewPanel zaman çizelgesi dalı ${id} (${tlFn})`)
   }
-  eq((pp.match(/as unknown as AnyComp/g) ?? []).length, 21, 'PreviewPanel 21 kompozisyon eşler')
+  eq((pp.match(/as unknown as AnyComp/g) ?? []).length, 15, 'PreviewPanel 15 kompozisyon eşler')
 
   const root = read('src/video/Root.tsx')
   for (const id of IDS) {
     ok(root.includes(`id="${COMPOSITION[id]}"`), `Root.tsx'te ${COMPOSITION[id]} kompozisyonu`)
     ok(root.includes(`component={${VIDEO[id]}`), `Root.tsx'te ${VIDEO[id]} bileşeni`)
-    ok(root.includes(`calculateMetadata`), 'Root.tsx calculateMetadata kullanıyor')
   }
-  eq((root.match(/<Composition/g) ?? []).length, 21, 'Root.tsx 21 kompozisyon tanımlar')
+  ok(root.includes('calculateMetadata'), 'Root.tsx calculateMetadata kullanıyor')
+  eq((root.match(/<Composition/g) ?? []).length, 15, 'Root.tsx 15 kompozisyon tanımlar')
 
   const rp = read('src/renderer/components/RightPanel.tsx')
+  const editors = { sequence: 'SequenceEditor', map: 'MapEditor', falseone: 'FalseOneEditor' }
   for (const id of IDS) {
-    const editor = { sequence: 'SequenceEditor', rank: 'RankEditor', wordle: 'WordleEditor', sudoku: 'SudokuEditor', map: 'MapEditor', falseone: 'FalseOneEditor' }[id]
+    const editor = editors[id]
     ok(rp.includes(`const ${editor}`) && rp.includes(`<${editor} />`), `RightPanel ${editor} tanımlı ve bağlı`)
   }
   ok(rp.includes('isLocalTemplate(template)'), 'RightPanel yerel şablon kararını kayıt defterinden verir')
   ok(rp.includes('LOCAL_HELP'), 'RightPanel yerel şablon açıklamaları kayıt defterinde')
   for (const id of IDS) ok(rp.includes(`${id}:`), `RightPanel LOCAL_HELP içinde ${id} açıklaması var`)
-  eq((rp.match(/<IntroFields \/>/g) ?? []).length, 21, 'RightPanel 21 editörün hepsinde giriş kartı alanları')
+  eq((rp.match(/<IntroFields \/>/g) ?? []).length, 15, 'RightPanel 15 editörün hepsinde giriş kartı alanları')
   ok(rp.includes("template === 'map'"), 'RightPanel: Harita Tanı ipucu ayarlarını paylaşır')
+  ok(rp.includes('Yerel Üretim — ${meta.nameTr} (API çağrısı yok)'), 'RightPanel: yerel üretim kartı şablon adıyla')
 
   const store = read('src/renderer/store.ts')
   for (const id of IDS) {
-    const slot = id
-    ok(store.includes(`${slot}: { ...clone(SAMPLE_`), `store: ${id} başlangıç yuvası`)
+    ok(store.includes(`${id}: { ...clone(SAMPLE_`), `store: ${id} başlangıç yuvası`)
     ok(store.includes(`case '${id}':`), `store: ${id} dalı (patchContent/rawSlotFor)`)
   }
-  for (const setter of ['setSequence', 'setRank', 'setWordle', 'setSudoku', 'setMap', 'setFalseOne']) {
+  for (const setter of ['setSequence', 'setMap', 'setFalseOne']) {
     ok(store.includes(`${setter}:`), `store: ${setter} tanımlı`)
   }
-  for (const gen of ['generateSequenceItems', 'generateRankItems', 'generateWordleItems', 'generateSudokuItems', 'generateMapItems', 'generateFalseOneItems']) {
+  for (const gen of ['generateSequenceItems', 'generateMapItems', 'generateFalseOneItems']) {
     ok(store.includes(gen), `store: ${gen} çağrılıyor`)
   }
   ok(store.includes('isLocalTemplate(template)'), 'store: generate() yerel şablonları AI yoluna sokmaz')
@@ -1009,6 +790,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const cp = read('src/shared/contentPipeline.ts')
   for (const id of IDS) ok(cp.includes(`case '${id}':`), `contentPipeline ${id} doğrulama dalı`)
   ok(cp.includes('V16_TEMPLATES'), 'contentPipeline: v1.6.0 şablon listesi tek yerde')
+  ok(/const V16_TEMPLATES: TemplateId\[\] = \['sequence', 'map', 'falseone'\]/.test(cp), 'contentPipeline: V16 listesi üç şablon')
 
   // video bileşenleri
   for (const id of IDS) {
@@ -1016,24 +798,13 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     ok(exists(f), `${f} var`)
     const src = read(f)
     ok(src.includes(`audioPrefix="${PREFIX[id]}"`), `${VIDEO[id]}: ses öneki ${PREFIX[id]}`)
-    if (id === 'rank') {
-      // Büyükten Küçüğe kendi zaman çizelgesini KURMAZ — OrderVideo'ya devreder
-      ok(!/\bbuild\w*Timeline\(/.test(src), 'RankVideo: kendi zaman çizelgesini uydurmaz (OrderVideo hesaplar)')
-    } else {
-      ok(src.includes('Timeline(') || src.includes('timeline ='), `${VIDEO[id]}: zaman çizelgesi ortak kaynaktan`)
-    }
+    ok(src.includes('Timeline(') || src.includes('timeline ='), `${VIDEO[id]}: zaman çizelgesi ortak kaynaktan`)
     ok(/layout\?: LayoutProps/.test(src), `${VIDEO[id]}: taşıma modu prop'u`)
     ok(src.includes('lang?:') && src.includes('channel?:'), `${VIDEO[id]}: dil + kanal prop'ları`)
   }
-  // Büyükten Küçüğe yeni bir animasyon İCAT ETMEZ — Kronolojik Sıra'yı sarar
-  const rv = read('src/video/RankVideo.tsx')
-  ok(rv.includes('<OrderVideo'), 'RankVideo: OrderVideo bileşenini sarar (aynı şerit animasyonu)')
-  ok(rv.includes('rankToOrderContent'), 'RankVideo: içeriği order biçimine çevirir')
-  ok(rv.includes('statusHint'), 'RankVideo: yön etiketini durum şeridinde gösterir')
-  ok(!/interpolate\(/.test(rv), 'RankVideo: kendi kare matematiğini uydurmaz')
-  // OrderVideo genelleştirildi (eski davranış bozulmadan)
+  // Kronolojik Sıra genelleştirilmiş öneki koruyor (davranış bozulmadı)
   const ov = read('src/video/OrderVideo.tsx')
-  ok(ov.includes('audioPrefix') && ov.includes('statusHint') && ov.includes('formatLabelOverride'), 'OrderVideo: genel önek/durum/etiket prop\'ları')
+  ok(ov.includes('audioPrefix'), 'OrderVideo: genel ses öneki prop’u')
   ok(ov.includes("(audioPrefix ?? 'o')"), 'OrderVideo: varsayılan önek "o" (Kronolojik Sıra davranışı bozulmadı)')
   // Harita Tanı silueti BAŞTAN gösterir (bulanıklaştırma yok)
   const mv = read('src/video/MapVideo.tsx')
@@ -1041,24 +812,16 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(mv.includes('mapShapeSvgPath'), 'MapVideo: siluet paketteki veriden çizilir')
   ok(mv.includes('countryCluesFor') && mv.includes('countryClueStamps'), 'MapVideo: ipuçları ortak motordan + ortak damga kareleri')
   ok(mv.includes('SimpleFrame'), 'MapVideo: ortak SimpleFrame iskeleti')
-  // Kelime Tahmini kategoriyi ÇİZMEZ
-  const wv = read('src/video/WordleVideo.tsx')
-  ok(!/entry\.category|entry\?\.category/.test(wv), 'WordleVideo: kategori ipucu ekranda çizilmez')
-  ok(wv.includes('marks'), 'WordleVideo: renkler öğedeki kod hesabından gelir')
   // Yanlış Hangisi? düzeltmeyi yalnızca ekranda gösterir
   const fv = read('src/video/FalseOneVideo.tsx')
   ok(fv.includes('correction'), 'FalseOneVideo: düzeltme cümlesi ekranda')
   ok(fv.includes('SimpleFrame'), 'FalseOneVideo: ortak SimpleFrame iskeleti')
-  // Mini Sudoku dolma animasyonu zaman çizelgesiyle aynı modeli kullanır
-  const sv = read('src/video/SudokuVideo.tsx')
-  ok(sv.includes('SUDOKU_FILL_SECONDS') && sv.includes('SUDOKU_SETTLE_SECONDS'), 'SudokuVideo: dolma süreleri ortak sabitlerden')
-  ok(sv.includes('SimpleFrame'), 'SudokuVideo: ortak SimpleFrame iskeleti')
   // Sıradaki Sayı
   const sqv = read('src/video/SequenceVideo.tsx')
   ok(sqv.includes('SimpleFrame') && sqv.includes('answer'), 'SequenceVideo: ortak iskelet + cevap açılışı')
 }
 
-/* ---------- 9) SÜRÜM ---------- */
+/* ---------- 10) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
   eq(pkg.version, '1.6.0', 'package.json 1.6.0')
@@ -1071,8 +834,20 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(wf.includes('v124.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')
   ok(/Gate 25\/25/.test(wf), 'workflow 25 kapı etiketliyor')
   const readme = read('README.md')
-  ok(/1\.6\.0/.test(readme) || /21/i.test(readme), 'README v1.6.0 / 21 şablondan söz ediyor')
+  ok(/1\.6\.0/.test(readme), 'README v1.6.0’dan söz ediyor')
+  ok(/15 şablon|15 template/i.test(readme), 'README 15 şablonu belirtiyor')
+  ok(!/21 şablon|21 template/i.test(readme), 'README’de eski 21 şablon ifadesi kalmadı')
+  // kaldırılan şablonlar şablon LİSTESİNDE yok, ama kullanıcıya anlatılan ayrı bir bölümde anılıyor
+  const listSection = readme.slice(readme.indexOf('## Şablonlar'), readme.indexOf('## Yerel şablonlar'))
+  const removedSection = readme.slice(readme.indexOf("## v1.6.0'da kaldırılan şablonlar"))
+  ok(removedSection.length > 400, 'README: kaldırılan şablonlar için ayrı bir bölüm var')
+  for (const name of ['Bardakta Top', 'Çengel Bulmaca', 'Hızlı İşlem', 'Büyükten Küçüğe', 'Kelime Tahmini', 'Mini Sudoku']) {
+    ok(!listSection.includes(name), `README: kaldırılan "${name}" şablon listesinde yok`)
+    ok(removedSection.includes(name), `README: kaldırılan "${name}" kaldırma bölümünde anılıyor`)
+  }
+  ok(/net uyarı|uyarı verir/i.test(removedSection), 'README: eski dosya için uyarı davranışı belgelenmiş')
+  ok(/migrateRemovedTemplates/.test(removedSection), 'README: eski kayıt göçü belgelenmiş')
 }
 
-console.log(fail === 0 ? 'v125: PASS (v1.6.0 — altı yeni yerel şablon)' : `v125: ${fail} FAIL`)
+console.log(fail === 0 ? 'v125: PASS (v1.6.0 — üç yerel şablon + kaldırılan altı şablonun bekçisi)' : `v125: ${fail} FAIL`)
 process.exit(fail === 0 ? 0 : 1)

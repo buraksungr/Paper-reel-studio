@@ -75,14 +75,8 @@ const num = (src, re) => {
   ok(/top: SAFE_ZONE\.top \+ 84 \}\}>/.test(clue), 'kupür: foto bloğu +84')
   ok(/top: SAFE_ZONE\.top \+ 84 \+ PHOTO_H \+ 118/.test(clue), 'kupür: isim plakası ipucun eski yerinde')
 
-  const shell = read('src/video/ShellVideo.tsx')
-  ok(/top: SAFE_ZONE\.top \+ 90 \}\}>/.test(shell) && /top: SAFE_ZONE\.top \+ 162/.test(shell), 'bardakta top: içerik blokları aşağı')
-
   const cross = read('src/video/CrosswordVideo.tsx')
   ok(/const BOARD_TOP = SAFE_ZONE\.top \+ 92/.test(cross), 'kare bulmaca: ızgara +92')
-
-  const arrow = read('src/video/ArrowwordVideo.tsx')
-  ok(/const BOARD_TOP = 430/.test(arrow), 'çengel: ızgara konumu korunuyor (başlık zaten uzak)')
 }
 
 /* ---------- 4) Bilgi Çarkı içerik doğruluğu ---------- */

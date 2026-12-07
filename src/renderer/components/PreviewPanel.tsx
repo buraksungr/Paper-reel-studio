@@ -6,24 +6,18 @@ import { channelFor } from '@shared/i18n'
 import type { TemplateId } from '@shared/types'
 import {
   buildAnagramTimeline,
-  buildArrowwordTimeline,
   buildClueTimeline,
   buildCrosswordTimeline,
   buildDuelTimeline,
   buildFlagTimeline,
   buildMatchTimeline,
-  buildMathTimeline,
   buildMythTimeline,
   buildOddTimeline,
   buildOrderTimeline,
   buildPassaparolaTimeline,
   buildProverbTimeline,
   buildQuizTimeline,
-  buildShellTimeline,
   buildSequenceTimeline,
-  buildRankTimeline,
-  buildWordleTimeline,
-  buildSudokuTimeline,
   buildMapTimeline,
   buildFalseOneTimeline
 } from '@shared/timeline'
@@ -32,23 +26,17 @@ import { CrosswordVideo } from '@video/CrosswordVideo'
 import { QuizVideo } from '@video/QuizVideo'
 import { DuelVideo } from '@video/DuelVideo'
 import { OrderVideo } from '@video/OrderVideo'
-import { ShellVideo } from '@video/ShellVideo'
 import { ClueVideo } from '@video/ClueVideo'
-import { ArrowwordVideo } from '@video/ArrowwordVideo'
 import { PassaparolaVideo } from '@video/PassaparolaVideo'
-// v1.5.0 — yedi yeni şablon
+// v1.5.0 — yeni şablonlar
 import { ProverbVideo } from '@video/ProverbVideo'
 import { MythVideo } from '@video/MythVideo'
 import { OddVideo } from '@video/OddVideo'
-import { MathVideo } from '@video/MathVideo'
 import { AnagramVideo } from '@video/AnagramVideo'
 import { MatchVideo } from '@video/MatchVideo'
 import { FlagVideo } from '@video/FlagVideo'
-// v1.6.0 — altı yeni şablon
+// v1.6.0 — üç yeni şablon
 import { SequenceVideo } from '@video/SequenceVideo'
-import { RankVideo } from '@video/RankVideo'
-import { WordleVideo } from '@video/WordleVideo'
-import { SudokuVideo } from '@video/SudokuVideo'
 import { MapVideo } from '@video/MapVideo'
 import { FalseOneVideo } from '@video/FalseOneVideo'
 import { contentFor, useStudio } from '../store'
@@ -61,23 +49,17 @@ const COMPOSITIONS: Record<TemplateId, AnyComp> = {
   crossword: CrosswordVideo as unknown as AnyComp,
   duel: DuelVideo as unknown as AnyComp,
   order: OrderVideo as unknown as AnyComp,
-  shell: ShellVideo as unknown as AnyComp,
   clue: ClueVideo as unknown as AnyComp,
-  arrowword: ArrowwordVideo as unknown as AnyComp,
   passaparola: PassaparolaVideo as unknown as AnyComp,
-  // v1.5.0 — yedi yeni şablon
+  // v1.5.0 — yeni şablonlar
   proverb: ProverbVideo as unknown as AnyComp,
   myth: MythVideo as unknown as AnyComp,
   odd: OddVideo as unknown as AnyComp,
-  math: MathVideo as unknown as AnyComp,
   anagram: AnagramVideo as unknown as AnyComp,
   match: MatchVideo as unknown as AnyComp,
   flag: FlagVideo as unknown as AnyComp,
-  // v1.6.0 — altı yeni şablon
+  // v1.6.0 — üç yeni şablon
   sequence: SequenceVideo as unknown as AnyComp,
-  rank: RankVideo as unknown as AnyComp,
-  wordle: WordleVideo as unknown as AnyComp,
-  sudoku: SudokuVideo as unknown as AnyComp,
   map: MapVideo as unknown as AnyComp,
   falseone: FalseOneVideo as unknown as AnyComp
 }
@@ -176,23 +158,17 @@ export const PreviewPanel: React.FC = () => {
     }
     if (template === 'duel') return buildDuelTimeline(state.duel, opts)
     if (template === 'order') return buildOrderTimeline(state.order, opts)
-    if (template === 'shell') return buildShellTimeline(state.shell, opts)
-    if (template === 'arrowword') return buildArrowwordTimeline(state.arrowword, opts)
     // v1.0.7: Bilgi Çarkı bölünmüş modda seçili PART'ın kendi zaman çizelgesi
     if (template === 'passaparola') return buildPassaparolaTimeline(content as never, opts)
-    // v1.5.0: yedi yeni şablon — bölünmüş modda seçili PART'ın çizelgesi
+    // v1.5.0: yeni şablonlar — bölünmüş modda seçili PART'ın çizelgesi
     if (template === 'proverb') return buildProverbTimeline(content as never, opts)
     if (template === 'myth') return buildMythTimeline(content as never, opts)
     if (template === 'odd') return buildOddTimeline(content as never, opts)
-    if (template === 'math') return buildMathTimeline(content as never, opts)
     if (template === 'anagram') return buildAnagramTimeline(content as never, opts)
     if (template === 'match') return buildMatchTimeline(content as never, opts)
     if (template === 'flag') return buildFlagTimeline(content as never, opts)
-    // v1.6.0: altı yeni şablon — bölünmüş modda seçili PART'ın çizelgesi
+    // v1.6.0: üç yeni şablon — bölünmüş modda seçili PART'ın çizelgesi
     if (template === 'sequence') return buildSequenceTimeline(content as never, opts)
-    if (template === 'rank') return buildRankTimeline(content as never, opts)
-    if (template === 'wordle') return buildWordleTimeline(content as never, opts)
-    if (template === 'sudoku') return buildSudokuTimeline(content as never, opts)
     if (template === 'map') return buildMapTimeline(content as never, opts)
     if (template === 'falseone') return buildFalseOneTimeline(content as never, opts)
     return buildClueTimeline(state.clue, opts)
@@ -203,9 +179,7 @@ export const PreviewPanel: React.FC = () => {
     state.crossword,
     state.duel,
     state.order,
-    state.shell,
     state.clue,
-    state.arrowword,
     state.passaparola,
     settings.render,
     content,

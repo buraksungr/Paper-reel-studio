@@ -10,18 +10,14 @@ const cases = [
   ['crossword', (c, o) => { const p = M.prepareCrossword(c); return M.buildCrosswordTimeline({ ...c, clues: p.clues }, o) }, M.SAMPLE_CROSSWORD],
   ['duel', M.buildDuelTimeline, M.SAMPLE_DUEL],
   ['order', M.buildOrderTimeline, M.SAMPLE_ORDER],
-  ['shell', M.buildShellTimeline, M.SAMPLE_SHELL],
   ['clue', M.buildClueTimeline, M.SAMPLE_CLUE],
-  ['arrowword', M.buildArrowwordTimeline, M.SAMPLE_ARROWWORD],
   ['passaparola', M.buildPassaparolaTimeline, M.SAMPLE_PASSAPAROLA]
 ]
 const garbage = [
   {}, null, undefined, { questions: null }, { items: null }, { rounds: null }, { clues: null },
-  { questions: [null, { options: null }] }, { items: [{ a: null }] }, { rounds: [{ speed: '???', swaps: -3, seed: 'x' }] },
+  { questions: [null, { options: null }] }, { items: [{ a: null }] },
   { clues: [{ answer: null, clue: undefined }] }, { audio: null }, { audio: { 'q1-question': { durationSeconds: 'uzun' } } },
   { title: 42, questions: [{ id: 1, question: 2, options: [{ text: 3, correct: 'evet' }] }] },
-  { entries: null }, { entries: [{ clue: null, answer: undefined }] },
-  { entries: [{ id: 'a1', clue: 'kısa', answer: 'X', direction: '??? ' }] },
   { rounds: null }, { rounds: [{ letter: 'ZZ', rule: 'sideways', clue: '', answer: '' }] },
   { wheelSize: -9, rounds: [{ letter: 'b', rule: 'contains', clue: 'tanım', answer: 'kitap' }] },
   { wheelSize: 999, rounds: [{ letter: 'Ç', rule: 'starts', clue: 'ç', answer: 'ÇANTA' }, { letter: 'Ç', rule: 'starts', clue: 'ç2', answer: 'ÇORAP' }] }
@@ -50,34 +46,6 @@ for (const [name, fn, sample] of cases) {
     if (!Number.isFinite(t.totalFrames) || t.totalFrames <= 0) { console.log('FAIL normalized', name); fail++ }
   }
   console.log(`✓ ${name}: default ${t0.items.length} öğe / ${t0.totalFrames} kare · ${garbage.length * badOpts.length} bozuk girdi + ${garbage.length} normalize turu hatasız`)
-}
-// çengel bulmaca motoru: deterministik yerleşim + ipucu hücreleri + ok sembolü
-for (const g of [{}, null, undefined, ...garbage]) {
-  try {
-    const layout = M.buildArrowword(g ?? {}, { withPhoto: Boolean(g && g.photo) })
-    if (!Number.isFinite(layout.rows) || !Number.isFinite(layout.cols) || layout.rows < 0 || layout.cols < 0) {
-      console.log('FAIL arrowword layout', JSON.stringify(g)?.slice(0, 40)); fail++
-    }
-    if (!Array.isArray(layout.order) || !Array.isArray(layout.clues) || !Array.isArray(layout.letters)) {
-      console.log('FAIL arrowword shape'); fail++
-    }
-  } catch (e) { console.log('THROW buildArrowword', e.message.split('\n')[0]); fail++ }
-}
-{
-  const a = M.buildArrowword(M.SAMPLE_ARROWWORD, { withPhoto: false })
-  const b = M.buildArrowword(M.SAMPLE_ARROWWORD, { withPhoto: false })
-  if (JSON.stringify(a) !== JSON.stringify(b)) { console.log('FAIL arrowword determinizm'); fail++ }
-  else console.log(`✓ arrowword: deterministik yerleşim ${a.rows}x${a.cols} · ${a.order.length} kelime · ${a.clues.length} ipucu hücresi · yerleşemeyen ${a.unplaced.length}`)
-  if (!(a.order.length > 0)) { console.log('FAIL arrowword boş yerleşim'); fail++ }
-  if (!a.clues.every((c) => typeof c.arrowGlyph === 'string' && c.arrowGlyph.length > 0)) { console.log('FAIL arrowword ok sembolü'); fail++ }
-  // her ipucu hücresi ızgara içinde ve cevap hücreleriyle çakışmıyor
-  const letters = new Set(a.letters.map((l) => `${l.row}:${l.col}`))
-  if (a.clues.some((c) => letters.has(`${c.row}:${c.col}`))) { console.log('FAIL arrowword ipucu/harf çakışması'); fail++ }
-  if (a.clues.some((c) => c.row < 0 || c.col < 0 || c.row >= a.rows || c.col >= a.cols)) { console.log('FAIL arrowword ipucu ızgara dışında'); fail++ }
-  // v1.1.0: FOTOĞRAF bloğu kaldırıldı — withPhoto istense bile ayrılmaz
-  const ph = M.buildArrowword({ ...M.SAMPLE_ARROWWORD, photo: 'photos/x.jpg' }, { withPhoto: true })
-  if (ph.photo) { console.log('FAIL arrowword: v1.1.0 fotoğrafsız — blok ayrılmamalı'); fail++ }
-  else console.log(`✓ arrowword: v1.1.0 fotoğrafsız yerleşim ${ph.rows}x${ph.cols} · tüm hücreler kelimelerde`)
 }
 // bilgi çarkı: TAM alfabe halkası (TR Ğ hariç 28, EN 26), tekil harfler
 for (const g of [{}, null, undefined, ...garbage]) {
@@ -123,42 +91,6 @@ for (const g of [{}, null, undefined, ...garbage]) {
   if (posFail) { console.log('FAIL wheelPositions geometri', posFail); fail += posFail }
   else console.log('✓ bilgi çarkı geometri: birim çember, 12 yönü başlangıç, saat yönü, eşit açı')
   console.log('✓ bilgi çarkı: kural-cevap tutarlılığı + Ğ→G eşlemesi doğrulandı')
-}
-
-// bardakta top: TEK GERÇEKLİK KAYNAĞI — winningSlot = slots.indexOf(ballCup)
-{
-  let shellFail = 0
-  let scenarios = 0
-  for (let seed = 1; seed <= 60; seed++) {
-    for (const speed of ['slow', 'medium', 'fast']) {
-      for (const swaps of [1, 3, 6, 10]) {
-        const round = { id: 'r', label: 'T', speed, swaps, seed }
-        const moves = M.shellMoves(round)
-        const ballCup = M.shellBallCup(round)
-        scenarios++
-        // bağımsız simülasyon: slot dizisi (görselle aynı takas sırası)
-        const sim = [0, 1, 2]
-        for (const m of moves) { const t = sim[m.a]; sim[m.a] = sim[m.b]; sim[m.b] = t }
-        if (M.shellFinalSlots(round).join() !== sim.join()) shellFail++
-        if (M.shellWinningSlot(round) !== sim.indexOf(ballCup)) shellFail++
-        if ([...M.shellFinalSlots(round)].sort().join() !== '0,1,2') shellFail++ // permütasyon
-        // her takas anında ara durum birebir
-        let t = 0
-        for (const m of moves) {
-          t = m.at + m.dur
-          const partial = M.shellSlotsAt(moves, t)
-          const sim2 = [0, 1, 2]
-          for (const mm of moves) { if (t >= mm.at + mm.dur) { const x = sim2[mm.a]; sim2[mm.a] = sim2[mm.b]; sim2[mm.b] = x } }
-          if (partial.join() !== sim2.join()) shellFail++
-        }
-        // top her zaman ballCup bardağını takip eder
-        const st = M.shellStateAt(moves, Number.POSITIVE_INFINITY, ballCup)
-        if (st.ballSlot !== M.shellWinningSlot(round)) shellFail++
-      }
-    }
-  }
-  if (shellFail) { console.log('FAIL shell top takibi', shellFail); fail += shellFail }
-  else console.log(`✓ shell: ${scenarios} senaryoda winningSlot = slots.indexOf(ballCup) (görsel + tahmin + ses %100 tutarlı)`)
 }
 
 // prepareCrossword doğrudan çöp ile

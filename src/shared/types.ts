@@ -129,28 +129,6 @@ export interface OrderContent {
 }
 
 /* ------------------------------------------------------------------ */
-/* Bardakta Top                                                        */
-/* ------------------------------------------------------------------ */
-
-export type ShellSpeed = 'slow' | 'medium' | 'fast'
-
-export interface ShellRound {
-  id: string
-  /** "1. Tur — Yavaş" */
-  label: string
-  speed: ShellSpeed
-  /** Yer değiştirme (swap) sayısı */
-  swaps: number
-  /** Deterministik karıştırma tohumu */
-  seed: number
-}
-
-export interface ShellContent {
-  title: string
-  rounds: ShellRound[]
-}
-
-/* ------------------------------------------------------------------ */
 /* Gazete Kupürü: Ünlüyü Tanı                                          */
 /* ------------------------------------------------------------------ */
 
@@ -170,38 +148,6 @@ export interface ClueItem {
 export interface ClueContent {
   title: string
   items: ClueItem[]
-}
-
-/* ------------------------------------------------------------------ */
-/* Gazete Kupürü — Çengel Bulmaca (Arrowword)                          */
-/* ------------------------------------------------------------------ */
-
-export type ArrowDirection = 'right' | 'down' | 'left' | 'up'
-
-export interface ArrowEntry {
-  id: string
-  /** Izgara içindeki ipucu kutusunda yazan metin */
-  clue: string
-  /** Büyük harfli cevap (tek kelime) */
-  answer: string
-  /** Cevap hücrelerinin ilerleme yönü (ok bu yöne bakar) */
-  direction: ArrowDirection
-}
-
-export interface ArrowwordContent {
-  title: string
-  /** Gazete başlığı / tarih şeridi (opsiyonel) */
-  dateline?: string
-  /** Sol üst fotoğraf karesi (public/ altındaki yol). Boşsa yer tutucu desen. */
-  photo?: string
-  /** Fotoğraf okunun bağlandığı kelime (entry id). Boşsa ilk kelime. */
-  photoEntryId?: string
-  /**
-   * v1.0.5: "Fotoğraf Kullan" anahtarı. false ise sol üstte fotoğraf karesi
-   * AYRILMAZ (boş çerçeve yok); o hücreler normal ızgaraya katılır.
-   */
-  photoEnabled?: boolean
-  entries: ArrowEntry[]
 }
 
 /* ------------------------------------------------------------------ */
@@ -278,21 +224,6 @@ export interface OddItem {
 export interface OddContent {
   title: string
   items: OddItem[]
-}
-
-/** 4) Hızlı İşlem (tamamen yerel üretim) */
-export interface MathItem {
-  id: string
-  /** Ekranda yazan işlem (örn. "17 × 6 = ?") */
-  expression: string
-  /** Tam sayı, pozitif sonuç */
-  answer: number
-  /** TTS için işlem okunuşu (örn. "on yedi çarpı altı") */
-  spoken: string
-}
-export interface MathContent {
-  title: string
-  items: MathItem[]
 }
 
 /** 5) Karışık Harfler (Anagram) */
@@ -388,87 +319,6 @@ export interface SequenceContent {
 }
 
 /**
- * 2) BÜYÜKTEN KÜÇÜĞE SIRALA — Kronolojik Sırala'nın şerit animasyonunu
- * birebir kullanır (yeni sistem YOK). Her satırda yön EKRANDA yazılıdır.
- * Değerler sayısal olmak zorundadır; sıra KODDA doğrulanır ve yakın
- * beraberlikler (belirsiz sıralama) öğeyi düşürür.
- */
-export type RankDirection = 'desc' | 'asc'
-export interface RankEntry {
-  id: string
-  label: string
-  /** Karşılaştırılan sayısal değer (kodda sıralanır) */
-  value: number
-  /** Ekranda açılacak gösterim ("1.4 milyon", "12 kg"…) */
-  display: string
-  /** 1'den başlayan doğru sıra (yöne göre kodda hesaplanır) */
-  rank: number
-}
-export interface RankItem {
-  id: string
-  /** "Bu ülkeleri nüfusuna göre sırala" */
-  prompt: string
-  direction: RankDirection
-  entries: RankEntry[]
-}
-export interface RankContent {
-  title: string
-  items: RankItem[]
-}
-
-/**
- * 3) KELİME TAHMİNİ — 5 harfli Türkçe kelime + 2-3 HAZIR tahmin.
- *
- * Kutu renkleri (yeşil/sarı/gri) KODDA hesaplanır: önce yeşiller, sonra
- * sarılar (mükerrer harf kuralıyla). Hazır tahminler, pakete gömülü çevrimdışı
- * 5-harfli kelime listesine göre cevabı TEK ANLAMLI belirleyecek biçimde
- * seçilir; belirlemiyorsa tahmin eklenir (en çok 5), yine olmuyorsa öğe düşer.
- * Türkçe karolar doğrudur: İ ve I AYRI harftir.
- */
-export type WordleMark = 'green' | 'yellow' | 'grey'
-export interface WordleGuess {
-  /** 5 harfli tahmin (büyük harf saklanır) */
-  word: string
-  /** Harf başına renk — KODDA hesaplanır, asla elle yazılmaz */
-  marks: WordleMark[]
-}
-export interface WordleItem {
-  id: string
-  /** 5 harfli cevap kelime */
-  answer: string
-  /** 2-5 hazır tahmin (renkleriyle) */
-  guesses: WordleGuess[]
-  /** Kategori ipucu (cevabı İÇERMEZ; seslendirilmez) */
-  category: string
-}
-export interface WordleContent {
-  title: string
-  items: WordleItem[]
-}
-
-/**
- * 4) MİNİ SUDOKU (4×4) — yerel üretici + çözücü.
- *
- * Her bulmaca kodda üretilir ve ÇÖZÜMÜNÜN TEK olduğu kanıtlanır (çözücü
- * 1'den fazla çözüm bulursa bulmaca reddedilir). İpucu sayısı zorluğa göre
- * değişir. Video: gazete ızgarası, hücreler teker teker dolar, tamamlanınca
- * yeşile döner. Seslendirme YOKTUR (kavram cümlesi + kapanış hariç).
- */
-export interface SudokuItem {
-  id: string
-  /** 16 hücre (satır satır); 0 = boş */
-  puzzle: number[]
-  /** 16 hücrelik TEK çözüm */
-  solution: number[]
-  /** Zorluk etiketi (editörde görünür) */
-  givens: number
-}
-export interface SudokuContent {
-  title: string
-  items: SudokuItem[]
-}
-
-/**
  * 5) YANLIŞ HANGİSİ? — üç ifade (A/B/C), biri YANLIŞ.
  *
  * Yanlış olan kırmızı ✗ alır, diğerleri yeşil olur ve tek cümlelik düzeltme
@@ -518,23 +368,19 @@ export type TemplateId =
   | 'crossword'
   | 'duel'
   | 'order'
-  | 'shell'
   | 'clue'
-  | 'arrowword'
   | 'passaparola'
-  // v1.5.0 — yedi yeni şablon
+  // v1.5.0 — yeni şablonlar (Hızlı İşlem v1.6.0'da kaldırıldı)
   | 'proverb'
   | 'myth'
   | 'odd'
-  | 'math'
   | 'anagram'
   | 'match'
   | 'flag'
-  // v1.6.0 — altı yeni şablon (öncelik sırası)
+  // v1.6.0 — üç yeni YEREL şablon
+  // (Bardakta Top, Çengel Bulmaca, Hızlı İşlem, Büyükten Küçüğe, Mini Sudoku
+  //  ve Kelime Tahmini v1.6.0'da KALDIRILDI → templateMeta.REMOVED_TEMPLATE_IDS)
   | 'sequence'
-  | 'rank'
-  | 'wordle'
-  | 'sudoku'
   | 'map'
   | 'falseone'
 
@@ -544,21 +390,15 @@ export const TEMPLATE_IDS: TemplateId[] = [
   'crossword',
   'duel',
   'order',
-  'shell',
   'clue',
-  'arrowword',
   'passaparola',
   'proverb',
   'myth',
   'odd',
-  'math',
   'anagram',
   'match',
   'flag',
   'sequence',
-  'rank',
-  'wordle',
-  'sudoku',
   'map',
   'falseone'
 ]
@@ -751,17 +591,7 @@ export interface OrderProjectContent extends OrderContent, IntroMeta {
   audio?: Record<string, SyncedAudio>
 }
 
-export interface ShellProjectContent extends ShellContent, IntroMeta {
-  topic?: string
-  audio?: Record<string, SyncedAudio>
-}
-
 export interface ClueProjectContent extends ClueContent, IntroMeta {
-  topic?: string
-  audio?: Record<string, SyncedAudio>
-}
-
-export interface ArrowwordProjectContent extends ArrowwordContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
@@ -787,10 +617,6 @@ export interface OddProjectContent extends OddContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
 }
-export interface MathProjectContent extends MathContent, IntroMeta {
-  topic?: string
-  audio?: Record<string, SyncedAudio>
-}
 export interface AnagramProjectContent extends AnagramContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
@@ -811,21 +637,6 @@ export interface SequenceProjectContent extends SequenceContent, IntroMeta {
   audio?: Record<string, SyncedAudio>
 }
 
-export interface RankProjectContent extends RankContent, IntroMeta {
-  topic?: string
-  audio?: Record<string, SyncedAudio>
-}
-
-export interface WordleProjectContent extends WordleContent, IntroMeta {
-  topic?: string
-  audio?: Record<string, SyncedAudio>
-}
-
-export interface SudokuProjectContent extends SudokuContent, IntroMeta {
-  topic?: string
-  audio?: Record<string, SyncedAudio>
-}
-
 export interface MapProjectContent extends MapContent, IntroMeta {
   topic?: string
   audio?: Record<string, SyncedAudio>
@@ -841,21 +652,15 @@ export type AnyProjectContent =
   | CrosswordProjectContent
   | DuelProjectContent
   | OrderProjectContent
-  | ShellProjectContent
   | ClueProjectContent
-  | ArrowwordProjectContent
   | PassaparolaProjectContent
   | ProverbProjectContent
   | MythProjectContent
   | OddProjectContent
-  | MathProjectContent
   | AnagramProjectContent
   | MatchProjectContent
   | FlagProjectContent
   | SequenceProjectContent
-  | RankProjectContent
-  | WordleProjectContent
-  | SudokuProjectContent
   | MapProjectContent
   | FalseOneProjectContent
 

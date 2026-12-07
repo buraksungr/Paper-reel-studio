@@ -6,30 +6,36 @@ import { LeftPanel } from './components/LeftPanel'
 import { PreviewPanel } from './components/PreviewPanel'
 import { RightPanel } from './components/RightPanel'
 
+/**
+ * v1.6.0: üst bardaki alt başlık. Kaldırılan altı şablon (Bardakta Top,
+ * Çengel Bulmaca, Hızlı İşlem, Büyükten Küçüğe, Kelime Tahmini, Mini Sudoku)
+ * bu listede yok — adlar `TEMPLATE_META` ile aynıdır.
+ */
 const TEMPLATE_NAMES: Record<string, string> = {
   quiz: 'Çoktan Seçmeli Yarışma',
   crossword: 'Kare Bulmaca',
   duel: 'İkili Düello',
   order: 'Kronolojik Sıralama',
-  shell: 'Bardakta Top',
   clue: 'Ünlüyü Tanı',
-  arrowword: 'Gazete Kupürü — Çengel Bulmaca',
   passaparola: 'Bilgi Çarkı',
-  // v1.5.0: yedi yeni şablon
+  // v1.5.0
   proverb: 'Atasözü Tamamla',
   myth: 'Mit mi Gerçek mi?',
   odd: 'Farklı Olanı Bul',
-  math: 'Hızlı İşlem',
   anagram: 'Karışık Harfler',
   match: 'Eşleştir',
-  flag: 'Ülkeyi Bil'
+  flag: 'Ülkeyi Bil',
+  // v1.6.0
+  sequence: 'Sıradaki Sayı',
+  map: 'Harita Tanı',
+  falseone: 'Yanlış Hangisi?'
 }
 
 /** v1.0.5: gerçek şeffaf PNG logo (build/icon.png ile aynı çizim). */
 const LOGO_SRC = `${(typeof window !== 'undefined' && window.__ASSET_BASE__) || './'}logo.png`
 
 export const App: React.FC = () => {
-  const { init, loaded, themeMode, setThemeMode, template, toast, notify, settings, patchSettings, audioEpoch } = useStudio()
+  const { init, loaded, themeMode, setThemeMode, template, toast, notify, settings, patchSettings, audioEpoch, legacyRemoved, dismissLegacyRemoved } = useStudio()
 
   /**
    * v1.0.5: macOS tarzı pencere kontrolleri (trafik ışıkları).
@@ -166,6 +172,21 @@ export const App: React.FC = () => {
           </button>
         </div>
       </header>
+      {/*
+        v1.6.0 GÖÇ UYARISI: eski kayıtlarda kaldırılan bir şablon bulunduysa
+        kullanıcıya AÇIKÇA söylenir (çökme yok, Kullanıldı geçmişi korunur).
+      */}
+      {legacyRemoved.length > 0 ? (
+        <div className="legacy-removed" role="status">
+          <b>Bu şablon kaldırıldı:</b> {legacyRemoved.join(', ')} — v1.6.0 ile bu şablonlar
+          uygulamadan çıkarıldı. Eski kayıtlarınız çökmez: “Kullanıldı” geçmişiniz aynen
+          korundu, ilgili öğeleri dışa aktarmaya/kopyalamaya devam edebilirsiniz. Yeni üretim
+          için soldaki listeden kalan şablonlardan birini seçin.
+          <button className="btn tiny ghost" onClick={dismissLegacyRemoved}>
+            Anladım
+          </button>
+        </div>
+      ) : null}
       <div className="body">
         <LeftPanel />
         <PreviewPanel />

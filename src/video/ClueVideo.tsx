@@ -14,7 +14,7 @@ import { CtaCard } from './components/CtaCard'
 import { TopicCard } from './components/TopicCard'
 import { EmptyState } from './components/EmptyState'
 import { CountdownTicks, OutroAudio, Sfx, VoiceClip } from './audio'
-import { mulberry32 } from '@shared/shell'
+import { mulberry32 } from '@shared/random'
 import {
   CLUE_PHOTO_H,
   CLUE_PHOTO_W,

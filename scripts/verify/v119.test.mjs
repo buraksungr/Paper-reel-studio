@@ -1,11 +1,9 @@
 /**
- * v1.5.0 doğrulama kapısı — YEDİ YENİ ŞABLON:
+ * v1.5.0 doğrulama kapısı — YENİ ŞABLONLAR (v1.6.0'da Hızlı İşlem kaldırıldı):
  *   1) KAYIT DEFTERİ: TEMPLATE_META 15 şablonu tek kaynak olarak tanımlar;
- *      math + flag YERELDİR (source: 'local'), diğer beşi 'ai'.
+ *      flag YERELDİR (source: 'local'), diğer beşi 'ai'.
  *   2) ZAMAN ÇİZELGELERİ: 7 yeni builder düşmanca girdilerde çökmez;
  *      CTA YALNIZCA ilk öğede; toplam kare > 0; bayrak soru sesi beklemez.
- *   3) HIZLI İŞLEM: sonuçlar KODDA hesaplanır (pozitif tam sayı, tam bölme),
- *      verifyMathPair yanlış cevabı yakalar; spoken Türkçe okunuş dolu.
  *   4) ÜLKEYİ BİL: varlıklar PAKETTE (flags/<kod>.png); zorluk havuzları
  *      kademe seçer; resolveCountry TR-duyarsız; tekrar eden ülke yok.
  *   5) ATASÖZÜ: çevrimdışı liste ≥ 100; cevap kelimesi prompt içinde SIZMAZ;
@@ -15,13 +13,12 @@
  *   7) EŞLEŞTİR: sağ sütun DERANGEMENT (hiçbir eş kendi karşısında başlamaz).
  *   8) MİT/FARKLI: doğrultular dengelenir (interleaveVerdicts), odd seti
  *      4 kelime + geçerli indeks.
- *   9) SESLENDİRME: pv/my/od/mt/an/ma/fl anahtarları; Ülkeyi Bil'de ipucu
+ *   9) SESLENDİRME: pv/my/od/an/ma/fl anahtarları; Ülkeyi Bil'de ipucu
  *      seslendirmesi KAPALIYKEN soru klibi YOKTUR (kupür gibi); CTA bir kez;
  *      atasözünde "___" okunmaz ("…").
- *  10) TEMPLATE YÜKLE: importBuilder 7 yeni şablonu sütunlardan sezer ve
- *      kurar; math satırında dosya cevabı DENETLENİR (uyuşmazsa satır atlanır).
- *  11) UI KABLOLAMASI: LeftPanel 21 şablon, PreviewPanel 21 kompozisyon,
- *      RightPanel yerel üretim kartı + 7 editör, store generateLocal rotası.
+ *  10) TEMPLATE YÜKLE: importBuilder yeni şablonları sütunlardan sezer ve kurar.
+ *  11) UI KABLOLAMASI: LeftPanel 15 şablon, PreviewPanel 15 kompozisyon,
+ *      RightPanel yerel üretim kartı + 6 editör, store generateLocal rotası.
  *  12) SÜRÜM: 1.5.0 her yerde.
  *
  * Çalıştırma: node scripts/verify/build.mjs && VERIFY_DIR=.verify node scripts/verify/v119.test.mjs
@@ -44,14 +41,14 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 const V = await import(pathToFileURL(path.resolve('.verify/vo.mjs')).href)
 
 const render = { fps: 30 }
-const NEW_IDS = ['proverb', 'myth', 'odd', 'math', 'anagram', 'match', 'flag']
-const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowword', 'passaparola', ...NEW_IDS]
+const NEW_IDS = ['proverb', 'myth', 'odd', 'anagram', 'match', 'flag']
+const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'clue', 'passaparola', ...NEW_IDS,
+  /* v1.6.0 */ 'sequence', 'map', 'falseone']
 
 /* ---------- 1) KAYIT DEFTERİ ---------- */
 {
-  eq(Object.keys(M.TEMPLATE_META).length, 21, 'TEMPLATE_META 21 şablon tanımlar (v1.6.0: +6 yerel şablon)')
+  eq(Object.keys(M.TEMPLATE_META).length, 15, 'TEMPLATE_META 15 şablon tanımlar (v1.6.0: 6 şablon kaldırıldı)')
   for (const id of ALL_IDS) ok(Boolean(M.TEMPLATE_META[id]), `TEMPLATE_META[${id}] var`)
-  eq(M.TEMPLATE_META.math.source, 'local', 'Hızlı İşlem yereldir')
   eq(M.TEMPLATE_META.flag.source, 'local', 'Ülkeyi Bil yereldir')
   for (const id of ['proverb', 'myth', 'odd', 'anagram', 'match']) {
     eq(M.TEMPLATE_META[id].source, 'ai', `${id} AI ile üretilir`)
@@ -64,17 +61,16 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   eq(new Set(comps).size, comps.length, 'compositionId benzersiz')
   eq(M.defaultCountFor('proverb'), 5, 'atasözü varsayılan 5')
   eq(M.defaultCountFor('match'), 3, 'eşleştir varsayılan 3')
-  ok(M.isLocalTemplate('math') && M.isLocalTemplate('flag'), 'isLocalTemplate(math/flag)')
+  ok(M.isLocalTemplate('flag'), 'isLocalTemplate(flag)')
   ok(!M.isLocalTemplate('proverb') && !M.isLocalTemplate('quiz'), 'isLocalTemplate AI şablonlarda false')
 }
 
-/* ---------- 2) ZAMAN ÇİZELGELERİ (7 yeni builder + düşmanca girdi) ---------- */
+/* ---------- 2) ZAMAN ÇİZELGELERİ (6 yeni builder + düşmanca girdi) ---------- */
 {
   const builders = {
     proverb: M.buildProverbTimeline,
     myth: M.buildMythTimeline,
     odd: M.buildOddTimeline,
-    math: M.buildMathTimeline,
     anagram: M.buildAnagramTimeline,
     match: M.buildMatchTimeline,
     flag: M.buildFlagTimeline
@@ -83,7 +79,6 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
     proverb: M.SAMPLE_PROVERB,
     myth: M.SAMPLE_MYTH,
     odd: M.SAMPLE_ODD,
-    math: M.SAMPLE_MATH,
     anagram: M.SAMPLE_ANAGRAM,
     match: M.SAMPLE_MATCH,
     flag: M.SAMPLE_FLAG
@@ -114,29 +109,6 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   // atasözü tabanları: açılış penceresi ≥ 2 sn (60 kare)
   const pvTl = M.buildProverbTimeline(M.SAMPLE_PROVERB, { render })
   ok(pvTl.items[0].end - pvTl.items[0].revealStart >= 55, 'atasözü açılış tabanı ≈2 sn')
-}
-
-/* ---------- 3) HIZLI İŞLEM (matematik yerel üretici) ---------- */
-{
-  for (const diff of ['easy', 'medium', 'hard', 'ultra']) {
-    const items = M.generateMathItems(15, diff, 'tr')
-    eq(items.length, 15, `math ${diff}: 15 işlem (üst sınır)`)
-    const seen = new Set()
-    for (const it of items) {
-      ok(Number.isInteger(it.answer) && it.answer > 0, `math ${diff}: pozitif tam sonuç (${it.expression} = ${it.answer})`)
-      ok(M.verifyMathPair(it.expression, it.answer).ok, `math ${diff}: verifyMathPair(${it.expression}, ${it.answer})`)
-      ok(it.spoken && it.spoken.length > 2, `math ${diff}: spoken dolu`)
-      const canon = M.canonicalExpression(it.expression)
-      ok(!seen.has(canon), `math ${diff}: tekrar eden işlem yok (${canon})`)
-      seen.add(canon)
-    }
-  }
-  ok(!M.verifyMathPair('12 + 9 = ?', 22).ok, 'verifyMathPair yanlış cevabı reddeder')
-  ok(!M.verifyMathPair('bozuk', 3).ok, 'verifyMathPair geçersiz ifadeyi reddeder')
-  eq(M.evaluateExpression('(8 + 4) × 3 = ?'), 36, 'evaluateExpression parantez + ×')
-  eq(M.evaluateExpression('7 ÷ 0'), null, 'sıfıra bölme → null')
-  eq(M.numberToTurkish(2024), 'iki bin yirmi dört', 'numberToTurkish(2024)')
-  ok(M.spokenForExpression('17 × 6 = ?').includes('çarpı'), 'spokenForExpression çarpı okunuşu')
 }
 
 /* ---------- 4) BAYRAK TANI ---------- */
@@ -266,18 +238,16 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   const voiceOn = { enabled: true, sfxOnly: false }
   const SAMPLES = {
     proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD,
-    math: M.SAMPLE_MATH, anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH,
-    flag: M.SAMPLE_FLAG
+    anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH, flag: M.SAMPLE_FLAG
   }
   const mk = (template, content) => ({
     template,
     settings: { language: 'tr', voice: voiceOn },
     quiz: M.SAMPLE_QUIZ, crossword: M.SAMPLE_CROSSWORD, duel: M.SAMPLE_DUEL,
-    order: M.SAMPLE_ORDER, shell: M.SAMPLE_SHELL, clue: M.SAMPLE_CLUE,
-    arrowword: M.SAMPLE_ARROWWORD, passaparola: M.SAMPLE_PASSAPAROLA,
+    order: M.SAMPLE_ORDER, clue: M.SAMPLE_CLUE, passaparola: M.SAMPLE_PASSAPAROLA,
     proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD,
-    math: M.SAMPLE_MATH, anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH,
-    flag: M.SAMPLE_FLAG,
+    anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH, flag: M.SAMPLE_FLAG,
+    sequence: M.SAMPLE_SEQUENCE, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE,
     [template]: content ?? SAMPLES[template],
     scriptByTemplate: {}
   })
@@ -285,7 +255,6 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
     proverb: ['pv1-question', 'pv1-cta', 'pv1-answer'],
     myth: ['my1-question', 'my1-cta', 'my1-answer'],
     odd: ['od1-question', 'od1-cta', 'od1-answer'],
-    math: ['mt1-question', 'mt1-cta', 'mt1-answer'],
     anagram: ['an1-question', 'an1-cta', 'an1-answer'],
     match: ['ma1-question', 'ma1-cta', 'ma1-answer'],
     flag: ['fl1-cta', 'fl1-answer']
@@ -305,10 +274,6 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   const pvQ = pv.find((i) => i.key === 'pv1-question')
   ok(pvQ && !pvQ.text.includes('_'), 'atasözü sorusunda alt çizgi yok')
   ok(pvQ && pvQ.text.includes('…'), 'atasözü boşluğu duraklama (…) ile okunur')
-  // matematik cevabı Türkçe sayı okunuşu
-  const mt = V.voiceItemsFor(mk('math'))
-  const mtA = mt.find((i) => i.key === 'mt1-answer')
-  ok(mtA && /[a-zçğıöşü]/i.test(mtA.text), 'math cevap okunuşu harfli (sayı değil)')
   // SFX-only modda 0 satır
   for (const id of NEW_IDS) {
     const st = mk(id)
@@ -319,21 +284,6 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
 
 /* ---------- 10) TEMPLATE YÜKLE (importBuilder yeni sütunlar) ---------- */
 {
-  // Hızlı İşlem: "İşlem" sütunu; dosya cevabı DENETLENİR
-  const mathOut = M.buildFromRows(
-    [
-      ['İşlem', 'Cevap'],
-      ['12 + 9 = ?', '21'],
-      ['8 × 7', '56'],
-      ['5 ÷ 0', '0'],
-      ['100 − 40', '999']
-    ],
-    { current: 'quiz', titleFallback: '' }
-  )
-  ok(mathOut && mathOut.template === 'math', 'math dosyası sezildi')
-  eq(mathOut.accepted, 2, 'math: geçerli 2 satır (sıfıra bölme + yanlış cevap atıldı)')
-  eq(mathOut.skipped, 2, 'math: 2 satır atlandı')
-
   // Ülkeyi Bil: kod VEYA ülke adı (v1.5.4: "Efekt" sütunu kaldırıldı)
   const flagOut = M.buildFromRows(
     [
@@ -420,7 +370,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   eq(maOut.accepted, 1, 'match: set kabul')
 
   // dosya adı başlık olarak KULLANILMAZ (v1.4.1 kuralı yeni şablonlarda da)
-  ok(mathOut.content.title === 'HIZLI İŞLEM', 'math başlığı şablon varsayılanı (dosya adı değil)')
+  ok(flagOut.content.title === 'ÜLKEYİ BİL', 'flag başlığı şablon varsayılanı (dosya adı değil)')
 }
 
 /* ---------- 11) UI KABLOLAMASI (statik kaynak denetimi) ---------- */
@@ -429,8 +379,8 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   for (const id of ALL_IDS) ok(lp.includes(`id: '${id}'`), `LeftPanel'de ${id} kartı`)
 
   const pp = read('src/renderer/components/PreviewPanel.tsx')
-  const videoName = { proverb: 'ProverbVideo', myth: 'MythVideo', odd: 'OddVideo', math: 'MathVideo', anagram: 'AnagramVideo', match: 'MatchVideo', flag: 'FlagVideo' }
-  const tlName = { proverb: 'buildProverbTimeline', myth: 'buildMythTimeline', odd: 'buildOddTimeline', math: 'buildMathTimeline', anagram: 'buildAnagramTimeline', match: 'buildMatchTimeline', flag: 'buildFlagTimeline' }
+  const videoName = { proverb: 'ProverbVideo', myth: 'MythVideo', odd: 'OddVideo', anagram: 'AnagramVideo', match: 'MatchVideo', flag: 'FlagVideo' }
+  const tlName = { proverb: 'buildProverbTimeline', myth: 'buildMythTimeline', odd: 'buildOddTimeline', anagram: 'buildAnagramTimeline', match: 'buildMatchTimeline', flag: 'buildFlagTimeline' }
   for (const id of NEW_IDS) {
     ok(pp.includes(`${id}: ${videoName[id]}`), `PreviewPanel COMPOSITIONS'ta ${id} → ${videoName[id]}`)
     ok(pp.includes(`if (template === '${id}') return ${tlName[id]}`), `PreviewPanel timeline dalı ${id}`)
@@ -445,7 +395,7 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   const rp = read('src/renderer/components/RightPanel.tsx')
   ok(rp.includes('Yerel Üretim — ${meta.nameTr} (API çağrısı yok)'), 'RightPanel yerel üretim kartı (v1.6.0: şablon adıyla)')
   ok(rp.includes('generateLocal(count, difficulty)'), 'yerel üretim düğmesi generateLocal çağırır')
-  for (const ed of ['ProverbEditor', 'MythEditor', 'OddEditor', 'MathEditor', 'AnagramEditor', 'MatchEditor', 'FlagEditor']) {
+  for (const ed of ['ProverbEditor', 'MythEditor', 'OddEditor', 'AnagramEditor', 'MatchEditor', 'FlagEditor']) {
     ok(rp.includes(`const ${ed}`) && rp.includes(`<${ed} />`), `RightPanel ${ed} tanımlı ve bağlı`)
   }
   ok(rp.includes('TEMPLATE_META[template]'), 'RightPanel sınırları kayıt defterinden')
@@ -457,17 +407,17 @@ const ALL_IDS = ['quiz', 'crossword', 'duel', 'order', 'shell', 'clue', 'arrowwo
   const store = read('src/renderer/store.ts')
   ok(store.includes('isLocalTemplate'), 'store: isLocalTemplate rotası içe aktarıldı')
   ok(/isLocalTemplate\(template\)[\s\S]{0,120}generateLocal\(count, difficulty\)/.test(store), 'store: yerel şablonlar generate() içinde generateLocal’a yönlenir (AI yolu YOK)')
-  ok(store.includes('generateFlagItems') && store.includes('generateMathItems'), 'store yerel üreticileri çağırır')
+  ok(store.includes('generateFlagItems'), 'store yerel üreticileri çağırır')
   ok(store.includes('fallbackProverbItems'), 'store: atasözü çevrimdışı yedeği')
 
   const gem = read('src/main/services/gemini.ts')
   for (const fn of ['proverbPrompt', 'mythPrompt', 'oddPrompt', 'anagramPrompt', 'matchPrompt']) {
     ok(gem.includes(`function ${fn}`) && gem.includes(`${fn.replace('Prompt', '')}: ${fn}`), `gemini ${fn} kayıtlı`)
   }
-  ok(!gem.includes('mathPrompt') && !gem.includes('flagPrompt'), 'gemini: math/flag istemi YOK (yereldir)')
+  ok(!gem.includes('flagPrompt'), 'gemini: flag istemi YOK (yereldir)')
 
   // video bileşenleri var ve Remotion'da kayıtlı
-  for (const f of ['ProverbVideo', 'MythVideo', 'OddVideo', 'MathVideo', 'AnagramVideo', 'MatchVideo', 'FlagVideo']) {
+  for (const f of ['ProverbVideo', 'MythVideo', 'OddVideo', 'AnagramVideo', 'MatchVideo', 'FlagVideo']) {
     ok(fs.existsSync(path.resolve(`src/video/${f}.tsx`)), `src/video/${f}.tsx var`)
     ok(read(`src/video/${f}.tsx`).includes('delayRender') || read(`src/video/${f}.tsx`).includes('SimpleFrame') || read(`src/video/${f}.tsx`).includes('PhotoEffectFrame'), `${f} Remotion altyapısını kullanır`)
   }

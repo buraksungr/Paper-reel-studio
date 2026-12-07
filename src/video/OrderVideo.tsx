@@ -28,21 +28,10 @@ export interface OrderVideoProps {
   /** v1.1.0: Nesne Taşıma Modu */
   layout?: LayoutProps
   /**
-   * v1.6.0: audio anahtarı öneki (varsayılan 'o'). Büyükten Küçüğe Sırala
-   * şablonu bu bileşeni 'rk' önekiyle AYNEN kullanır: şerit animasyonu,
-   * süre modeli ve fazlar birebir aynıdır, yeni animasyon sistemi YOKTUR.
+   * v1.6.0: audio anahtarı öneki (varsayılan 'o'). Aynı zaman çizelgesini
+   * paylaşan şablonlar kendi önekini buradan verir.
    */
   audioPrefix?: string
-  /**
-   * v1.6.0: alt durum şeridindeki "1 → N" yerine yazılacak metin ya da öğe
-   * indeksinden üreten fonksiyon (Büyükten Küçüğe Sırala'da yön etiketi:
-   * "BÜYÜKTEN KÜÇÜĞE" / "KÜÇÜKTEN BÜYÜĞE").
-   */
-  statusHint?: string | ((index: number) => string)
-  /** v1.6.0: giriş kartı/boş durum format etiketi (varsayılan KRONOLOJİK SIRALA) */
-  formatLabelOverride?: string
-  /** v1.6.0: boş içerik açıklaması (varsayılan emptyOrder) */
-  emptyHintOverride?: string
 }
 
 const PAD_X = 84 // v1.0.7: kenar boşlukları genişletildi (Reels/Shorts güvenli alan)
@@ -60,18 +49,15 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({
   lang,
   channel,
   layout,
-  audioPrefix,
-  statusHint,
-  formatLabelOverride,
-  emptyHintOverride
+  audioPrefix
 }) => {
   const T = labels(lang)
   const brand = (channel ?? '').trim() || channelFor(lang ?? 'tr')
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  // v1.6.0: önek seçilebilir (Kronolojik Sıra 'o', Büyükten Küçüğe 'rk')
+  // v1.6.0: önek seçilebilir (varsayılan 'o')
   const prefix = (audioPrefix ?? 'o').trim() || 'o'
-  const formatLabel = (formatLabelOverride ?? '').trim() || T.orderFormat
+  const formatLabel = T.orderFormat
   const timeline = buildOrderTimeline(content, { render, audioPrefix: prefix })
   const { introFrames, items } = timeline
   const lastEnd = items[items.length - 1]?.end ?? introFrames
@@ -83,7 +69,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({
   const orderItems = asArray<OrderItem>(content?.items)
   const order = orderItems[activeIndex] ?? orderItems[0]
   if (!orderItems.length || !order) {
-    return <EmptyState label={formatLabel} hint={emptyHintOverride || T.emptyOrder} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
+    return <EmptyState label={formatLabel} hint={T.emptyOrder} waiting={T.waitingContent} background={theme.background} fontColor={theme.fontColor} />
   }
 
   const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
@@ -184,8 +170,7 @@ export const OrderVideo: React.FC<OrderVideoProps> = ({
             {phase === 'reveal' ? T.correctOrder : phase === 'cta' ? T.ctaChip : T.mixedOrder}
           </div>
           <div style={{ ...sans, fontWeight: 800, fontSize: 22, letterSpacing: '0.12em', opacity: 0.65 }}>
-            {(typeof statusHint === 'function' ? statusHint(Math.max(0, activeIndex)) : statusHint) ||
-              `1 → ${order.entries.length}`}
+            {`1 → ${order.entries.length}`}
           </div>
         </Movable>
 

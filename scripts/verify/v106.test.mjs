@@ -189,7 +189,7 @@ function require$hash(buf) {
   const whites = (tc.match(/backgroundColor:\s*COLORS\.white/g) ?? []).length
   ok(whites >= 2, `TopicCard: Konu ve Zorluk kutuları aynı kağıt zemini (COLORS.white × ${whites})`)
   // 8 şablonun hepsi ortak TopicCard bileşenini kullanır (TR+EN tek kaynak)
-  for (const v of ['Quiz', 'Crossword', 'Duel', 'Order', 'Shell', 'Clue', 'Arrowword', 'Passaparola']) {
+  for (const v of ['Quiz', 'Crossword', 'Duel', 'Order', 'Clue', 'Passaparola']) {
     const src = fs.readFileSync(path.resolve(`src/video/${v}Video.tsx`), 'utf8')
     ok(src.includes('<TopicCard'), `${v}Video TopicCard kullanıyor`)
   }

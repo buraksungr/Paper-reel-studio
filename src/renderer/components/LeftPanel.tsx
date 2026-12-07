@@ -62,32 +62,8 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
       </span>
     )
   },
-  {
-    id: 'shell',
-    name: 'Bardakta Top',
-    desc: '3 kademeli karıştırma, finalde açılış.',
-    glyph: (
-      <span className="glyph">
-        <i style={{ width: 11, height: 14, borderRadius: '4px 4px 2px 2px' }} />
-        <i style={{ width: 11, height: 14, borderRadius: '4px 4px 2px 2px' }} />
-        <i style={{ width: 11, height: 14, borderRadius: '4px 4px 2px 2px', background: '#22C55E' }} />
-        <i className="dot" style={{ background: '#E6392E' }} />
-      </span>
-    )
-  },
-  {
-    id: 'arrowword',
-    name: 'Çengel Bulmaca',
-    desc: 'Gazete bulmaca sayfası: ipuçları ızgara içinde, oklarla.',
-    glyph: (
-      <span className="glyph" style={{ alignItems: 'center' }}>
-        <i style={{ width: 14, height: 14, background: 'repeating-linear-gradient(-45deg,#d9d5c8 0 2px,#fff 2px 5px)' }} />
-        <i style={{ width: 12, height: 12 }} />
-        <i style={{ width: 12, height: 12, background: '#DCFCE7' }} />
-        <i className="dot" style={{ background: '#E6392E', width: 8, height: 8 }} />
-      </span>
-    )
-  },
+
+
   {
     id: 'passaparola',
     name: 'Bilgi Çarkı',
@@ -111,7 +87,7 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
       </span>
     )
   },
-  /* ---------------- v1.5.0: yedi yeni şablon ---------------- */
+  /* ---------------- v1.5.0: yeni şablonlar ---------------- */
   {
     id: 'proverb',
     name: 'Atasözü Tamamla',
@@ -149,18 +125,7 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
       </span>
     )
   },
-  {
-    id: 'math',
-    name: 'Hızlı İşlem',
-    desc: 'Matematik işlemi, geri sayım, yeşil sonuç. Tamamen yerel üretim.',
-    glyph: (
-      <span className="glyph" style={{ alignItems: 'center' }}>
-        <i style={{ width: 20, height: 4 }} />
-        <i style={{ width: 4, height: 20 }} />
-        <i style={{ width: 14, height: 14, background: '#22C55E', borderRadius: 3 }} />
-      </span>
-    )
-  },
+
   {
     id: 'anagram',
     name: 'Karışık Harfler',
@@ -197,7 +162,7 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
       </span>
     )
   },
-  /* ---------------- v1.6.0: altı yeni şablon (hepsi yerel, ₺0) ---------------- */
+  /* ---------------- v1.6.0: üç yeni şablon (hepsi yerel, ₺0) ---------------- */
   {
     id: 'sequence',
     name: 'Sıradaki Sayı',
@@ -210,43 +175,9 @@ const TEMPLATES: Array<{ id: TemplateId; name: string; desc: string; glyph: Reac
       </span>
     )
   },
-  {
-    id: 'rank',
-    name: 'Büyükten Küçüğe',
-    desc: 'Satırlar karışık gelir, doğru sıraya akar. Sıra kodda hesaplanır.',
-    glyph: (
-      <span className="glyph g-col">
-        <i style={{ width: '92%' }} />
-        <i style={{ width: '70%' }} />
-        <i style={{ width: '48%', background: '#DCFCE7' }} />
-      </span>
-    )
-  },
-  {
-    id: 'wordle',
-    name: 'Kelime Tahmini',
-    desc: 'Hazır tahmin satırları yeşil/sarı/gri; son satır doğru kelimeyi açar.',
-    glyph: (
-      <span className="glyph" style={{ alignItems: 'center' }}>
-        <i style={{ width: 10, height: 12, background: '#22C55E' }} />
-        <i style={{ width: 10, height: 12, background: '#F4D35E' }} />
-        <i style={{ width: 10, height: 12 }} />
-      </span>
-    )
-  },
-  {
-    id: 'sudoku',
-    name: 'Mini Sudoku',
-    desc: '4×4 gazete ızgarası; boş hücreler sırayla dolar, ızgara yeşile döner.',
-    glyph: (
-      <span className="glyph" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-        <i style={{ width: 11, height: 11 }} />
-        <i style={{ width: 11, height: 11, background: '#DCFCE7' }} />
-        <i style={{ width: 11, height: 11, background: '#DCFCE7' }} />
-        <i style={{ width: 11, height: 11 }} />
-      </span>
-    )
-  },
+
+
+
   {
     id: 'map',
     name: 'Harita Tanı',

@@ -1,49 +1,38 @@
 import { create } from 'zustand'
 import { channelFor, hostLines } from '@shared/i18n'
 import { defaultEdgeVoice } from '@shared/voices'
-import type { AppSettings, AnyProjectContent, Difficulty, ArrowwordProjectContent, ClueProjectContent, CrosswordProjectContent, DuelProjectContent, OrderProjectContent, PassaparolaProjectContent, QuizProjectContent, RenderProgressEvent, SettingsPatch, ShellProjectContent, TemplateId, QuizQuestion, QuizOption, CrosswordClue, DuelItem, OrderItem, OrderEntry, ShellRound, ClueItem, ArrowEntry, PassaparolaRound, ProverbProjectContent, MythProjectContent, OddProjectContent, MathProjectContent, AnagramProjectContent, MatchProjectContent, FlagProjectContent, ProverbItem, MythItem, OddItem, MathItem, AnagramItem, MatchItem, FlagItem, SequenceProjectContent, RankProjectContent, WordleProjectContent, SudokuProjectContent, MapProjectContent, FalseOneProjectContent, SequenceItem, RankItem, RankEntry, WordleItem, SudokuItem, MapItem, FalseOneItem, SyncedAudio, VoiceClipKind, ElementOffsets, VoiceLock } from '@shared/types'
+import type { AppSettings, AnyProjectContent, Difficulty, ClueProjectContent, CrosswordProjectContent, DuelProjectContent, OrderProjectContent, PassaparolaProjectContent, QuizProjectContent, RenderProgressEvent, SettingsPatch, TemplateId, QuizQuestion, QuizOption, CrosswordClue, DuelItem, OrderItem, OrderEntry, ClueItem, PassaparolaRound, ProverbProjectContent, MythProjectContent, OddProjectContent, AnagramProjectContent, MatchProjectContent, FlagProjectContent, ProverbItem, MythItem, OddItem, AnagramItem, MatchItem, FlagItem, SequenceProjectContent, MapProjectContent, FalseOneProjectContent, SequenceItem, MapItem, FalseOneItem, SyncedAudio, VoiceClipKind, ElementOffsets, VoiceLock } from '@shared/types'
 import { TEMPLATE_IDS } from '@shared/types'
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ANAGRAM,
-  SAMPLE_ARROWWORD,
   SAMPLE_CLUE,
   SAMPLE_FLAG,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
   SAMPLE_MATCH,
-  SAMPLE_MATH,
   SAMPLE_MYTH,
   SAMPLE_ODD,
   SAMPLE_ORDER,
   SAMPLE_PASSAPAROLA,
   SAMPLE_PROVERB,
   SAMPLE_QUIZ,
-  SAMPLE_SHELL,
   // v1.6.0 — altı yeni şablon
   SAMPLE_SEQUENCE,
-  SAMPLE_RANK,
-  SAMPLE_WORDLE,
-  SAMPLE_SUDOKU,
   SAMPLE_MAP,
   SAMPLE_FALSE_ONE
 } from '@shared/demo'
 import { asArray } from '@shared/safe'
 import { prepareCrossword } from '@shared/puzzle'
-import { sanitizeArrowEntries } from '@shared/arrowword'
-import { makeShellContent, shellRoundChain } from '@shared/shell'
-import { generateMathItems, numberToEnglish, numberToTurkish, spokenForExpression } from '@shared/mathGen'
+import { numberToEnglish, numberToTurkish } from '@shared/numberWords'
 import { generateFlagItems, resolveCountry } from '@shared/flags'
-/* v1.6.0 — altı yeni şablonun ÜRETİCİLERİ (hepsi yerel: API/internet YOK, ₺0) */
+/* v1.6.0 — üç yeni şablonun ÜRETİCİLERİ (hepsi yerel: API/internet YOK, ₺0) */
 import { generateSequenceItems } from '@shared/sequence'
-import { generateRankItems, rankItemSignature, rankOrder } from '@shared/rank'
-import { generateWordleItems, wordleUpper } from '@shared/wordle'
-import { generateSudokuItems } from '@shared/sudoku'
 import { generateMapItems } from '@shared/mapGame'
 import { generateFalseOneItems, falseOneItemSignature } from '@shared/falseOne'
 import { clampCountryClues, countryClueSpeechText, countryCluesFor } from '@shared/countryClues'
 import { fallbackProverbItems } from '@shared/proverbs'
-import { TEMPLATE_META, defaultCountFor, isLocalTemplate } from '@shared/templateMeta'
+import { TEMPLATE_META, defaultCountFor, isLocalTemplate, isRemovedTemplate, removedTemplateName } from '@shared/templateMeta'
 import { answerLine, pairPhrase, sentenceCase } from '@shared/script'
 import { CONCEPT_AUDIO_KEY, conceptLineEnabled, conceptSpeechText } from '@shared/concept'
 import { scriptLineLabel } from './scriptLabels'
@@ -116,23 +105,17 @@ export interface ContentSlots {
   crossword: CrosswordProjectContent
   duel: DuelProjectContent
   order: OrderProjectContent
-  shell: ShellProjectContent
   clue: ClueProjectContent
-  arrowword: ArrowwordProjectContent
   passaparola: PassaparolaProjectContent
-  /* v1.5.0 — yedi yeni şablon (kendi yuvasında izole) */
+  /* v1.5.0 — yeni şablonlar (kendi yuvasında izole) */
   proverb: ProverbProjectContent
   myth: MythProjectContent
   odd: OddProjectContent
-  math: MathProjectContent
   anagram: AnagramProjectContent
   match: MatchProjectContent
   flag: FlagProjectContent
-  /* v1.6.0 — altı yeni şablon (kendi yuvasında izole) */
+  /* v1.6.0 — üç yeni şablon (kendi yuvasında izole) */
   sequence: SequenceProjectContent
-  rank: RankProjectContent
-  wordle: WordleProjectContent
-  sudoku: SudokuProjectContent
   map: MapProjectContent
   falseone: FalseOneProjectContent
 }
@@ -187,6 +170,15 @@ interface StudioState extends ContentSlots {
   voiceLocks: Partial<Record<TemplateId, VoiceLock>>
   /** v1.2.0: "Kullanıldı" geçmişi (localStorage kalıcı, cap'li) */
   usedHistory: UsedEntry[]
+  /**
+   * v1.6.0 GÖÇ: kalıcı kayıtlarda (pin / ses kilidi / nesne konumu /
+   * Kullanıldı) rastlanan KALDIRILMIŞ şablon adları. Boşsa uyarı gösterilmez.
+   * Kullanıldı geçmişi SİLİNMEZ — yalnızca artık anlamsız olan pin/kilit/konum
+   * kayıtları temizlenir ve kullanıcıya "Bu şablon kaldırıldı" denir.
+   */
+  legacyRemoved: string[]
+  /** v1.6.0: kaldırılan şablon uyarısını kapat (bir daha gösterilmez) */
+  dismissLegacyRemoved: () => void
   /** v1.2.0: oturum içi yuvarlanan son üretim metinleri (anti-tekrar) */
   recentTexts: Record<string, string[]>
   /** v1.3.1: ikinci sayaç (wheelSize) kullanıcı tarafından elle değişti mi? */
@@ -202,9 +194,7 @@ interface StudioState extends ContentSlots {
   setCrossword: (c: CrosswordProjectContent) => void
   setDuel: (d: DuelProjectContent) => void
   setOrder: (o: OrderProjectContent) => void
-  setShell: (s: ShellProjectContent) => void
   setClue: (c: ClueProjectContent) => void
-  setArrowword: (a: ArrowwordProjectContent) => void
   setPassaparola: (p: PassaparolaProjectContent) => void
   /* v1.5.0: yeni şablon editörleri */
   /** v1.5.0: aktif şablonun içerik yuvasını genel olarak yamalar (intro alanları). */
@@ -219,20 +209,17 @@ interface StudioState extends ContentSlots {
   setProverb: (c: ProverbProjectContent) => void
   setMyth: (c: MythProjectContent) => void
   setOdd: (c: OddProjectContent) => void
-  setMath: (c: MathProjectContent) => void
   setAnagram: (c: AnagramProjectContent) => void
   setMatch: (c: MatchProjectContent) => void
   setFlag: (c: FlagProjectContent) => void
-  /* v1.6.0 — altı yeni şablonun setter'ları */
+  /* v1.6.0 — üç yeni şablonun setter'ları */
   setSequence: (c: SequenceProjectContent) => void
-  setRank: (c: RankProjectContent) => void
-  setWordle: (c: WordleProjectContent) => void
-  setSudoku: (c: SudokuProjectContent) => void
   setMap: (c: MapProjectContent) => void
   setFalseOne: (c: FalseOneProjectContent) => void
   /**
-   * v1.5.0: YEREL üretim (API/internet yok) — Hızlı İşlem ve Ülkeyi Bil.
-   * Atasözü için de yerel YEDEK liste bu yoldan doldurulur (AI hata verirse).
+   * v1.5.0: YEREL üretim (API/internet yok) — Ülkeyi Bil, Sıradaki Sayı,
+   * Harita Tanı ve Yanlış Hangisi?. Atasözü için de yerel YEDEK liste bu
+   * yoldan doldurulur (AI hata verirse).
    */
   generateLocal: (count: number, difficulty: Difficulty) => void
   setScriptLine: (key: string, text: string) => void
@@ -253,7 +240,6 @@ interface StudioState extends ContentSlots {
   /** v1.0.7: ses üretimini durdur (kısmi sonuçlar korunur) */
   cancelSynth: () => Promise<void>
   setDifficulty: (d: Difficulty) => void
-  generateShellLocal: (rounds: number, difficulty: Difficulty) => void
   regenerate: () => Promise<void>
   setOutputDir: (dir: string | null) => void
   notify: (msg: string | null) => void
@@ -309,8 +295,8 @@ function endClaim(text: unknown): string {
 
 /**
  * v1.5.0: Difficulty → yerel üretim havuzu etiketi.
- * Hızlı İşlem ve Ülkeyi Bil zorluk metnini (Kolay/Orta/Zor/Ultra Zor)
- * kendi havuz seçicilerinde kullanır.
+ * Ülkeyi Bil zorluk metnini (Kolay/Orta/Zor/Ultra Zor) kendi havuz
+ * seçicisinde kullanır.
  */
 function difficultyLabelTr(difficulty: Difficulty | string): string {
   switch (difficulty) {
@@ -347,22 +333,16 @@ function slotPick(s: StudioState): ContentSlots {
     crossword: s.crossword,
     duel: s.duel,
     order: s.order,
-    shell: s.shell,
     clue: s.clue,
-    arrowword: s.arrowword,
     passaparola: s.passaparola,
     proverb: s.proverb,
     myth: s.myth,
     odd: s.odd,
-    math: s.math,
     anagram: s.anagram,
     match: s.match,
     flag: s.flag,
-    // v1.6.0 — altı yeni şablon
+    // v1.6.0 — üç yeni şablon
     sequence: s.sequence,
-    rank: s.rank,
-    wordle: s.wordle,
-    sudoku: s.sudoku,
     map: s.map,
     falseone: s.falseone
   }
@@ -386,38 +366,26 @@ export function rawSlotFor(state: SlotsOnly): AnyProjectContent {
         return state.duel
       case 'order':
         return state.order
-      case 'shell':
-        return state.shell
-      case 'arrowword':
-        return state.arrowword
       case 'passaparola':
         return state.passaparola
       case 'clue':
         return state.clue
-      // v1.5.0 — yedi yeni şablon
+      // v1.5.0 — yeni şablonlar
       case 'proverb':
         return state.proverb
       case 'myth':
         return state.myth
       case 'odd':
         return state.odd
-      case 'math':
-        return state.math
       case 'anagram':
         return state.anagram
       case 'match':
         return state.match
       case 'flag':
         return state.flag
-      // v1.6.0 — altı yeni şablon
+      // v1.6.0 — üç yeni şablon
       case 'sequence':
         return state.sequence
-      case 'rank':
-        return state.rank
-      case 'wordle':
-        return state.wordle
-      case 'sudoku':
-        return state.sudoku
       case 'map':
         return state.map
       case 'falseone':
@@ -549,25 +517,6 @@ export function voiceItemsFor(
         })
       )
     })
-  } else if (state.template === 'shell') {
-    const rounds = asArray<ShellRound>(state.shell?.rounds)
-    // Bardakta Top: konum adlarıyla (Sol/Orta/Sağ) — numara yok.
-    // v1.0.5: kazanan konum TUR ZİNCİRİNDEN (turlar arası taşınan slotlar) —
-    // videodaki açılışla %100 aynı: slots.indexOf(ballCup).
-    const chain = shellRoundChain(state.shell)
-    rounds.forEach((_r, i) => {
-      const base = `s${i + 1}`
-      push(`${base}-question`, 'question', H.shellAsk)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', H.shellAnswerAt(chain[i]?.winningSlot ?? 1))
-    })
-  } else if (state.template === 'arrowword') {
-    sanitizeArrowEntries(state.arrowword).forEach((e: ArrowEntry, i: number) => {
-      const base = `a${i + 1}`
-      push(`${base}-question`, 'question', e?.clue ?? '')
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', answerLine({ lead: H.arrowAnswer, answer: e?.answer ?? '', lang }))
-    })
   } else if (state.template === 'passaparola') {
     // v1.4.1 SADELEŞTİRİLMİŞ BİLGİ ÇARKI SESLENDİRMESİ:
     //  - harf duyurusu ("F harfiyle başlar:") KONUŞULMAZ — çark ekranda,
@@ -613,17 +562,6 @@ export function voiceItemsFor(
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
       const oddIndex = Math.max(0, Math.min(words.length - 1, Number(r?.oddIndex ?? 0)))
       push(`${base}-answer`, 'answer', answerLine({ lead: '', answer: sentenceCase(words[oddIndex] ?? '', lang), lang }))
-    })
-  } else if (state.template === 'math') {
-    // v1.5.0 HIZLI İŞLEM: işlem OKUNUŞUYLA söylenir ("on yedi çarpı altı");
-    // cevap YALNIZCA sonuç sayısıdır (doğru Türkçe/İngilizce sayı okunuşu).
-    asArray<MathItem>(state.math?.items).forEach((r, i) => {
-      const base = `mt${i + 1}`
-      const spoken = String(r?.spoken ?? '').trim() || spokenForExpression(String(r?.expression ?? ''), lang)
-      push(`${base}-question`, 'question', `${spoken}?`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      const answer = Number(r?.answer ?? 0)
-      push(`${base}-answer`, 'answer', `${en ? numberToEnglish(answer) : numberToTurkish(answer)}.`)
     })
   } else if (state.template === 'anagram') {
     // v1.5.0 KARIŞIK HARFLER: YALNIZCA kategori okunur; cevap SADECE kelimedir.
@@ -680,50 +618,6 @@ export function voiceItemsFor(
       if (i === 0) push(`${base}-cta`, 'cta', H.cta)
       push(`${base}-answer`, 'answer', `${say(Number(r?.answer ?? 0))}.`)
     })
-  } else if (state.template === 'rank') {
-    // v1.6.0 BÜYÜKTEN KÜÇÜĞE SIRALA: yönerge + YÖN okunur; cevap anında doğru
-    // sıra KODDA hesaplanmış hâliyle sayılır (satır adları sırayla).
-    asArray<RankItem>(state.rank?.items).forEach((r, i) => {
-      const base = `rk${i + 1}`
-      const desc = String(r?.direction ?? 'desc') !== 'asc'
-      push(`${base}-question`, 'question', `${String(r?.prompt ?? '').trim()} ${H.rankDirectionVoice(desc)}`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      const entries = asArray<RankEntry>(r?.entries as unknown)
-      // doğru sıra KODDA hesaplanır (dosyadaki rank değerine güvenilmez)
-      const ranks =
-        rankOrder(
-          entries.map((e) => Number(e?.value ?? 0)),
-          desc ? 'desc' : 'asc'
-        ) ?? entries.map((_, i) => i + 1)
-      const ordered = entries
-        .map((e, i) => ({ e, rank: ranks[i] ?? i + 1 }))
-        .sort((a, b) => a.rank - b.rank)
-      const said = ordered
-        .map(({ e, rank }) => {
-          const display = String(e?.display ?? '').trim()
-          return `${rank}. ${String(e?.label ?? '').trim()}${display ? `, ${display}` : ''}.`
-        })
-        .join(' ')
-      push(`${base}-answer`, 'answer', said)
-    })
-  } else if (state.template === 'wordle') {
-    // v1.6.0 KELİME TAHMİNİ: ekrandaki hazır tahminler sırayla okunur (kategori
-    // OKUNMAZ); cevap anında YALNIZCA kelime normal yazımla söylenir.
-    asArray<WordleItem>(state.wordle?.items).forEach((r, i) => {
-      const base = `wd${i + 1}`
-      const guesses = asArray<{ word?: unknown }>(r?.guesses as unknown)
-        .map((g) => sentenceCase(String(g?.word ?? ''), lang))
-        .filter(Boolean)
-      if (guesses.length) push(`${base}-question`, 'question', `${guesses.map((w) => `${w}.`).join(' ')} ${H.wordleAsk}`)
-      if (i === 0) push(`${base}-cta`, 'cta', H.cta)
-      push(`${base}-answer`, 'answer', `${sentenceCase(String(r?.answer ?? ''), lang)}.`)
-    })
-  } else if (state.template === 'sudoku') {
-    // v1.6.0 MİNİ SUDOKU: ÖĞE BAŞINA KONUŞMA YOKTUR — ızgara görseldir, süre
-    // animasyondan hesaplanır. Yalnızca ilk öğede kısa çağrı (beğen/takip) ve
-    // ortak kapanış üretilir; böylece kavram şeridi + kapanış da çalar.
-    const rows = asArray<SudokuItem>(state.sudoku?.items)
-    if (rows.length > 0) push('sd1-cta', 'cta', H.cta)
   } else if (state.template === 'map') {
     // v1.6.0 HARİTA TANI: Ülkeyi Bil ile AYNI akış — ipuçları varsayılan
     // olarak konuşulmaz ("İpuçlarını da seslendir" açıkken tek klipte okunur),
@@ -921,6 +815,15 @@ function loadVoiceLocks(): Partial<Record<TemplateId, VoiceLock>> {
   return {}
 }
 
+/** v1.6.0: pin kaydını kalıcılaştırır (depolama kapalıysa sessizce yutar). */
+function persistPins(pins: Record<string, string[]>): void {
+  try {
+    localStorage.setItem(PINS_KEY, JSON.stringify(pins))
+  } catch {
+    /* depolama kapalıysa pinler oturumluk kalır */
+  }
+}
+
 function persistVoiceLocks(locks: Partial<Record<TemplateId, VoiceLock>>): void {
   try {
     localStorage.setItem(VOICELOCKS_KEY, JSON.stringify(locks))
@@ -997,12 +900,59 @@ function loadUsedHistory(): UsedEntry[] {
   return []
 }
 
+/**
+ * v1.6.0 GÖÇ — KALDIRILAN ŞABLON KAYITLARI.
+ * Eski sürümden kalan localStorage/electron-store kayıtları kaldırılan altı
+ * şablonu (Bardakta Top, Çengel Bulmaca, Hızlı İşlem, Büyükten Küçüğe,
+ * Kelime Tahmini, Mini Sudoku) içerebilir. Uygulama ÇÖKMEZ:
+ *   • Kullanıldı geçmişi AYNEN korunur (kayıp yok, dışa aktarma/kopyalama serbest)
+ *   • pin / ses kilidi / nesne konumu kayıtları artık anlamsız → temizlenir
+ *   • kullanıcıya hangi şablonun kaldırıldığı AÇIKÇA gösterilir
+ * Dönen değer: bulunan kaldırılmış şablonların TR adları (tekil, sıralı).
+ */
+function migrateRemovedTemplates(
+  pins: Record<string, string[]>,
+  voiceLocks: Partial<Record<TemplateId, VoiceLock>>,
+  usedHistory: UsedEntry[],
+  layoutOffsets: Record<string, unknown> | undefined
+): { found: string[]; pins: Record<string, string[]>; voiceLocks: Partial<Record<TemplateId, VoiceLock>>; layoutOffsets: Record<string, unknown> | undefined } {
+  const found = new Set<string>()
+  const note = (id: unknown) => {
+    if (isRemovedTemplate(id)) {
+      const name = removedTemplateName(id)
+      if (name) found.add(name)
+    }
+  }
+  const nextPins: Record<string, string[]> = {}
+  for (const [id, list] of Object.entries(pins ?? {})) {
+    note(id)
+    if (!isRemovedTemplate(id)) nextPins[id] = list
+  }
+  const nextLocks: Partial<Record<TemplateId, VoiceLock>> = {}
+  for (const [id, lock] of Object.entries(voiceLocks ?? {})) {
+    note(id)
+    if (!isRemovedTemplate(id)) nextLocks[id as TemplateId] = lock
+  }
+  let nextOffsets = layoutOffsets
+  if (layoutOffsets && typeof layoutOffsets === 'object') {
+    const kept: Record<string, unknown> = {}
+    for (const [id, value] of Object.entries(layoutOffsets)) {
+      note(id)
+      if (!isRemovedTemplate(id)) kept[id] = value
+    }
+    nextOffsets = kept
+  }
+  for (const entry of usedHistory ?? []) note(entry?.template)
+  return { found: [...found], pins: nextPins, voiceLocks: nextLocks, layoutOffsets: nextOffsets }
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   loaded: false,
   settings: clone(DEFAULT_SETTINGS),
   template: 'quiz',
   pins: loadPins(),
   usedHistory: loadUsedHistory(),
+  legacyRemoved: [],
   voiceLocks: loadVoiceLocks(),
   recentTexts: {},
   wheelMetaTouched: false,
@@ -1011,23 +961,17 @@ export const useStudio = create<StudioState>((set, get) => ({
   crossword: { ...clone(SAMPLE_CROSSWORD), audio: {} },
   duel: { ...clone(SAMPLE_DUEL), audio: {} },
   order: { ...clone(SAMPLE_ORDER), audio: {} },
-  shell: { ...clone(SAMPLE_SHELL), audio: {} },
   clue: { ...clone(SAMPLE_CLUE), audio: {} },
-  arrowword: { ...clone(SAMPLE_ARROWWORD), audio: {} },
   passaparola: { ...clone(SAMPLE_PASSAPAROLA), audio: {} },
-  // v1.5.0: yeni şablonlar örnek içerikle açılır (kullanıcı hiç ayar yapmadan önizleyebilir)
+  // v1.5.0: şablonlar örnek içerikle açılır (kullanıcı hiç ayar yapmadan önizleyebilir)
   proverb: { ...clone(SAMPLE_PROVERB), audio: {} },
   myth: { ...clone(SAMPLE_MYTH), audio: {} },
   odd: { ...clone(SAMPLE_ODD), audio: {} },
-  math: { ...clone(SAMPLE_MATH), audio: {} },
   anagram: { ...clone(SAMPLE_ANAGRAM), audio: {} },
   match: { ...clone(SAMPLE_MATCH), audio: {} },
   flag: { ...clone(SAMPLE_FLAG), audio: {} },
-  // v1.6.0: yeni şablonlar da örnek içerikle açılır (kullanıcı ayar yapmadan önizleyebilir)
+  // v1.6.0: üç yeni şablon da örnek içerikle açılır (kullanıcı ayar yapmadan önizleyebilir)
   sequence: { ...clone(SAMPLE_SEQUENCE), audio: {} },
-  rank: { ...clone(SAMPLE_RANK), audio: {} },
-  wordle: { ...clone(SAMPLE_WORDLE), audio: {} },
-  sudoku: { ...clone(SAMPLE_SUDOKU), audio: {} },
   map: { ...clone(SAMPLE_MAP), audio: {} },
   falseone: { ...clone(SAMPLE_FALSE_ONE), audio: {} },
   synthByTemplate: emptySynthMap(),
@@ -1056,6 +1000,32 @@ export const useStudio = create<StudioState>((set, get) => ({
       set({ settings: safe, loaded: true, outputDir: safe.lastExportDir ?? null })
     } catch {
       set({ loaded: true })
+    }
+    // v1.6.0 GÖÇ: kaldırılan şablonların eski kayıtları → çökme yok, uyarı var.
+    try {
+      const state = get()
+      const migrated = migrateRemovedTemplates(
+        state.pins,
+        state.voiceLocks,
+        state.usedHistory,
+        state.settings?.layoutOffsets as Record<string, unknown> | undefined
+      )
+      if (migrated.found.length > 0) {
+        const patch: Partial<StudioState> = { legacyRemoved: migrated.found }
+        // Kullanıldı geçmişi KORUNUR; yalnızca anlamsız pin/kilit kayıtları düşer
+        if (Object.keys(migrated.pins).length !== Object.keys(state.pins).length) patch.pins = migrated.pins
+        if (Object.keys(migrated.voiceLocks).length !== Object.keys(state.voiceLocks).length) patch.voiceLocks = migrated.voiceLocks
+        set(patch)
+        if (patch.pins) persistPins(patch.pins)
+        if (patch.voiceLocks) persistVoiceLocks(patch.voiceLocks)
+        if (migrated.layoutOffsets && Object.keys(migrated.layoutOffsets).length !== Object.keys(state.settings?.layoutOffsets ?? {}).length) {
+          const nextSettings = { ...state.settings, layoutOffsets: migrated.layoutOffsets as typeof state.settings.layoutOffsets }
+          set({ settings: nextSettings })
+          window.studio.settings.set(nextSettings).catch(() => undefined)
+        }
+      }
+    } catch {
+      /* göç başarısız olsa da uygulama normal açılır (kayıtlar olduğu gibi kalır) */
     }
     document.documentElement.dataset.theme = get().themeMode
     window.studio.render.onProgress((ev) => get().applyProgress(ev))
@@ -1093,6 +1063,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     if (s.passaparola.wheelSize !== 1) set({ passaparola: { ...s.passaparola, wheelSize: 1 } })
   },
 
+  dismissLegacyRemoved: () => set({ legacyRemoved: [] }),
+
   setThemeMode: (themeMode) => {
     try {
       localStorage.setItem(THEME_KEY, themeMode)
@@ -1129,9 +1101,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   setCrossword: (crossword) => set(bumpPatch('crossword', { crossword })),
   setDuel: (duel) => set(bumpPatch('duel', { duel })),
   setOrder: (order) => set(bumpPatch('order', { order })),
-  setShell: (shell) => set(bumpPatch('shell', { shell })),
   setClue: (clue) => set(bumpPatch('clue', { clue })),
-  setArrowword: (arrowword) => set(bumpPatch('arrowword', { arrowword })),
   setPassaparola: (passaparola) => set(bumpPatch('passaparola', { passaparola })),
   crashReset: () =>
     set({
@@ -1140,21 +1110,15 @@ export const useStudio = create<StudioState>((set, get) => ({
       crossword: { ...clone(SAMPLE_CROSSWORD), audio: {} },
       duel: { ...clone(SAMPLE_DUEL), audio: {} },
       order: { ...clone(SAMPLE_ORDER), audio: {} },
-      shell: { ...clone(SAMPLE_SHELL), audio: {} },
       clue: { ...clone(SAMPLE_CLUE), audio: {} },
-      arrowword: { ...clone(SAMPLE_ARROWWORD), audio: {} },
       passaparola: { ...clone(SAMPLE_PASSAPAROLA), audio: {} },
       proverb: { ...clone(SAMPLE_PROVERB), audio: {} },
       myth: { ...clone(SAMPLE_MYTH), audio: {} },
       odd: { ...clone(SAMPLE_ODD), audio: {} },
-      math: { ...clone(SAMPLE_MATH), audio: {} },
       anagram: { ...clone(SAMPLE_ANAGRAM), audio: {} },
       match: { ...clone(SAMPLE_MATCH), audio: {} },
       flag: { ...clone(SAMPLE_FLAG), audio: {} },
       sequence: { ...clone(SAMPLE_SEQUENCE), audio: {} },
-      rank: { ...clone(SAMPLE_RANK), audio: {} },
-      wordle: { ...clone(SAMPLE_WORDLE), audio: {} },
-      sudoku: { ...clone(SAMPLE_SUDOKU), audio: {} },
       map: { ...clone(SAMPLE_MAP), audio: {} },
       falseone: { ...clone(SAMPLE_FALSE_ONE), audio: {} },
       synthByTemplate: emptySynthMap(),
@@ -1201,9 +1165,6 @@ export const useStudio = create<StudioState>((set, get) => ({
       case 'clue':
         get().setClue(next as unknown as ClueProjectContent)
         break
-      case 'arrowword':
-        get().setArrowword(next as unknown as ArrowwordProjectContent)
-        break
       case 'passaparola':
         get().setPassaparola(next as unknown as PassaparolaProjectContent)
         break
@@ -1216,9 +1177,6 @@ export const useStudio = create<StudioState>((set, get) => ({
       case 'odd':
         get().setOdd(next as unknown as OddProjectContent)
         break
-      case 'math':
-        get().setMath(next as unknown as MathProjectContent)
-        break
       case 'anagram':
         get().setAnagram(next as unknown as AnagramProjectContent)
         break
@@ -1228,18 +1186,9 @@ export const useStudio = create<StudioState>((set, get) => ({
       case 'flag':
         get().setFlag(next as unknown as FlagProjectContent)
         break
-      /* v1.6.0 — altı yeni şablon */
+      /* v1.6.0 — üç yeni şablon */
       case 'sequence':
         get().setSequence(next as unknown as SequenceProjectContent)
-        break
-      case 'rank':
-        get().setRank(next as unknown as RankProjectContent)
-        break
-      case 'wordle':
-        get().setWordle(next as unknown as WordleProjectContent)
-        break
-      case 'sudoku':
-        get().setSudoku(next as unknown as SudokuProjectContent)
         break
       case 'map':
         get().setMap(next as unknown as MapProjectContent)
@@ -1253,15 +1202,11 @@ export const useStudio = create<StudioState>((set, get) => ({
   setProverb: (proverb) => set(bumpPatch('proverb', { proverb })),
   setMyth: (myth) => set(bumpPatch('myth', { myth })),
   setOdd: (odd) => set(bumpPatch('odd', { odd })),
-  setMath: (math) => set(bumpPatch('math', { math })),
   setAnagram: (anagram) => set(bumpPatch('anagram', { anagram })),
   setMatch: (match) => set(bumpPatch('match', { match })),
   setFlag: (flag) => set(bumpPatch('flag', { flag })),
-  /* v1.6.0 — yeni şablon setter'ları (yalnızca kendi yuvasına yazar) */
+  /* v1.6.0 — üç yeni şablon setter'ı (yalnızca kendi yuvasına yazar) */
   setSequence: (sequence) => set(bumpPatch('sequence', { sequence })),
-  setRank: (rank) => set(bumpPatch('rank', { rank })),
-  setWordle: (wordle) => set(bumpPatch('wordle', { wordle })),
-  setSudoku: (sudoku) => set(bumpPatch('sudoku', { sudoku })),
   setMap: (map) => set(bumpPatch('map', { map })),
   setFalseOne: (falseone) => set(bumpPatch('falseone', { falseone })),
   /**
@@ -1303,27 +1248,12 @@ export const useStudio = create<StudioState>((set, get) => ({
     set({ toast: 'Nesne konumları varsayılan yerleşime sıfırlandı.' })
   },
   setDifficulty: (difficulty) => set({ difficulty }),
-  generateShellLocal: (rounds, difficulty) => {
-    const seedBase = Date.now() % 99991
-    const content = makeShellContent(rounds, difficulty, seedBase, get().shell.title)
-    // v1.0.5: giriş kartı — Bardakta Top yereldir, konu varsayılanı Görsel Takip
-    const en = get().settings.language === 'en'
-    set(
-      bumpPatch('shell', {
-        shell: {
-          ...content,
-          introTopic: content.introTopic || (en ? 'Visual Tracking' : 'Görsel Takip'),
-          introDifficulty: difficulty,
-          audio: {}
-        },
-        toast: 'Yeni koreografi üretildi (yerel, API çağrısı yok).'
-      })
-    )
-  },
   /**
    * v1.5.0 — YEREL ÜRETİM (API/internet YOK, ₺0):
-   *   • Hızlı İşlem  : işlemler kodda üretilir, sonuçlar kodda DOĞRULANIR
    *   • Ülkeyi Bil   : paket içi telifsiz bayrak + olgu kataloğundan seçilir
+   *   • Sıradaki Sayı: dizi kodda kurulur, TEK devamı olduğu kanıtlanır
+   *   • Harita Tanı  : paket içi kamu malı ülke siluetleri
+   *   • Yanlış Hangisi?: elle denetlenmiş ifade havuzu + kodda doğrulama
    *   • Atasözü      : AI zinciri tükenirse çevrimdışı 100+ atasözü listesi
    * Pin'ler yerinde korunur; seçilen sayı kadar öğe üretilir (eksik bırakılmaz).
    */
@@ -1357,8 +1287,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         : []
     /**
      * v1.6.0: imzayla tekrar önleyen şablonlar. Her üretici kendi imzasını
-     * bekler (dizi → "2,4,6,8", sudoku → "12030…", kelime → büyük harfli
-     * cevap, sıralama/yanlış-hangisi → sıralı parça imzası).
+     * bekler (dizi → "2,4,6,8", yanlış-hangisi → sıralı parça imzası).
      */
     const avoidSignatures: string[] = (() => {
       const raw = rawItems(template, current)
@@ -1370,15 +1299,6 @@ export const useStudio = create<StudioState>((set, get) => ({
       switch (template) {
         case 'sequence':
           return [...rows.map((r) => asArray<unknown>(r.numbers).map((n) => String(n)).join(',')), ...fromView]
-        case 'sudoku':
-          return [...rows.map((r) => asArray<unknown>(r.puzzle).map((n) => String(n)).join('')), ...fromView]
-        case 'wordle':
-          return [
-            ...rows.map((r) => wordleUpper(String(r.answer ?? ''))),
-            ...fromView.map((v) => wordleUpper(v))
-          ]
-        case 'rank':
-          return [...rows.map((r) => rankItemSignature(r)), ...usedKeys]
         case 'falseone':
           return [...rows.map((r) => falseOneItemSignature(r)), ...usedKeys]
         default:
@@ -1389,13 +1309,7 @@ export const useStudio = create<StudioState>((set, get) => ({
 
     let freshRows: Array<Record<string, unknown> & { id: string }> = []
     let notice = ''
-    if (template === 'math') {
-      // zorluk → işlem türü/aralığı (kolay/orta/zor/ultra)
-      const label = difficultyLabelTr(difficulty)
-      const items: MathItem[] = generateMathItems(want, label, lang)
-      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
-      notice = `Yerel üretim: ${items.length} işlem (API çağrısı yok).`
-    } else if (template === 'flag') {
+    if (template === 'flag') {
       const items: FlagItem[] = generateFlagItems(want, difficultyLabelTr(difficulty), avoidCodes, seed)
       freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
       notice =
@@ -1410,30 +1324,6 @@ export const useStudio = create<StudioState>((set, get) => ({
         items.length < want
           ? `Yerel üretim: ${items.length} dizi üretildi (tek doğru devamı olmayan dizi eklenmedi).`
           : `Yerel üretim: ${items.length} sayı dizisi (kodda doğrulandı, API çağrısı yok).`
-    } else if (template === 'rank') {
-      // v1.6.0: sıra KODDA hesaplanır; yakın beraberlik içeren kayıt reddedilir
-      const items: RankItem[] = generateRankItems(want, difficulty, avoidSignatures, seed)
-      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
-      notice =
-        items.length < want
-          ? `Havuz tükendi: ${items.length} sıralama üretildi (belirsiz sıralama eklenmedi).`
-          : `Yerel üretim: ${items.length} sıralama (sıra kodda hesaplandı, API çağrısı yok).`
-    } else if (template === 'wordle') {
-      // v1.6.0: tahminler cevap kelimeyi TEK ANLAMLI belirler; değilse reddedilir
-      const items: WordleItem[] = generateWordleItems(want, difficulty, avoidSignatures, seed)
-      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
-      notice =
-        items.length < want
-          ? `Sözlük tükendi: ${items.length} bulmaca üretildi (belirsiz tahmin zinciri eklenmedi).`
-          : `Yerel üretim: ${items.length} kelime bulmacası (tahminler kodda çözüldü, API çağrısı yok).`
-    } else if (template === 'sudoku') {
-      // v1.6.0: her bulmacanın TEK çözümü olduğu kodda kanıtlanır
-      const items: SudokuItem[] = generateSudokuItems(want, difficulty, avoidSignatures, seed)
-      freshRows = items as unknown as Array<Record<string, unknown> & { id: string }>
-      notice =
-        items.length < want
-          ? `Yerel üretim: ${items.length} bulmaca üretildi (çok çözümlü bulmaca eklenmedi).`
-          : `Yerel üretim: ${items.length} mini sudoku (tek çözüm kodda kanıtlandı, API çağrısı yok).`
     } else if (template === 'map') {
       // v1.6.0: siluet pakete gömülüdür (world-atlas/Natural Earth, kamu malı)
       const items: MapItem[] = generateMapItems(want, difficulty, avoidCodes, seed)
@@ -1503,8 +1393,8 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   generate: async (topic, count) => {
     const { template, difficulty } = get()
-    // v1.5.0: Hızlı İşlem + Ülkeyi Bil TAMAMEN YERELDİR (0 API çağrısı, ₺0).
-    // v1.6.0: altı yeni şablon da yereldir → AI zincirine HİÇ girmez.
+    // v1.5.0: Ülkeyi Bil TAMAMEN YERELDİR (0 API çağrısı, ₺0).
+    // v1.6.0: üç yeni şablon da yereldir → AI zincirine HİÇ girmez.
     // Atasözü de AI zinciri tükenirse çevrimdışı listeye düşer (aşağıda).
     if (isLocalTemplate(template) && template !== 'proverb') {
       get().generateLocal(count, difficulty)
@@ -1752,22 +1642,14 @@ export const useStudio = create<StudioState>((set, get) => ({
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
     const pins = { ...state.pins, [t]: next }
     set({ pins })
-    try {
-      localStorage.setItem(PINS_KEY, JSON.stringify(pins))
-    } catch {
-      /* depolama kapalıysa pinler oturumluk kalır */
-    }
+    persistPins(pins)
   },
 
   clearPins: () => {
     const state = get()
     const pins = { ...state.pins, [state.template]: [] }
     set({ pins, toast: 'Aktif şablondaki tüm sabitlemeler bırakıldı.' })
-    try {
-      localStorage.setItem(PINS_KEY, JSON.stringify(pins))
-    } catch {
-      /* yoksay */
-    }
+    persistPins(pins)
   },
 
   toggleUsed: (text, answer) => {

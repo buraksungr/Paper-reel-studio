@@ -10,13 +10,9 @@ import { validateDuelItems } from './duelValidation'
 import { PROVIDER_IDS } from './providers'
 import { normalizeAnagramItem, trUpperWord } from './anagram'
 import { normalizeMatchItem, MATCH_PAIRS } from './matching'
-import { canonicalExpression, evaluateExpression, isValidMathResult, spokenForExpression } from './mathGen'
 import { resolveCountry, COUNTRY_BY_CODE } from './flags'
 import { effectLabelKey } from './clueEffects'
 import { normalizeSequenceItem } from './sequence'
-import { normalizeRankItem } from './rank'
-import { normalizeWordleItem } from './wordle'
-import { normalizeSudokuItem } from './sudoku'
 import { normalizeMapItem } from './mapGame'
 import { normalizeFalseOneItem } from './falseOne'
 import { TEMPLATE_META } from './templateMeta'
@@ -24,12 +20,9 @@ import type { ProviderId, RoutingMode } from './providers'
 import type {
   AppSettings,
   Difficulty,
-  ArrowDirection,
-  ArrowwordProjectContent,
   ClueEffect,
   LetterRule,
   PassaparolaProjectContent,
-  ShellSpeed,
   ClueProjectContent,
   CrosswordProjectContent,
   DuelProjectContent,
@@ -37,30 +30,21 @@ import type {
   OrderProjectContent,
   QuizProjectContent,
   RenderSettings,
-  ShellProjectContent,
   SyncedAudio,
   TemplateId,
   MythVerdict,
   ProverbProjectContent,
   MythProjectContent,
   OddProjectContent,
-  MathProjectContent,
   AnagramProjectContent,
   MatchProjectContent,
   FlagProjectContent,
   OddItem,
   ProverbItem,
-  MathItem,
   MythItem,
   FlagItem,
   SequenceProjectContent,
   SequenceItem,
-  RankProjectContent,
-  RankItem,
-  WordleProjectContent,
-  WordleItem,
-  SudokuProjectContent,
-  SudokuItem,
   MapProjectContent,
   MapItem,
   FalseOneProjectContent,
@@ -330,24 +314,6 @@ export function normalizeOrderContent(raw: unknown): OrderProjectContent {
   }
 }
 
-export function normalizeShellContent(raw: unknown): ShellProjectContent {
-  const c = asRecord(raw)
-  const rounds = asArray<Record<string, unknown>>(c.rounds)
-    .map((r, i) => ({
-      id: asString(r.id, `r-${Math.random().toString(36).slice(2, 8)}`),
-      label: asString(r.label, `${i + 1}. TUR`),
-      speed: (r.speed === 'slow' || r.speed === 'fast' ? r.speed : 'medium') as ShellSpeed,
-      swaps: Math.max(1, Math.min(12, asNumber(r.swaps, 4))),
-      seed: Math.max(1, Math.min(99999, asNumber(r.seed, 1234)))
-    }))
-    .slice(0, 3)
-  return {
-    title: asString(c.title, 'TOP HANGİ BARDAKTA?'),
-    rounds: rounds.length ? rounds : [{ id: 'r-1', label: '1. TUR', speed: 'medium', swaps: 4, seed: 1234 }],
-    ...introMeta(c),
-    audio: audioMap(c.audio)
-  }
-}
 
 export function normalizeClueContent(raw: unknown): ClueProjectContent {
   const c = asRecord(raw)
@@ -367,34 +333,6 @@ export function normalizeClueContent(raw: unknown): ClueProjectContent {
   }
 }
 
-export function normalizeArrowwordContent(raw: unknown): ArrowwordProjectContent {
-  const c = asRecord(raw)
-  const entries = asArray<Record<string, unknown>>(c.entries)
-    .map((e, i) => {
-      const dirRaw = asString(e.direction, 'right')
-      const direction: ArrowDirection =
-        dirRaw === 'down' || dirRaw === 'left' || dirRaw === 'up' ? (dirRaw as ArrowDirection) : 'right'
-      return {
-        id: asString(e.id, `a${i + 1}`) || `a${i + 1}`,
-        clue: asString(e.clue, 'İpucu'),
-        answer: asString(e.answer, 'CEVAP').toUpperCase(),
-        direction
-      }
-    })
-    .filter((e) => e.answer.length >= 2 && e.clue.length > 0)
-    .slice(0, 10)
-  return {
-    title: asString(c.title, 'ÇENGEL BULMACA'),
-    dateline: asString(c.dateline, ''),
-    photo: asString(c.photo, ''),
-    photoEntryId: asString(c.photoEntryId, ''),
-    // v1.0.5: "Fotoğraf Kullan" — varsayılan açık; false ise boş çerçeve YOK
-    photoEnabled: c.photoEnabled !== false,
-    entries,
-    ...introMeta(c),
-    audio: audioMap(c.audio)
-  }
-}
 
 export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectContent {
   const c = asRecord(raw)
@@ -560,30 +498,6 @@ export function normalizeOddContent(raw: unknown): OddProjectContent {
   }
 }
 
-/** Hızlı İşlem — sonuç her zaman kodda YENİDEN hesaplanır ve doğrulanır */
-export function normalizeMathContent(raw: unknown): MathProjectContent {
-  const c = asRecord(raw)
-  const items: MathItem[] = []
-  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.math.maxCount)) {
-    const expression = String(r.expression ?? r.text ?? r.islem ?? r.işlem ?? '')
-    const computed = evaluateExpression(expression)
-    if (!isValidMathResult(computed)) continue
-    const canon = canonicalExpression(expression)
-    items.push({
-      id: asString(r.id, `mt-${items.length + 1}-${computed}`),
-      expression: `${canon} = ?`,
-      answer: computed,
-      // okunuş her zaman koddan üretilir (TTS doğru Türkçe sayı okur)
-      spoken: spokenForExpression(canon)
-    })
-  }
-  return {
-    title: asString(c.title, TEMPLATE_META.math.titleTr).toLocaleUpperCase('tr-TR'),
-    items,
-    ...introMeta(c),
-    audio: audioMap(c.audio)
-  }
-}
 
 /** Karışık Harfler — 4–8 harf, karışık dizilim asla kelimenin kendisi değil */
 export function normalizeAnagramContent(raw: unknown): AnagramProjectContent {
@@ -668,66 +582,6 @@ export function normalizeSequenceContent(raw: unknown): SequenceProjectContent {
   }
 }
 
-/**
- * Büyükten Küçüğe Sırala — sıra KODDA hesaplanır (dosyadaki `rank` yok
- * sayılır); yakın beraberlikler düşer.
- */
-export function normalizeRankContent(raw: unknown): RankProjectContent {
-  const c = asRecord(raw)
-  const items: RankItem[] = []
-  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.rank.maxCount)) {
-    const item = normalizeRankItem(r, items.length)
-    if (!item) continue
-    items.push(item)
-  }
-  return {
-    title: asString(c.title, TEMPLATE_META.rank.titleTr).toLocaleUpperCase('tr-TR'),
-    items,
-    ...introMeta(c),
-    audio: audioMap(c.audio)
-  }
-}
-
-/**
- * Kelime Tahmini — kutu renkleri KODDA hesaplanır ve tahminler cevabı gömülü
- * hazne içinde TEK ANLAMLI belirlemiyorsa öğe düşer.
- */
-export function normalizeWordleContent(raw: unknown): WordleProjectContent {
-  const c = asRecord(raw)
-  const items: WordleItem[] = []
-  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.wordle.maxCount)) {
-    const item = normalizeWordleItem(r, items.length)
-    if (!item) continue
-    items.push(item)
-  }
-  return {
-    title: asString(c.title, TEMPLATE_META.wordle.titleTr).toLocaleUpperCase('tr-TR'),
-    items,
-    ...introMeta(c),
-    audio: audioMap(c.audio)
-  }
-}
-
-/**
- * Mini Sudoku — çözümün TEK olduğu kanıtlanmayan bulmaca düşer; çözüm her
- * zaman kodda hesaplanır (dosyadaki çözüme güvenilmez).
- */
-export function normalizeSudokuContent(raw: unknown): SudokuProjectContent {
-  const c = asRecord(raw)
-  const items: SudokuItem[] = []
-  for (const r of asArray<Record<string, unknown>>(c.items).slice(0, TEMPLATE_META.sudoku.maxCount)) {
-    const item = normalizeSudokuItem(r, items.length)
-    if (!item) continue
-    items.push(item)
-  }
-  return {
-    title: asString(c.title, TEMPLATE_META.sudoku.titleTr).toLocaleUpperCase('tr-TR'),
-    items,
-    ...introMeta(c),
-    audio: audioMap(c.audio)
-  }
-}
-
 /** Harita Tanı — silueti olmayan/çok ince ülke düşer; aynı ülke tekrar etmez. */
 export function normalizeMapContent(raw: unknown): MapProjectContent {
   const c = asRecord(raw)
@@ -767,7 +621,16 @@ export function normalizeFalseOneContent(raw: unknown): FalseOneProjectContent {
   }
 }
 
-/** Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır. */
+/**
+ * Şablona göre içerik normalizasyonu — tüm giriş noktalarında kullanılır.
+ *
+ * v1.6.0: Bardakta Top, Çengel Bulmaca, Hızlı İşlem, Büyükten Küçüğe,
+ * Kelime Tahmini ve Mini Sudoku KALDIRILDI. Eski kayıtlı projeler bu
+ * kimliklerden biriyle gelebilir; `default` dalı çökmek yerine içeriği
+ * olduğu gibi (yalnızca ortak alanları temizlenmiş) geri verir, böylece
+ * kullanıcı "Bu şablon kaldırıldı" uyarısını görüp içeriğini
+ * dışa aktarabilir/kopyalayabilir.
+ */
 export function normalizeContent(template: TemplateId, raw: unknown): never {
   switch (template) {
     case 'quiz':
@@ -778,44 +641,34 @@ export function normalizeContent(template: TemplateId, raw: unknown): never {
       return normalizeDuelContent(raw) as never
     case 'order':
       return normalizeOrderContent(raw) as never
-    case 'shell':
-      return normalizeShellContent(raw) as never
-    case 'arrowword':
-      return normalizeArrowwordContent(raw) as never
     case 'passaparola':
       return normalizePassaparolaContent(raw) as never
     case 'clue':
       return normalizeClueContent(raw) as never
-    // v1.5.0: yedi yeni şablon
+    // v1.5.0: yeni şablonlar
     case 'proverb':
       return normalizeProverbContent(raw) as never
     case 'myth':
       return normalizeMythContent(raw) as never
     case 'odd':
       return normalizeOddContent(raw) as never
-    case 'math':
-      return normalizeMathContent(raw) as never
     case 'anagram':
       return normalizeAnagramContent(raw) as never
     case 'match':
       return normalizeMatchContent(raw) as never
     case 'flag':
       return normalizeFlagContent(raw) as never
-    // v1.6.0: altı yeni şablon
+    // v1.6.0: üç yeni yerel şablon
     case 'sequence':
       return normalizeSequenceContent(raw) as never
-    case 'rank':
-      return normalizeRankContent(raw) as never
-    case 'wordle':
-      return normalizeWordleContent(raw) as never
-    case 'sudoku':
-      return normalizeSudokuContent(raw) as never
     case 'map':
       return normalizeMapContent(raw) as never
     case 'falseone':
       return normalizeFalseOneContent(raw) as never
     default:
-      return normalizeClueContent(raw) as never
+      // KALDIRILMIŞ ya da tanınmayan şablon: ham içerik korunur (çökme yok).
+      // Çağıran taraf (store) isRemovedTemplate ile uyarıyı gösterir.
+      return (asRecord(raw) ?? {}) as never
   }
 }
 

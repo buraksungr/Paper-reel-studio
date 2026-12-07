@@ -87,16 +87,6 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     countLabelTr: 'Öğe sayısı', countLabelEn: 'Item count',
     audioPrefix: 'o', itemsKey: 'items', fileStem: 'Siralama', compositionId: 'OrderReel', source: 'ai'
   },
-  shell: {
-    id: 'shell', nameTr: 'Bardakta Top', nameEn: 'Shell Game',
-    descTr: '3 kademeli karıştırma, finalde açılış.',
-    descEn: '3-speed shuffle, reveal at the end.',
-    titleTr: 'TOP HANGİ BARDAKTA?', titleEn: 'WHICH CUP?',
-    formatTr: 'BARDAKTA TOP', formatEn: 'SHELL GAME',
-    defaultCount: 3, minCount: 1, maxCount: 3,
-    countLabelTr: 'Tur sayısı', countLabelEn: 'Round count',
-    audioPrefix: 's', itemsKey: 'rounds', fileStem: 'Bardakta-Top', compositionId: 'ShellReel', source: 'local'
-  },
   clue: {
     id: 'clue', nameTr: 'Ünlüyü Tanı', nameEn: 'Guess the Celebrity',
     descTr: 'Fotoğraf efekti, ipucu, isim açılışı.',
@@ -106,16 +96,6 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     defaultCount: 4, minCount: 1, maxCount: 12,
     countLabelTr: 'Kupür sayısı', countLabelEn: 'Clipping count',
     audioPrefix: 'k', itemsKey: 'items', fileStem: 'Unluyu-Tani', compositionId: 'ClueReel', source: 'ai'
-  },
-  arrowword: {
-    id: 'arrowword', nameTr: 'Çengel Bulmaca', nameEn: 'Arrowword',
-    descTr: 'Gazete bulmaca sayfası: ipuçları ızgara içinde, oklarla.',
-    descEn: 'Newspaper puzzle page: clues inside the grid with arrows.',
-    titleTr: 'ÇENGEL BULMACA', titleEn: 'ARROWWORD',
-    formatTr: 'ÇENGEL BULMACA', formatEn: 'ARROWWORD',
-    defaultCount: 6, minCount: 3, maxCount: 10,
-    countLabelTr: 'Kelime sayısı', countLabelEn: 'Word count',
-    audioPrefix: 'a', itemsKey: 'entries', fileStem: 'Cengel-Bulmaca', compositionId: 'ArrowwordReel', source: 'ai'
   },
   passaparola: {
     id: 'passaparola', nameTr: 'Bilgi Çarkı', nameEn: 'Word Wheel',
@@ -159,16 +139,6 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     countLabelTr: 'Set sayısı', countLabelEn: 'Set count',
     audioPrefix: 'od', itemsKey: 'items', fileStem: 'Farkli-Olani-Bul', compositionId: 'OddReel', source: 'ai'
   },
-  math: {
-    id: 'math', nameTr: 'Hızlı İşlem', nameEn: 'Quick Math',
-    descTr: 'Matematik işlemi, geri sayım, yeşil sonuç. Tamamen yerel üretim.',
-    descEn: 'Math expression, countdown, green result. Fully local generation.',
-    titleTr: 'HIZLI İŞLEM', titleEn: 'QUICK MATH',
-    formatTr: 'HIZLI İŞLEM', formatEn: 'QUICK MATH',
-    defaultCount: 8, minCount: 1, maxCount: 15,
-    countLabelTr: 'İşlem sayısı', countLabelEn: 'Problem count',
-    audioPrefix: 'mt', itemsKey: 'items', fileStem: 'Hizli-Islem', compositionId: 'MathReel', source: 'local'
-  },
   anagram: {
     id: 'anagram', nameTr: 'Karışık Harfler', nameEn: 'Scrambled Letters',
     descTr: 'Kategori ipucu + karışık harf karoları, doğru sıraya kayar.',
@@ -211,36 +181,6 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     countLabelTr: 'Dizi sayısı', countLabelEn: 'Sequence count',
     audioPrefix: 'sq', itemsKey: 'items', fileStem: 'Siradaki-Sayi', compositionId: 'SequenceReel', source: 'local'
   },
-  rank: {
-    id: 'rank', nameTr: 'Büyükten Küçüğe', nameEn: 'Largest to Smallest',
-    descTr: 'Yönerge ekranda: 4 satır karışık gelir, değerler kodda sıralanır ve şeritler doğru sıraya akar.',
-    descEn: 'The instruction is on screen: 4 mixed rows, values sorted in code, strips flow into the correct order.',
-    titleTr: 'BÜYÜKTEN KÜÇÜĞE', titleEn: 'LARGEST TO SMALLEST',
-    formatTr: 'BÜYÜKTEN KÜÇÜĞE', formatEn: 'LARGEST TO SMALLEST',
-    defaultCount: 3, minCount: 1, maxCount: 12,
-    countLabelTr: 'Sıralama sayısı', countLabelEn: 'Ranking count',
-    audioPrefix: 'rk', itemsKey: 'items', fileStem: 'Buyukten-Kucuge', compositionId: 'RankReel', source: 'local'
-  },
-  wordle: {
-    id: 'wordle', nameTr: 'Kelime Tahmini', nameEn: 'Word Guess',
-    descTr: '5 harfli kelime: hazır tahmin karoları yeşil/sarı/gri renkleriyle, son kutu doğru cevapla açılır.',
-    descEn: 'A 5-letter word: ready guess tiles in green/yellow/grey, the last box opens with the answer.',
-    titleTr: 'KELİME TAHMİNİ', titleEn: 'WORD GUESS',
-    formatTr: 'KELİME TAHMİNİ', formatEn: 'WORD GUESS',
-    defaultCount: 5, minCount: 1, maxCount: 12,
-    countLabelTr: 'Kelime sayısı', countLabelEn: 'Word count',
-    audioPrefix: 'wd', itemsKey: 'items', fileStem: 'Kelime-Tahmini', compositionId: 'WordleReel', source: 'local'
-  },
-  sudoku: {
-    id: 'sudoku', nameTr: 'Mini Sudoku', nameEn: 'Mini Sudoku',
-    descTr: '4×4 gazete ızgarası; hücreler tek tek dolar, tamamlanınca yeşile döner. Tek çözüm kodda kanıtlı.',
-    descEn: 'A 4×4 newspaper grid; cells fill one by one and turn green when complete. Unique solution proven in code.',
-    titleTr: 'MİNİ SUDOKU', titleEn: 'MINI SUDOKU',
-    formatTr: 'MİNİ SUDOKU', formatEn: 'MINI SUDOKU',
-    defaultCount: 4, minCount: 1, maxCount: 8,
-    countLabelTr: 'Bulmaca sayısı', countLabelEn: 'Puzzle count',
-    audioPrefix: 'sd', itemsKey: 'items', fileStem: 'Mini-Sudoku', compositionId: 'SudokuReel', source: 'local'
-  },
   map: {
     id: 'map', nameTr: 'Harita Tanı', nameEn: 'Guess the Map',
     descTr: 'Ülke silueti baştan görünür; ipuçları sırayla damgalanır, cevap anında ülke adı açılır.',
@@ -272,20 +212,75 @@ export const NEW_TEMPLATE_IDS: TemplateId[] = [
   'proverb',
   'myth',
   'odd',
-  'math',
   'anagram',
   'match',
   'flag',
   'sequence',
-  'rank',
-  'wordle',
-  'sudoku',
   'map',
   'falseone'
 ]
 
 /** v1.6.0'da eklenen şablonlar (hepsi tamamen yerel üretimdir). */
-export const V16_TEMPLATE_IDS: TemplateId[] = ['sequence', 'rank', 'wordle', 'sudoku', 'map', 'falseone']
+export const V16_TEMPLATE_IDS: TemplateId[] = ['sequence', 'map', 'falseone']
+
+/**
+ * v1.6.0'da KALDIRILAN şablonlar. Uygulama bu kimliklerle karşılaşabilir
+ * (eski kayıtlı proje/taslak dosyaları), bu yüzden liste kodda tutulur:
+ * yükleme sırasında çökmek yerine "Bu şablon kaldırıldı" uyarısı gösterilir.
+ */
+export const REMOVED_TEMPLATE_IDS: readonly string[] = [
+  'shell',       // Bardakta Top
+  'arrowword',   // Çengel Bulmaca
+  'math',        // Hızlı İşlem
+  'rank',        // Büyükten Küçüğe Sırala (v1.6.0'da eklenip aynı sürümde kaldırıldı)
+  'wordle',      // Kelime Tahmini     (v1.6.0'da eklenip aynı sürümde kaldırıldı)
+  'sudoku'       // Mini Sudoku        (v1.6.0'da eklenip aynı sürümde kaldırıldı)
+]
+
+/** Kaldırılmış bir şablon kimliği mi? (eski proje dosyaları için) */
+export function isRemovedTemplate(id: unknown): boolean {
+  return typeof id === 'string' && REMOVED_TEMPLATE_IDS.includes(id)
+}
+
+/**
+ * Kaldırılan şablonların kullanıcıya gösterilen TR adları — eski proje
+ * uyarısında "hangi şablon kaldırıldı" diye yazabilmek için.
+ */
+export const REMOVED_TEMPLATE_NAMES: Record<string, string> = {
+  shell: 'Bardakta Top',
+  arrowword: 'Çengel Bulmaca',
+  math: 'Hızlı İşlem',
+  rank: 'Büyükten Küçüğe Sırala',
+  wordle: 'Kelime Tahmini',
+  sudoku: 'Mini Sudoku'
+}
+
+/**
+ * Kaldırılan şablonların dosyalarda geçen adları (katlanmış karşılaştırma).
+ * Eski bir şablon dosyası "Şablon: Bardakta Top" dediğinde sezgiye düşmek
+ * yerine AÇIKÇA "Bu şablon kaldırıldı" uyarısı üretebilmek için tutulur.
+ */
+export const REMOVED_TEMPLATE_ALIASES: Record<string, string> = {
+  shell: 'bardakta top',
+  arrowword: 'cengel bulmaca',
+  math: 'hizli islem',
+  rank: 'buyukten kucuge',
+  wordle: 'kelime tahmini',
+  sudoku: 'mini sudoku'
+}
+
+/**
+ * Kaldırılan şablonun kullanıcıya gösterilecek adı. `id` kaldırılmış bir
+ * şablon değilse boş dize döner (çağıran bunu "uyarı yok" sayar).
+ */
+export function removedTemplateName(id: unknown): string {
+  return typeof id === 'string' && isRemovedTemplate(id) ? REMOVED_TEMPLATE_NAMES[id] ?? id : ''
+}
+
+/** Kaldırılan şablonların TR ad listesi (uyarı metninde sıralanır). */
+export function removedTemplateNamesList(): string[] {
+  return REMOVED_TEMPLATE_IDS.map((id) => REMOVED_TEMPLATE_NAMES[id] ?? id)
+}
 
 /** Yerel (API/internet gerektirmeyen) şablonlar */
 export function isLocalTemplate(id: TemplateId | string): boolean {

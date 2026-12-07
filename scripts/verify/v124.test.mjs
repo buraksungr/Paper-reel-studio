@@ -6,11 +6,11 @@
  *      70 karakter tavanı); `voice.conceptVoice` bozuk kayıtlarda kapanmaz.
  *   2) METİN: TR/EN varsayılan konsept cümlesi; kullanıcı metni kazanır;
  *      seslendirme metni asla sistem etiketi taşımaz.
- *   3) ZAMAN ÇİZELGESİ (21 ŞABLON): kavram klibi YOKSA giriş süresi v1.5.4 ile
+ *   3) ZAMAN ÇİZELGESİ (15 ŞABLON): kavram klibi YOKSA giriş süresi v1.5.4 ile
  *      BİREBİR aynı; klip VARSA giriş = temel + klip + 0.3 sn pay (tavan 6 sn),
  *      `items[0].start === introFrames` korunur, toplam süre uzar, şerit
  *      kapalıyken klip olsa bile UZAMAZ. Builder saf/deterministiktir.
- *   4) SESLENDİRME: `concept` satırı 21 şablonun hepsinde İLK sıradadır ve tam
+ *   4) SESLENDİRME: `concept` satırı 15 şablonun hepsinde İLK sıradadır ve tam
  *      bir kez üretilir; şerit/ses kapalıyken, Sadece SFX modunda ve BOŞ
  *      içerikte üretilmez; script düzenlemesi kavram satırını da değiştirir.
  *   5) BÖLME: kavram klibi her parçaya (genel splitContent + Passaparola
@@ -49,33 +49,27 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 const V = await import(pathToFileURL(path.resolve('.verify/vo.mjs')).href)
 const X = require(path.resolve('.verify/media.cjs'))
 
-// TEMPLATE_META kayıt defteri (21 şablon) — types.ts'teki TEMPLATE_IDS ile aynı küme
+// TEMPLATE_META kayıt defteri (15 şablon) — types.ts'teki TEMPLATE_IDS ile aynı küme
 const TEMPLATE_IDS = Object.keys(M.TEMPLATE_META)
 const SAMPLES = {
   quiz: M.SAMPLE_QUIZ,
   crossword: M.SAMPLE_CROSSWORD,
   duel: M.SAMPLE_DUEL,
   order: M.SAMPLE_ORDER,
-  shell: M.SAMPLE_SHELL,
   clue: M.SAMPLE_CLUE,
-  arrowword: M.SAMPLE_ARROWWORD,
   passaparola: M.SAMPLE_PASSAPAROLA,
   proverb: M.SAMPLE_PROVERB,
   myth: M.SAMPLE_MYTH,
   odd: M.SAMPLE_ODD,
-  math: M.SAMPLE_MATH,
   anagram: M.SAMPLE_ANAGRAM,
   match: M.SAMPLE_MATCH,
   flag: M.SAMPLE_FLAG,
-  /* v1.6.0: altı yeni yerel şablon */
+  /* v1.6.0: üç yeni yerel şablon */
   sequence: M.SAMPLE_SEQUENCE,
-  rank: M.SAMPLE_RANK,
-  wordle: M.SAMPLE_WORDLE,
-  sudoku: M.SAMPLE_SUDOKU,
   map: M.SAMPLE_MAP,
   falseone: M.SAMPLE_FALSE_ONE
 }
-eq(TEMPLATE_IDS.length, 21, 'kayıt defteri: 21 şablon (v1.6.0: +6 yerel şablon)')
+eq(TEMPLATE_IDS.length, 15, 'kayıt defteri: 15 şablon (v1.6.0: 6 şablon kaldırıldı)')
 ok(TEMPLATE_IDS.every((id) => SAMPLES[id]), 'her şablonun örnek içeriği var')
 
 const RENDER = M.sanitizeRender({ fps: 30 })
@@ -138,7 +132,7 @@ const withConcept = (content, seconds) => ({
   eq(M.CONCEPT_AUDIO_KEY, 'concept', 'ses anahtarı: concept')
 }
 
-/* ---------- 3) ZAMAN ÇİZELGESİ — 21 ŞABLON ---------- */
+/* ---------- 3) ZAMAN ÇİZELGESİ — 15 ŞABLON ---------- */
 {
   eq(M.conceptExtraFrames(undefined, FPS), 0, 'klip yoksa ek süre 0')
   eq(M.conceptExtraFrames(0, FPS), 0, 'sıfır saniyelik klip → ek süre 0')
@@ -188,12 +182,11 @@ const withConcept = (content, seconds) => ({
     template,
     settings: { language: 'tr', voice: { enabled: true, sfxOnly: false }, ...settings },
     quiz: M.SAMPLE_QUIZ, crossword: M.SAMPLE_CROSSWORD, duel: M.SAMPLE_DUEL, order: M.SAMPLE_ORDER,
-    shell: M.SAMPLE_SHELL, clue: M.SAMPLE_CLUE, arrowword: M.SAMPLE_ARROWWORD, passaparola: M.SAMPLE_PASSAPAROLA,
-    proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD, math: M.SAMPLE_MATH,
+    clue: M.SAMPLE_CLUE, passaparola: M.SAMPLE_PASSAPAROLA,
+    proverb: M.SAMPLE_PROVERB, myth: M.SAMPLE_MYTH, odd: M.SAMPLE_ODD,
     anagram: M.SAMPLE_ANAGRAM, match: M.SAMPLE_MATCH, flag: M.SAMPLE_FLAG,
-    /* v1.6.0: altı yeni yerel şablonun yuvaları */
-    sequence: M.SAMPLE_SEQUENCE, rank: M.SAMPLE_RANK, wordle: M.SAMPLE_WORDLE,
-    sudoku: M.SAMPLE_SUDOKU, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE,
+    /* v1.6.0: üç yeni yerel şablonun yuvaları */
+    sequence: M.SAMPLE_SEQUENCE, map: M.SAMPLE_MAP, falseone: M.SAMPLE_FALSE_ONE,
     ...(content ? { [template]: content } : {}),
     scriptByTemplate: {}
   })
@@ -413,15 +406,13 @@ const nameOf = (c) => path.basename(c.file)
   ok(/toLocaleUpperCase\(lang === 'en' \? 'en-US' : 'tr-TR'\)/.test(tc), 'TopicCard: Türkçe büyük harf (i → İ)')
   ok(/render\?: RenderSettings/.test(tc) && /audio\?: Record<string, SyncedAudio>/.test(tc), 'TopicCard: render + audio prop tipleri')
 
-  // 9 giriş kartı çağrısının HEPSİ render + audio geçirir (7 yeni şablon SimpleFrame'den)
+  // giriş kartı çağrılarının HEPSİ render + audio geçirir (yeni şablonlar SimpleFrame'den)
   const callers = [
     'src/video/QuizVideo.tsx',
     'src/video/CrosswordVideo.tsx',
     'src/video/DuelVideo.tsx',
     'src/video/OrderVideo.tsx',
-    'src/video/ShellVideo.tsx',
     'src/video/ClueVideo.tsx',
-    'src/video/ArrowwordVideo.tsx',
     'src/video/PassaparolaVideo.tsx',
     'src/video/components/SimpleFrame.tsx'
   ]
@@ -434,12 +425,12 @@ const nameOf = (c) => path.basename(c.file)
     ok(/audio=\{content\?\.audio\}/.test(block), `${f}: TopicCard'a ses haritası geçiriliyor`)
   }
 
-  // zaman çizelgesi motoru: 12 builder da ortak introFramesFor'u kullanır
-  // (v1.6.0: buildSimpleTimeline + buildCountryGuessTimeline çekirdekleri eklendi;
-  //  altı yeni şablon bu iki çekirdeği ve buildOrderTimeline'ı paylaşıyor)
+  // zaman çizelgesi motoru: 8 builder çekirdeği ortak introFramesFor'u kullanır
+  // (v1.6.0: buildSimpleTimeline + buildCountryGuessTimeline çekirdekleri;
+  //  üç yeni şablon bu iki çekirdeği ve buildOrderTimeline'ı paylaşıyor)
   const tl = read('src/shared/timeline.ts')
   const uses = (tl.match(/introFramesFor\(content, rs, fps\)/g) ?? []).length
-  eq(uses, 12, 'timeline.ts: 12 builder çekirdeği ortak giriş süresini kullanıyor')
+  eq(uses, 8, 'timeline.ts: 8 builder çekirdeği ortak giriş süresini kullanıyor')
   ok(/export function introFramesFor/.test(tl), 'timeline.ts: introFramesFor dışa açık')
   ok(!/const introFrames = Math\.round\(rs\.introSeconds \* fps\)/.test(tl), 'timeline.ts: eski sabit giriş satırı kalmadı')
 
@@ -456,13 +447,13 @@ const nameOf = (c) => path.basename(c.file)
   ok(/pushVoice\(CONCEPT_AUDIO_KEY, 0, voiceVolume\)/.test(ea), 'exportAudio: kavram klibi kare 0')
   ok(/conceptLineEnabled\(render\)/.test(ea), 'exportAudio: şerit kapalıyken kavram sesi yok')
 
-  // UI: şerit aç/kapa + metin + seslendirme (21 editörün hepsinde görünür)
+  // UI: şerit aç/kapa + metin + seslendirme (15 editörün hepsinde görünür)
   const rp = read('src/renderer/components/RightPanel.tsx')
   ok(/conceptLine: true/.test(rp) && /conceptLine: false/.test(rp), 'RightPanel: şerit aç/kapa düğmeleri')
   ok(/render: \{ conceptText: e\.target\.value \}/.test(rp), 'RightPanel: konsept metni düzenlenebilir')
   ok(/voice: \{ conceptVoice: true \}/.test(rp) && /voice: \{ conceptVoice: false \}/.test(rp), 'RightPanel: kavram seslendirmesi aç/kapa')
   ok(/CONCEPT_TEXT_MAX/.test(rp), 'RightPanel: metin tavanı görünür')
-  eq((rp.match(/<IntroFields \/>/g) ?? []).length, 21, 'RightPanel: 21 editörün hepsinde giriş kartı alanları')
+  eq((rp.match(/<IntroFields \/>/g) ?? []).length, 15, 'RightPanel: 15 editörün hepsinde giriş kartı alanları')
   const types = read('src/shared/types.ts')
   ok(/'concept'/.test(types) && /conceptLine\?: boolean/.test(types) && /conceptText\?: string/.test(types) && /conceptVoice\?: boolean/.test(types), 'types: yeni alanlar tanımlı')
 }

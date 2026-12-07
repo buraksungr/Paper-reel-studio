@@ -457,6 +457,38 @@ select:focus {
   margin-top: 8px;
 }
 
+/*
+ * v1.6.0 — "Bu şablon kaldırıldı" göç şeridi. Kâğıt/krem yüzey + keskin siyah
+ * çerçeve + kırmızı vurgu dili korunur; üst barın hemen altında tam genişlik.
+ */
+.legacy-removed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 14px 10px;
+  padding: 10px 12px;
+  border: 2px solid #111;
+  border-left: 6px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: var(--shadow);
+}
+
+.legacy-removed b {
+  color: var(--danger);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.legacy-removed .btn {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
 .ok-line {
   border: 1px solid color-mix(in srgb, var(--green) 50%, transparent);
   background: color-mix(in srgb, var(--green) 12%, var(--surface));

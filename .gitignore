@@ -16,3 +16,6 @@ Thumbs.db
 render-output
 assets/audio
 .verify
+
+# geçici çalışma betikleri (oturum içi yardımcı)
+.tmpwork

@@ -3,7 +3,6 @@ import type { AppSettings, KeyTestResult, RenderProgressEvent, SettingsPatch } f
 import { maskApiKey, parseApiKeys, type KeyPoolSnapshot } from '@shared/apiKeys'
 import {
   DEFAULT_SETTINGS,
-  SAMPLE_ARROWWORD,
   SAMPLE_CLUE,
   SAMPLE_CROSSWORD,
   SAMPLE_DUEL,
@@ -12,17 +11,12 @@ import {
   SAMPLE_PROVERB,
   SAMPLE_MYTH,
   SAMPLE_ODD,
-  SAMPLE_MATH,
   SAMPLE_ANAGRAM,
   SAMPLE_MATCH,
   SAMPLE_FLAG,
   SAMPLE_QUIZ,
-  SAMPLE_SHELL,
   /* v1.6.0 — altı yeni şablon */
   SAMPLE_SEQUENCE,
-  SAMPLE_RANK,
-  SAMPLE_WORDLE,
-  SAMPLE_SUDOKU,
   SAMPLE_MAP,
   SAMPLE_FALSE_ONE
 } from '@shared/demo'
@@ -93,39 +87,27 @@ export function installMockStudio(): void {
             return { ok: true, content: { ...SAMPLE_DUEL, title } }
           case 'order':
             return { ok: true, content: { ...SAMPLE_ORDER, title } }
-          case 'shell':
-            return { ok: true, content: { ...SAMPLE_SHELL, title } }
           case 'clue':
             return { ok: true, content: { ...SAMPLE_CLUE, title } }
-          case 'arrowword':
-            return { ok: true, content: { ...SAMPLE_ARROWWORD, title } }
           case 'passaparola':
             return { ok: true, content: { ...SAMPLE_PASSAPAROLA, title } }
-          /* v1.5.0: yedi yeni şablon */
+          /* v1.5.0: yeni şablonlar */
           case 'proverb':
             return { ok: true, content: { ...SAMPLE_PROVERB, title } }
           case 'myth':
             return { ok: true, content: { ...SAMPLE_MYTH, title } }
           case 'odd':
             return { ok: true, content: { ...SAMPLE_ODD, title } }
-          case 'math':
-            return { ok: true, content: { ...SAMPLE_MATH, title } }
           case 'anagram':
             return { ok: true, content: { ...SAMPLE_ANAGRAM, title } }
           case 'match':
             return { ok: true, content: { ...SAMPLE_MATCH, title } }
           case 'flag':
             return { ok: true, content: { ...SAMPLE_FLAG, title } }
-          /* v1.6.0: altı yeni şablon da YERELDİR — web önizlemede örnek içerik
+          /* v1.6.0: üç yeni şablon da YERELDİR — web önizlemede örnek içerik
              döner (gerçek uygulamada store.generateLocal hiç API'ye çıkmaz). */
           case 'sequence':
             return { ok: true, content: { ...SAMPLE_SEQUENCE, title } }
-          case 'rank':
-            return { ok: true, content: { ...SAMPLE_RANK, title } }
-          case 'wordle':
-            return { ok: true, content: { ...SAMPLE_WORDLE, title } }
-          case 'sudoku':
-            return { ok: true, content: { ...SAMPLE_SUDOKU, title } }
           case 'map':
             return { ok: true, content: { ...SAMPLE_MAP, title } }
           case 'falseone':

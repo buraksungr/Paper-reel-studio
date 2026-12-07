@@ -44,15 +44,13 @@ export function extractItems(template: TemplateId | string, content: AnyProjectC
       return arr(content, 'rounds').map((r) => ({ id: String(r.id ?? ''), text: String(r.clue ?? ''), answer: String(r.answer ?? '') }))
     case 'crossword':
       return arr(content, 'clues').map((c) => ({ id: String(c.id ?? ''), text: String(c.clue ?? ''), answer: String(c.answer ?? '') }))
-    case 'arrowword':
-      return arr(content, 'entries').map((c) => ({ id: String(c.id ?? ''), text: String(c.clue ?? ''), answer: String(c.answer ?? '') }))
     case 'duel':
       return arr(content, 'items').map((d) => ({ id: String(d.id ?? ''), text: String(d.question ?? '') }))
     case 'order':
       return arr(content, 'items').map((o) => ({ id: String(o.id ?? ''), text: String(o.prompt ?? '') }))
     case 'clue':
       return arr(content, 'items').map((k) => ({ id: String(k.id ?? ''), text: String(k.hint ?? ''), answer: String(k.name ?? '') }))
-    /* -------- v1.5.0: yedi yeni şablon -------- */
+    /* -------- v1.5.0: yeni şablonlar -------- */
     case 'proverb':
       return arr(content, 'items').map((r) => ({ id: String(r.id ?? ''), text: String(r.prompt ?? ''), answer: String(r.answer ?? '') }))
     case 'myth':
@@ -69,12 +67,6 @@ export function extractItems(template: TemplateId | string, content: AnyProjectC
         const oddIndex = Math.max(0, Math.min(words.length - 1, Number(r.oddIndex ?? 0)))
         return { id: String(r.id ?? ''), text: words.join(' / '), answer: String(words[oddIndex] ?? '') }
       })
-    case 'math':
-      return arr(content, 'items').map((r) => ({
-        id: String(r.id ?? ''),
-        text: String(r.expression ?? ''),
-        answer: String(r.answer ?? '')
-      }))
     case 'anagram':
       return arr(content, 'items').map((r) => ({ id: String(r.id ?? ''), text: String(r.category ?? ''), answer: String(r.word ?? '') }))
     case 'match':
@@ -93,34 +85,12 @@ export function extractItems(template: TemplateId | string, content: AnyProjectC
         text: String(r.country ?? ''),
         answer: String(r.country ?? '')
       }))
-    /* -------- v1.6.0: altı yeni şablon (hepsi yerel üretim) -------- */
+    /* -------- v1.6.0: üç yeni şablon (hepsi yerel üretim) -------- */
     case 'sequence':
       return arr(content, 'items').map((r) => ({
         id: String(r.id ?? ''),
         text: Array.isArray(r.numbers) ? (r.numbers as unknown[]).map((n) => String(n)).join(', ') : '',
         answer: String(r.answer ?? '')
-      }))
-    case 'rank':
-      return arr(content, 'items').map((r) => {
-        const entries = Array.isArray(r.entries) ? (r.entries as Array<{ label?: unknown }>) : []
-        return {
-          id: String(r.id ?? ''),
-          text: String(r.prompt ?? ''),
-          // Kullanıldı geçmişi: yönerge + satır adları (sıra KODDA hesaplanır)
-          answer: entries.map((e) => String(e?.label ?? '')).sort().join(' / ')
-        }
-      })
-    case 'wordle':
-      return arr(content, 'items').map((r) => ({
-        id: String(r.id ?? ''),
-        text: Array.isArray(r.guesses) ? (r.guesses as Array<{ word?: unknown }>).map((g) => String(g?.word ?? '')).join(' / ') : '',
-        answer: String(r.answer ?? '')
-      }))
-    case 'sudoku':
-      return arr(content, 'items').map((r) => ({
-        id: String(r.id ?? ''),
-        text: Array.isArray(r.puzzle) ? (r.puzzle as unknown[]).join('') : '',
-        answer: Array.isArray(r.solution) ? (r.solution as unknown[]).join('') : ''
       }))
     case 'map':
       return arr(content, 'items').map((r) => ({
@@ -150,7 +120,7 @@ export function withItems(template: TemplateId | string, content: AnyProjectCont
   return { ...(content as unknown as Record<string, unknown>), [key]: items } as unknown as AnyProjectContent
 }
 
-/** Şablon → öğe listesi alanı (v1.6.0: 21 şablonun hepsi, TEK kaynak). */
+/** Şablon → öğe listesi alanı (v1.6.0: 15 şablonun hepsi, TEK kaynak). */
 export function listKeyFor(template: TemplateId | string): string | null {
   switch (template) {
     case 'quiz':
@@ -159,8 +129,6 @@ export function listKeyFor(template: TemplateId | string): string | null {
       return 'rounds'
     case 'crossword':
       return 'clues'
-    case 'arrowword':
-      return 'entries'
     case 'clue':
     case 'duel':
     case 'order':
@@ -168,15 +136,11 @@ export function listKeyFor(template: TemplateId | string): string | null {
     case 'proverb':
     case 'myth':
     case 'odd':
-    case 'math':
     case 'anagram':
     case 'match':
     case 'flag':
     // v1.6.0
     case 'sequence':
-    case 'rank':
-    case 'wordle':
-    case 'sudoku':
     case 'map':
     case 'falseone':
       return 'items'

@@ -1,7 +1,7 @@
 /**
  * v1.5.0 — YEDİ YENİ ŞABLONUN ORTAK SAHNE İSKELETİ.
  *
- * Atasözü Tamamla, Mit mi Gerçek mi, Farklı Olanı Bul, Hızlı İşlem,
+ * Atasözü Tamamla, Mit mi Gerçek mi, Farklı Olanı Bul,
  * Karışık Harfler, Eşleştir ve Ülkeyi Bil aynı akışı paylaşır:
  *
  *   giriş kartı (Konu & Zorluk) → ifade/soru → geri sayım →
