@@ -227,18 +227,40 @@ export function parseNumericCell(raw: string): number | null {
  * v1.6.0: düello "Yön" hücresi → kazanan kuralı.
  * "Büyük"/"Büyük kazanır"/"higher"/"max" → higher; "Küçük"/"Küçük kazanır"/
  * "lower"/"min" → lower. Boş/tanınmayan → higher (varsayılan).
+ *
+ * v1.6.0 (2.1) KELİME SINIRI: eşleşme KELİME bazında yapılır. Eski alt dizi
+ * taraması "daHA FAzla" içindeki "az"ı yakalayıp yönü tersine çeviriyordu
+ * (aynı hata "en AZla" / "daha AZ" ikilisinde de vardı). Artık her anahtar
+ * kelime, hücre metnindeki KELİMELERLE tam olarak karşılaştırılır; ayrıca
+ * "küçük kazanır / büyük olan kazanır" gibi iki kelimeli kalıplar da tanınır.
  */
 export function duelCompareFromCell(raw: string): 'higher' | 'lower' {
   const v = foldTr(String(raw ?? '').replace(/\s+/g, ' ').trim())
   if (!v) return 'higher'
-  const LOWER = ['kucuk', 'kucuk kazanir', 'kucuk olan', 'az', 'en az', 'dusuk', 'lower', 'less', 'smaller', 'min', 'minimum', 'early', 'erken', 'older']
-  const HIGHER = ['buyuk', 'buyuk kazanir', 'buyuk olan', 'fazla', 'en fazla', 'yuksek', 'higher', 'more', 'greater', 'max', 'maximum', 'bigger', 'larger']
+  const LOWER = ['kucuk', 'az', 'dusuk', 'lower', 'less', 'smaller', 'min', 'minimum', 'early', 'erken', 'older', 'once', 'daha once', 'en dusuk', 'en kucuk', 'en az', 'eski', 'daha eski', 'en eski', 'kisa', 'daha kisa', 'en kisa', 'genc', 'daha genc', 'yavas', 'daha yavas']
+  const HIGHER = ['buyuk', 'fazla', 'yuksek', 'higher', 'more', 'greater', 'max', 'maximum', 'bigger', 'larger', 'en fazla', 'en buyuk', 'en yuksek', 'daha fazla', 'daha buyuk', 'daha yuksek', 'sonra', 'daha sonra', 'yeni', 'daha yeni', 'en yeni', 'uzun', 'daha uzun', 'en uzun', 'hizli', 'daha hizli', 'en hizli']
+  // 1) hücrenin tamamı bir anahtarsa
   if (LOWER.includes(v)) return 'lower'
   if (HIGHER.includes(v)) return 'higher'
-  if (LOWER.some((k) => v.includes(k))) return 'lower'
-  if (HIGHER.some((k) => v.includes(k))) return 'higher'
+  // 2) iki/üç kelimeli kalıplar ("küçük kazanır", "büyük olan kazanır", "küçük olan")
+  const words = v.split(' ').filter((w) => w && !FILLER_DIRECTION_WORDS.has(w))
+  const phrase = words.join(' ')
+  if (phrase && LOWER.includes(phrase)) return 'lower'
+  if (phrase && HIGHER.includes(phrase)) return 'higher'
+  // 3) KELİME bazında tarama (alt dizi DEĞİL): "daha fazla" → higher, "daha az" → lower
+  const hits = words.filter((w) => LOWER.includes(w) || HIGHER.includes(w))
+  if (hits.length > 0) {
+    const lowerHits = hits.filter((w) => LOWER.includes(w)).length
+    const higherHits = hits.filter((w) => HIGHER.includes(w)).length
+    if (lowerHits !== higherHits) return lowerHits > higherHits ? 'lower' : 'higher'
+    // çelişki ("büyük/küçük" bir arada) → SON anlamlı kelime kazanır
+    return LOWER.includes(hits[hits.length - 1]) ? 'lower' : 'higher'
+  }
   return 'higher'
 }
+
+/** Yön hücresinde anlam taşımayan dolgu kelimeleri ("kazanır", "olan", "taraf"…) */
+const FILLER_DIRECTION_WORDS = new Set(['kazanir', 'kazanan', 'olan', 'olur', 'taraf', 'secenek', 'the', 'wins', 'winner', 'is', 'of', 'bir', 'de', 'da', 'ile'])
 
 export interface BuildOutcome {
   template: TemplateId

@@ -17,6 +17,9 @@
  *      o ülke için ÜRETİLMEZ (tür atlanır, sıradaki genel ipucu gelir).
  *   3) Tek ülkeli BÖLGE olamaz: bölge ipucu yalnızca en az iki katalog
  *      ülkesi aynı bölgedeyse verilir (üreteç bunu veri katmanında denetler).
+ *   4) v1.6.0 (2.2) TEKRAR YASAĞI: iki ipucu AYNI bilgiyi veriyorsa (örn.
+ *      "Kıta: Güney Amerika" + "Bölge: Güney Amerika") ikincisi atılır ve
+ *      yerine başka bir tür (komşu sayısı, telefon kodu, dil, alan adı) gelir.
  *
  * Zorluk havuzları:
  *   Kolay  → kıta, bölge, nüfus, yüzölçümü, komşu, bayrak rengi, para, dil, başkent
@@ -26,6 +29,7 @@
  * (Başkent Zor/Ultra'da YOKTUR; onun yerine telefon kodu/TLD gelir.)
  */
 import { foldTr } from './leakCheck'
+import { asNumber } from './safe'
 import {
   areaEn,
   areaTr,
@@ -77,7 +81,11 @@ export const COUNTRY_CLUE_MIN = 3
 export const COUNTRY_CLUE_MAX = 6
 export const COUNTRY_CLUE_DEFAULT = 4
 
-/** İpucu başına ayrılan EN AZ süre (sn) — damgalar bundan sık olamaz */
+/**
+ * İpucu başına ayrılan MUTLAK EN AZ süre (sn) — damgalar hiçbir durumda
+ * bundan sık olamaz. v1.6.0 (2.2) ile HEDEF aralık 2–2,5 sn bandına çıktı
+ * (`COUNTRY_CLUE_GAP_*`); bu sabit yalnızca savunmacı zemin olarak kalır.
+ */
 export const COUNTRY_CLUE_MIN_SECONDS = 1.2
 
 /** İpucu sayısı ayarını güvenli aralığa çeker (3..6, varsayılan 4) */
@@ -427,23 +435,37 @@ export function countryCluesFor(
     return clue
   }
   const out: CountryClue[] = []
-  const take = (type: CountryClueType) => {
+  /**
+   * v1.6.0 (2.2): TEKRAR DENETİMİ. Aynı bilgiyi veren ikinci ipucu ALINMAZ;
+   * onun yerine havuzdaki BAŞKA bir tür denenir (komşu sayısı, telefon kodu,
+   * resmî dil, alan adı…). `relaxed` yalnızca 3 ipucuna ulaşılamadığında
+   * (veri çok fakir) devreye girer ve tekrara izin verir.
+   */
+  const take = (type: CountryClueType, relaxed = false) => {
     if (out.length >= want || out.some((c) => c.type === type)) return
     const clue = clean(type)
-    if (clue) out.push(clue)
+    if (!clue) return
+    if (!relaxed && isDuplicateClue(clue, out)) return
+    out.push(clue)
   }
   // 1) zorluk havuzu (öncelik sırasıyla)
   for (const type of clueTypesFor(difficulty)) {
     if (out.length >= want) break
     take(type)
   }
-  // 2) havuz yetmediyse (ör. çok sızıntı) GENEL türlerden tamamla — asla 3'ün
-  //    altında ipucu kalmaz (kıta/nüfus/yüzölçümü/komşu/renkler her ülkede var)
+  // 2) havuz yetmediyse (ör. çok sızıntı ya da tekrar atıldı) GENEL türlerden
+  //    İSTENEN SAYIYA kadar tamamla — komşu/telefon kodu/dil/alan adı yedekleri
   for (const type of FALLBACK_CLUE_TYPES) {
-    if (out.length >= COUNTRY_CLUE_MIN) break
+    if (out.length >= want) break
     take(type)
   }
-  // 3) EKRAN SIRASI: genelden özele (tier 1 → 2 → 3); aynı kademede havuz sırası
+  // 3) SON ÇARE: 3 ipucuna hâlâ ulaşılamadıysa (veri çok fakir) tekrar pahasına
+  //    doldur — asla 3'ün altında ipucu kalmaz
+  for (const type of FALLBACK_CLUE_TYPES) {
+    if (out.length >= COUNTRY_CLUE_MIN) break
+    take(type, true)
+  }
+  // 4) EKRAN SIRASI: genelden özele (tier 1 → 2 → 3); aynı kademede havuz sırası
   return out.slice(0, want).sort((a, b) => a.tier - b.tier)
 }
 
@@ -461,6 +483,53 @@ export const FALLBACK_CLUE_TYPES: CountryClueType[] = [
   'callingCode',
   'tld'
 ]
+
+/* ------------------------------------------------------------------ */
+/* v1.6.0 (2.2) — İPUCU TEKRARI DENETİMİ                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Bir ipucunun TAŞIDIĞI BİLGİ (etiketten arındırılmış değer).
+ * "Kıta: Kuzey Amerika" ve "Bölge: Kuzey Amerika" → aynı anahtar
+ * ("kuzey amerika"), dolayısıyla İKİNCİSİ atılır. Etiketli satırlarda
+ * iki noktadan sonrası alınır; etiketsiz cümlelerde (komşu sayısı) satırın
+ * kendisi anahtardır. Parantez içi notlar (yıl, ISO kodu) korunur:
+ * "Real (BRL)" ile "Real" aynı şeydir ama "Nüfus … (2025)" farklı bir nottur.
+ */
+export function clueValueKey(text: unknown): string {
+  const raw = String(text ?? '').trim()
+  if (!raw) return ''
+  const body = raw.includes(':') ? raw.slice(raw.indexOf(':') + 1) : raw
+  return foldTr(body)
+    .replace(/[.,;:!?()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Aynı bilgiyi veren ipucu türü çiftleri (yedek denetim): değer anahtarları
+ * birebir tutmasa da bu çiftler AYNI şeyi söylüyorsa ikincisi atılır.
+ * Örn. kıta adı ile bölge adı aynıysa ("Güney Amerika") bölge ipucu gereksiz.
+ */
+export const CLUE_DUPLICATE_TYPE_PAIRS: ReadonlyArray<readonly [CountryClueType, CountryClueType]> = [
+  ['continent', 'region'],
+  ['currency', 'language'],
+  ['callingCode', 'tld']
+]
+
+/**
+ * Bu ipucu, listede zaten olan bir ipucuyla AYNI bilgiyi mi veriyor?
+ * Kural: değer anahtarı birebir aynıysa VEYA boşsa (bilgi taşımayan satır)
+ * tekrar sayılır. "Kıta: Avrupa" + "Bölge: Kuzey Avrupa" tekrar DEĞİLDİR
+ * (bölge ek bilgi verir); "Kıta: Güney Amerika" + "Bölge: Güney Amerika"
+ * tekrardır.
+ */
+export function isDuplicateClue(clue: CountryClue | null | undefined, chosen: CountryClue[]): boolean {
+  if (!clue) return true
+  const key = clueValueKey(clue.text)
+  if (!key) return true
+  return (chosen ?? []).some((c) => clueValueKey(c?.text) === key)
+}
 
 /**
  * Seslendirme metni: tüm ipuçları tek klipte sırayla okunur
@@ -495,7 +564,7 @@ export function countryClueStampFrames(
   end: number,
   count: number,
   fps: number,
-  tailSeconds = 0.9
+  tailSeconds = COUNTRY_CLUE_TAIL_SECONDS
 ): number[] {
   const n = Math.max(0, Math.round(count))
   const rate = Math.max(1, fps)
@@ -510,14 +579,185 @@ export function countryClueStampFrames(
   return out
 }
 
+/* ------------------------------------------------------------------ */
+/* v1.6.0 (2.2) — ÜLKE SORUSU TEMPOSU (TEK KAYNAK)                     */
+/* ------------------------------------------------------------------ */
+
 /**
- * İpucu damgalarının SIĞDIĞI en az pencere süresi (sn) — zaman çizelgesi
- * soru fazını buna göre uzatır, böylece ipuçları asla üst üste binmez.
+ * İki ipucu damgası arasındaki HEDEF süre (sn). Kullanıcı geri bildirimi:
+ * eskiden ipuçları ~3 sn arayla geliyor, soru ~14 sn sürüyordu. Yeni bant
+ * 2–2,5 sn: `fast` alt sınıra, `slow` üst sınıra, `balanced` ortaya oturur.
  */
-export function countryClueWindowSeconds(count: number): number {
+export const COUNTRY_CLUE_GAP_MIN_SECONDS = 2
+export const COUNTRY_CLUE_GAP_MAX_SECONDS = 2.5
+export const COUNTRY_CLUE_GAP_SECONDS = 2.25
+
+/**
+ * Son ipucundan cevap anına bırakılan pay (sn) — damga cevaba yapışmaz.
+ * TEK KAYNAK: `countryClueStampWindow` / `countryClueStamps` varsayılanı da
+ * bu sabittir, dolayısıyla süre modeli ile damga kareleri asla ayrışmaz.
+ */
+export const COUNTRY_CLUE_TAIL_SECONDS = 0.9
+
+/**
+ * BİR ÜLKE SORUSUNUN TAVANI (sn): ipuçları + geri sayım + cevap.
+ * Bu sınır aşıldığında ÖNCE geri sayım kısalır (alt sınırına kadar), sonra
+ * soru fazı; SESLİ modda klip ASLA kesilmez.
+ */
+export const COUNTRY_QUESTION_MAX_SECONDS = 14
+
+/** Geri sayımın kısaltılabileceği alt sınır (sn). */
+export const COUNTRY_COUNTDOWN_MIN_SECONDS = 2
+
+/** Giriş kartı + kavram cümlesi TOPLAM tavanı (sn). */
+export const COUNTRY_INTRO_MAX_SECONDS = 3
+
+/** İlk ipucu, giriş kartı kapandıktan en geç bu kadar sonra damgalanır (sn). */
+export const COUNTRY_FIRST_CLUE_MAX_DELAY_SECONDS = 1
+
+/** Kavram cümlesi seslendiriliyorsa kartın altında bırakılan nefes payı (sn). */
+export const COUNTRY_INTRO_CONCEPT_HOLD_SECONDS = 0.3
+
+/** Tempo → hedef ipucu aralığı (sn). Tanımsız/bozuk tempo 'balanced' sayılır. */
+export function countryClueGapSeconds(tempo?: unknown): number {
+  const t = String(tempo ?? '').trim().toLocaleLowerCase('tr-TR')
+  if (t === 'fast' || t === 'hızlı' || t === 'hizli') return COUNTRY_CLUE_GAP_MIN_SECONDS
+  if (t === 'slow' || t === 'yavaş' || t === 'yavas') return COUNTRY_CLUE_GAP_MAX_SECONDS
+  return COUNTRY_CLUE_GAP_SECONDS
+}
+
+/**
+ * İpucu damgalarının SIĞDIĞI pencere süresi (sn) — zaman çizelgesi soru
+ * fazını buna göre kurar, böylece ipuçları asla üst üste binmez.
+ *
+ * v1.6.0 (2.2): ilk ipucu pencerenin BAŞINDA (giriş kartı kapanır kapanmaz),
+ * sonrakiler hedef aralıkla (2–2,5 sn) gelir; son ipucundan cevap anına
+ * `COUNTRY_CLUE_TAIL_SECONDS` pay bırakılır.
+ */
+export function countryClueWindowSeconds(count: number, tempo?: unknown): number {
   const n = clampCountryClues(count)
-  // ilk ipucu hemen, sonrakiler en az COUNTRY_CLUE_MIN_SECONDS arayla
-  return 0.9 + (n - 1) * COUNTRY_CLUE_MIN_SECONDS + 0.6
+  return (n - 1) * countryClueGapSeconds(tempo) + COUNTRY_CLUE_TAIL_SECONDS
+}
+
+/**
+ * v1.6.0 (2.2): Ülkeyi Bil / Harita Tanı GİRİŞ kartı süresi (kare).
+ *
+ * Giriş kartı + kavram cümlesi TOPLAM en fazla `COUNTRY_INTRO_MAX_SECONDS`
+ * (3 sn) olur; böylece ilk ipucu kart kapanır kapanmaz (~0 sn, tavan 1 sn)
+ * gelir ve boş "?" beklemesi olmaz. Kavram cümlesi SESLENDİRİLİYORSA klip
+ * asla kesilmez: tavan, klip süresi + nefes payının altına düşmez.
+ *
+ * @param introFrames   ortak motorun hesapladığı giriş süresi (base + kavram payı)
+ * @param conceptSeconds kavram klibinin süresi (0 = seslendirme yok)
+ */
+export function countryIntroFrames(introFrames: number, conceptSeconds: number, fps: number): number {
+  const rate = Math.max(1, Math.round(fps || 30))
+  const given = Math.max(0, Math.round(introFrames || 0))
+  const cap = Math.round(COUNTRY_INTRO_MAX_SECONDS * rate)
+  const speech = asNumber(conceptSeconds, 0)
+  const floor = speech > 0 ? Math.round((speech + COUNTRY_INTRO_CONCEPT_HOLD_SECONDS) * rate) : 0
+  return Math.min(given, Math.max(cap, floor))
+}
+
+/** Ülke sorusu faz girdisi (kare cinsinden). */
+export interface CountryPhaseInput {
+  /** ipucu sayısı (3..6) */
+  count: number
+  fps: number
+  /** kullanıcının geri sayım ayarı (kare) */
+  countdown: number
+  /** cevap fazı (kare) */
+  reveal: number
+  /** soru klibinin süresi (kare); 0 = ipuçları seslendirilmiyor */
+  promptAudio: number
+  /** soru fazının alt sınırı (kare) — FLAG_MIN_PROMPT_FRAMES */
+  minPrompt: number
+  tempo?: unknown
+}
+
+/** Ülke sorusu faz çıktısı (kare). */
+export interface CountryPhaseResult {
+  prompt: number
+  countdown: number
+  /** ipucu damgalarının yayıldığı pencere (soru + geri sayım, kuyruk payı düşülmüş) */
+  clueSpan: number
+  /** 14 sn tavanı ya da aralık bandı için geri sayım kısaltıldı mı? */
+  trimmed: boolean
+}
+
+/**
+ * v1.6.0 (2.2): ÜLKE SORUSU SÜRE MODELİ (önizleme ≡ MP4 ≡ FFmpeg miksi).
+ *
+ * Kurallar:
+ *  1) İlk ipucu soru fazının BAŞINDA damgalanır (giriş kartından 0 sn sonra).
+ *  2) İpuçları arası HEDEF 2–2,5 sn (`countryClueGapSeconds`).
+ *  3) Soru + geri sayım + cevap TOPLAMI 14 sn'yi geçmez: aşım önce geri
+ *     sayımdan (2 sn altına inmeden), sonra soru fazından düşülür.
+ *  4) Sesli modda soru klibi ASLA kesilmez; klip uzunsa aralık bandı
+ *     gevşeyebilir ama 14 sn tavanı geri sayım kısaltılarak korunur.
+ */
+export function countryQuestionPhases(input: CountryPhaseInput): CountryPhaseResult {
+  const fps = Math.max(1, Math.round(input?.fps || 30))
+  const n = clampCountryClues(input?.count)
+  const minPrompt = Math.max(1, Math.round(asNumber(input?.minPrompt, 0)))
+  const reveal = Math.max(0, Math.round(asNumber(input?.reveal, 0)))
+  const wanted = Math.max(0, Math.round(asNumber(input?.countdown, 0)))
+  const audio = Math.max(0, Math.round(asNumber(input?.promptAudio, 0)))
+  const cdFloor = Math.min(wanted, Math.round(COUNTRY_COUNTDOWN_MIN_SECONDS * fps))
+  const tail = Math.round(COUNTRY_CLUE_TAIL_SECONDS * fps)
+  let trimmed = false
+
+  let prompt: number
+  let countdown: number
+  if (audio > 0) {
+    /**
+     * SESLİ: soru fazı klipten gelir (+0,4 sn nefes payı) ve klip ASLA kesilmez.
+     * v1.6.0 (2.2): klip KISA olsa bile damgalar 2 sn'den sık gelmez — soru
+     * fazı alt bant kadar uzatılır (ipuçları okunduktan sonra ekranda kalır).
+     */
+    const minSpan = Math.round((n - 1) * COUNTRY_CLUE_GAP_MIN_SECONDS * fps) + tail
+    prompt = Math.max(minPrompt, audio + Math.round(0.4 * fps), minSpan)
+    // aralık tavanı: pencere (n-1)×2,5 sn + kuyruktan uzun olmasın
+    const maxSpan = Math.round((n - 1) * COUNTRY_CLUE_GAP_MAX_SECONDS * fps) + tail
+    countdown = Math.min(wanted, Math.max(cdFloor, maxSpan - prompt))
+    if (countdown !== wanted) trimmed = true
+  } else {
+    // SESSİZ: pencere HEDEF aralıktan kurulur, geri sayım ayarı korunur
+    const span = Math.round((n - 1) * countryClueGapSeconds(input?.tempo) * fps) + tail
+    countdown = Math.min(wanted, Math.max(cdFloor, span - minPrompt))
+    if (countdown !== wanted) trimmed = true
+    prompt = Math.max(minPrompt, span - countdown)
+  }
+
+  // 14 sn tavanı: önce geri sayım, sonra (yalnızca sessiz modda) soru fazı
+  const maxItem = Math.round(COUNTRY_QUESTION_MAX_SECONDS * fps)
+  let over = prompt + countdown + reveal - maxItem
+  if (over > 0) {
+    const cut = Math.min(over, Math.max(0, countdown - cdFloor))
+    countdown -= cut
+    over -= cut
+    if (cut > 0) trimmed = true
+  }
+  if (over > 0 && audio === 0) {
+    const cut = Math.min(over, Math.max(0, prompt - minPrompt))
+    prompt -= cut
+    over -= cut
+    if (cut > 0) trimmed = true
+  }
+  const clueSpan = Math.max(1, prompt + countdown - tail)
+  return { prompt, countdown, clueSpan, trimmed }
+}
+
+/**
+ * Gerçekleşen ipucu aralığı (sn) — pencereye eşit dağıtılan damgaların adımı.
+ * Kapı doğrulaması ve hata ayıklama için; önizleme/render `countryClueStamps`
+ * kullanır (aynı pencere, aynı kareler).
+ */
+export function countryClueGapActualSeconds(count: number, clueSpanFrames: number, fps: number): number {
+  const n = clampCountryClues(count)
+  const rate = Math.max(1, Math.round(fps || 30))
+  if (n < 2) return 0
+  return Math.max(0, Math.round(asNumber(clueSpanFrames, 0))) / rate / (n - 1)
 }
 
 /**
@@ -532,7 +772,7 @@ export function countryClueStampWindow(
   countdownEnd: number,
   voiced: boolean,
   fps: number,
-  tailSeconds = 0.9
+  tailSeconds = COUNTRY_CLUE_TAIL_SECONDS
 ): { start: number; end: number } {
   if (!item) return { start: 0, end: 1 }
   const rate = Math.max(1, fps)
@@ -550,7 +790,7 @@ export function countryClueStamps(
   count: number,
   fps: number,
   voiced: boolean,
-  tailSeconds = 0.9
+  tailSeconds = COUNTRY_CLUE_TAIL_SECONDS
 ): number[] {
   const win = countryClueStampWindow(item, countdownEnd, voiced, fps, tailSeconds)
   const rate = Math.max(1, fps)

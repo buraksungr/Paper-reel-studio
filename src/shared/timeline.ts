@@ -9,7 +9,7 @@
 import { VIDEO } from './theme'
 import { asArray, asNumber, asObject, asRecord, asString, sanitizeRender } from './safe'
 import { duelWinner } from './duelBalance'
-import { clampCountryClues, countryClueWindowSeconds } from './countryClues'
+import { clampCountryClues, countryIntroFrames, countryQuestionPhases } from './countryClues'
 import { conceptClipSeconds, conceptExtraFrames } from './concept'
 import type {
   CrosswordClue,
@@ -155,7 +155,8 @@ export const CTA_FALLBACK_SECONDS = 2.45
 function ctaFrames(content: unknown, prefix: string, fps: number, tf = 1): number {
   const rec = content as { audio?: Record<string, SyncedAudio> }
   const frames = audioFrames(rec?.audio?.[`${prefix}1-cta`], fps)
-  return frames > 0 ? frames + Math.round(0.25 * fps) : Math.round(CTA_FALLBACK_SECONDS * tf * fps)
+  const desired = frames > 0 ? frames + Math.round(0.1 * fps) : Math.round(CTA_FALLBACK_SECONDS * tf * fps)
+  return clampFrames(desired, Math.round(2 * fps), Math.round(2.5 * fps))
 }
 
 /** Kapanış (outro) sunucu anonsunun `content.audio` anahtarı. */
@@ -178,10 +179,9 @@ export function outroFramesFor(content: unknown, fps: number, baseFrames: number
   return Math.max(baseFrames, Math.round(OUTRO_SILENT_SECONDS * fps))
 }
 
-/** Bir öğe için geri sayımın bittiği kare (CTA varsa CTA başlangıcı). */
+/** Bir öğe için geri sayımın bittiği kare; CTA cevaptan sonra gelir. */
 export function countdownEndOf(item: ItemTimeline | undefined): number {
-  if (!item) return 0
-  return item.ctaStart ?? item.revealStart
+  return item?.revealStart ?? 0
 }
 
 /**
@@ -278,11 +278,11 @@ export function buildQuizTimeline(
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
     // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -349,11 +349,11 @@ export function buildCrosswordTimeline(
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: yalnızca 1. ipucunda, geri sayım
     // bittikten hemen sonra, cevap harfleri açılmadan önce.
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + fill : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + fill
+    const end = ctaEnd ?? revealStart + fill
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -457,11 +457,11 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
           )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -517,11 +517,11 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
           )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -575,11 +575,11 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip et anonsu: YALNIZCA 1. soruda, geri sayım
     // bittikten hemen sonra, cevap açıklanmadan önce. Süre gerçek klipten gelir.
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -645,11 +645,11 @@ export function buildPassaparolaTimeline(
           )
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -735,11 +735,11 @@ export function buildSimpleTimeline(
     const countdownStart = start + prompt
     // Tek seferlik beğen/takip çağrısı: YALNIZCA 1. öğede (parça bölmede
     // her parçanın ilk öğesine remap edilir — shared/parts)
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -813,13 +813,19 @@ export function buildMatchTimeline(content: { items?: unknown } | null | undefin
  * Ülkeyi Bil (v1.5.4'e kadar "Bayrak Tanı") — bayrak GİZLİ başlar, ipuçları
  * sırayla damgalanır, süre bitince keskin bayrak + ülke adı açılır.
  *
- * SÜRE MODELİ (önizleme ≡ MP4):
- *  • İpuçları SESLENDİRİLİYORSA (`fl{n}-question` klibi var): soru fazı bu
- *    klibin GERÇEK süresidir (+0,4 sn nefes payı) — damgalar bu pencereye
- *    eşit aralıklı oturur (`countryClueStampFrames`).
- *  • SESLENDİRME KAPALIYSA (varsayılan): soru fazı ipucu SAYISINDAN
- *    hesaplanır (`countryClueWindowSeconds`) ve damgalar soru + geri sayım
- *    penceresine yayılır; böylece her ipucuna ≥1,2 sn düşer.
+ * SÜRE MODELİ (v1.6.0 / 2.2 — önizleme ≡ MP4 ≡ FFmpeg miksi):
+ *  • GİRİŞ kartı + kavram cümlesi TOPLAM en fazla 3 sn (`countryIntroFrames`);
+ *    kavram klibi daha uzunsa klip KESİLMEZ, tavan klip + nefes payına çıkar.
+ *  • İLK ipucu giriş kartı kapanır kapanmaz damgalanır (gecikme 0 sn, tavan 1 sn):
+ *    boş "?" beklemesi yoktur.
+ *  • İpuçları arası HEDEF 2–2,5 sn (`countryClueGapSeconds`: hızlı 2 / dengeli
+ *    2,25 / yavaş 2,5); damgalar soru + geri sayım penceresine eşit aralıklı
+ *    oturur (`countryClueStampFrames`).
+ *  • İpuçları SESLENDİRİLİYORSA (`fl{n}-question` klibi var) soru fazı klipin
+ *    GERÇEK süresidir (+0,4 sn pay) ve klip ASLA kesilmez; kısa klipte bile
+ *    damgalar 2 sn'den sık gelmez (soru fazı alt banda uzatılır).
+ *  • Bir ülke sorusu (ipuçları + geri sayım + cevap) 14 sn'yi GEÇMEZ: aşım önce
+ *    geri sayımdan (2 sn altına inmeden) düşülür (`countryQuestionPhases`).
  *  • Netleşme (unblurSeconds) bu şablonda KULLANILMAZ.
  *  • Her öğe en az FLAG_MIN_PROMPT_FRAMES kare soru fazı alır (kapı kuralı).
  */
@@ -837,13 +843,20 @@ function buildCountryGuessTimeline(
 ): Timeline {
   const rs = sanitizeRender(options?.render)
   const fps = Math.max(15, Math.min(60, Math.round(rs.fps || VIDEO.fps)))
-  const introFrames = introFramesFor(content, rs, fps) // v1.5.5: + kavram şeridi payı
+  // v1.6.0 (2.2): giriş kartı + kavram cümlesi TOPLAM en fazla 3 sn — böylece
+  // ilk ipucu kart kapanır kapanmaz gelir, boş "?" beklemesi olmaz. Kavram
+  // cümlesi seslendiriliyorsa klip asla kesilmez (tavan klip+nefes payına çıkar).
+  const introFrames = countryIntroFrames(
+    introFramesFor(content, rs, fps), // v1.5.5: + kavram şeridi payı
+    conceptClipSeconds((content as unknown as { audio?: Record<string, SyncedAudio> })?.audio),
+    fps
+  )
   const outroBase = Math.round(2.6 * fps)
   const revealBase = Math.round(rs.revealSeconds * fps)
-  const countdown = Math.max(1, Math.round(rs.countdownSeconds * fps))
+  const countdownWanted = Math.max(1, Math.round(rs.countdownSeconds * fps))
   const tf = tempoFactor(rs)
   // v1.5.4: ipucu sayısı (3..6) — önizleme ile MP4 aynı sayıyı kullanır
-  const clueFrames = Math.round(countryClueWindowSeconds(clampCountryClues(rs.countryClues)) * fps)
+  const clueCount = clampCountryClues(rs.countryClues)
 
   const items: ItemTimeline[] = []
   let cursor = introFrames
@@ -853,23 +866,36 @@ function buildCountryGuessTimeline(
     const audio = content as unknown as { audio?: Record<string, SyncedAudio> }
     const qAudio = audioFrames(content2audio(audio, `${prefix}${n}-question`), fps)
     const aAudio = audioFrames(content2audio(audio, `${prefix}${n}-answer`), fps)
-    // ipuçları konuşuluyorsa süre klipten, yoksa ipucu sayısından gelir
-    const prompt =
-      qAudio > 0
-        ? clampFrames(qAudio + Math.round(0.4 * fps), FLAG_MIN_PROMPT_FRAMES, Math.round(18 * fps))
-        : clampFrames(Math.max(Math.round(clueFrames * tf), Math.round(countdown * 0.5)), FLAG_MIN_PROMPT_FRAMES, Math.round(9 * fps))
     const answerText = `${asString(rec.country)} ${asString(rec.countryEn)}`
     const reveal =
       aAudio > 0
         ? clampFrames(Math.max(revealBase, aAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
         : clampFrames(autoReadFrames(answerText, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf), Math.round(1.7 * fps), Math.round(2.8 * fps))
+    /**
+     * v1.6.0 (2.2) SÜRE MODELİ: soru fazı + geri sayım birlikte kurulur.
+     *  • ipuçları SESLİ ise soru fazı klipten gelir (klip ASLA kesilmez),
+     *  • sessiz ise ipucu aralığı 2–2,5 sn bandına oturtulur,
+     *  • her iki durumda soru+geri sayım+cevap toplamı 14 sn'yi geçmez
+     *    (aşım önce geri sayımdan, 2 sn altına inmeden düşülür).
+     */
+    const phases = countryQuestionPhases({
+      count: clueCount,
+      fps,
+      countdown: countdownWanted,
+      reveal,
+      promptAudio: qAudio,
+      minPrompt: FLAG_MIN_PROMPT_FRAMES,
+      tempo: rs.tempo
+    })
+    const prompt = phases.prompt
+    const countdown = phases.countdown
     const start = cursor
     const countdownStart = start + prompt
-    const cta = index === 0 ? ctaFrames(content, prefix, fps, tf) : 0
-    const ctaStart = cta > 0 ? countdownStart + countdown : undefined
+    const cta = index === 0 && Number((content as { partIndex?: number })?.partIndex ?? 1) === 1 ? ctaFrames(content, prefix, fps, tf) : 0
+    const revealStart = countdownStart + countdown
+    const ctaStart = cta > 0 ? revealStart + reveal : undefined
     const ctaEnd = ctaStart !== undefined ? ctaStart + cta : undefined
-    const revealStart = ctaEnd ?? countdownStart + countdown
-    const end = revealStart + reveal
+    const end = ctaEnd ?? revealStart + reveal
     items.push({ index, start, countdownStart, ctaStart, ctaEnd, revealStart, end })
     cursor = end
   })
@@ -892,8 +918,8 @@ export function buildFlagTimeline(content: { items?: unknown } | null | undefine
 /**
  * Harita Tanı — ülke SİLUETİ baştan görünür (bulanıklaştırma yok), ipuçları
  * Ülkeyi Bil ile AYNI motifle damgalanır, cevap anında ülke adı açılır.
- * Süre modeli birebir aynıdır: ipuçları seslendiriliyorsa klipten, değilse
- * ipucu sayısından (`countryClueWindowSeconds`) hesaplanır.
+ * Süre modeli birebir aynıdır (`countryQuestionPhases`): giriş ≤ 3 sn, ilk
+ * ipucu hemen, ipuçları arası 2–2,5 sn, soru toplamı ≤ 14 sn.
  */
 export function buildMapTimeline(content: { items?: unknown } | null | undefined, options: TimelineOptions): Timeline {
   return buildCountryGuessTimeline(content, options, 'mp')

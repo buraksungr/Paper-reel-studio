@@ -469,12 +469,14 @@ writeWav('myth-true.wav', normalize(mix(
 )))
 // MİT: aynı tok damga vuruşu, ardından ALÇALAN iki nota (sert zil yok) —
 // "olmadı" der ama kulağı tırmalamaz (kağıt/retro dokuya uygun).
-writeWav('myth-false.wav', normalize(mix(
+const mythMiss = normalize(mix(
   softTone({ freq: 118, len: 0.24, gain: 0.66, decay: 14, attack: 0.003, harmonics: [1, 0.5, 0.22] }),
   paperNoise({ len: 0.06, gain: 0.45, cutoff: 1600, shape: (x) => Math.exp(-x * 60) }),
   at(softTone({ freq: 392, len: 0.26, gain: 0.4, decay: 12, attack: 0.006, harmonics: [1, 0.3, 0.12] }), 0.05),
   at(softTone({ freq: 261.6, len: 0.5, gain: 0.42, decay: 8, attack: 0.008, harmonics: [1, 0.3, 0.12] }), 0.2)
-)))
+))
+writeWav('myth-false.wav', mythMiss)
+writeWav('reveal-miss.wav', mythMiss)
 
 /* ---------- MANİFEST ---------- */
 fs.writeFileSync(

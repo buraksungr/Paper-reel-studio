@@ -338,8 +338,8 @@ export function hostLines(lang?: string, channel?: string) {
      * Kanal adı cümlenin içine doğal biçimde gömülür (@ işareti OKUNMAZ).
      */
     cta: en
-      ? `Before we reveal the answer, don't forget to like this video and follow ${brand}!`
-      : `Cevabı görmeden önce, videoyu beğenmeyi ve ${brand} hesabını takip etmeyi unutma!`,
+      ? `If you enjoyed this, a like and follow would mean a lot to us.`
+      : 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏',
     /**
      * v1.4.0 Ünlü Tanı: video başında YALNIZCA kısa çağrı — ipucu okunmaz.
      * Kısa, doğal, kanal adıyla: "Sayfayı takip et ve videoyu beğen."
@@ -398,8 +398,8 @@ export function hostLines(lang?: string, channel?: string) {
     ctaCardText: (cardChannel?: string) => {
       const handle = (cardChannel ?? '').trim() || brand
       return en
-        ? `Before we reveal the answer, don't forget to like this video and follow @${handle}!`
-        : `Cevabı görmeden önce, videoyu beğenmeyi ve @${handle} hesabını takip etmeyi unutma!`
+        ? `If you enjoyed this, a like and follow @${handle} would mean a lot to us.`
+        : 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏'
     }
   }
 }

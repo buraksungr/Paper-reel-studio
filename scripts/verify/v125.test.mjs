@@ -832,7 +832,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v125.test.mjs'), 'workflow v125 kapısını koşuyor')
   ok(wf.includes('v124.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')
-  ok(/Gate 25\/25/.test(wf), 'workflow 25 kapı etiketliyor')
+  ok(/Gate 26\/26/.test(wf), 'workflow 26 kapı etiketliyor')
   const readme = read('README.md')
   ok(/1\.6\.0/.test(readme), 'README v1.6.0’dan söz ediyor')
   ok(/15 şablon|15 template/i.test(readme), 'README 15 şablonu belirtiyor')

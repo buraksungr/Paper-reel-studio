@@ -28,6 +28,8 @@ export * from '../../../src/shared/clueEffects'
 export * from '../../../src/shared/templateMeta'
 export * from '../../../src/shared/numberWords'
 export * from '../../../src/shared/random'
+// v1.6.0 BÖLÜM 2 (2.1): sabit kutu + otomatik punto matematiği (saf TS, Remotion yok)
+export * from '../../../src/video/helpers'
 export * from '../../../src/shared/flags'
 export * from '../../../src/shared/proverbs'
 export * from '../../../src/shared/anagram'
@@ -69,6 +71,23 @@ export {
   countryClueStamps,
   countryClueStampWindow,
   countryClueWindowSeconds,
+  // v1.6.0 (2.2): tempo modeli + tekrar denetimi (Ülkeyi Bil / Harita Tanı)
+  countryClueGapSeconds,
+  countryIntroFrames,
+  countryQuestionPhases,
+  countryClueGapActualSeconds,
+  clueValueKey,
+  isDuplicateClue,
+  COUNTRY_CLUE_GAP_MIN_SECONDS,
+  COUNTRY_CLUE_GAP_MAX_SECONDS,
+  COUNTRY_CLUE_GAP_SECONDS,
+  COUNTRY_CLUE_TAIL_SECONDS,
+  COUNTRY_QUESTION_MAX_SECONDS,
+  COUNTRY_COUNTDOWN_MIN_SECONDS,
+  COUNTRY_INTRO_MAX_SECONDS,
+  COUNTRY_FIRST_CLUE_MAX_DELAY_SECONDS,
+  COUNTRY_INTRO_CONCEPT_HOLD_SECONDS,
+  CLUE_DUPLICATE_TYPE_PAIRS,
   clueLeaks,
   spellNumberTr,
   spellNumberEn,

@@ -29,10 +29,12 @@ import { scrambleWord } from './anagram'
 import { generateSequenceItems } from './sequence'
 import { generateFalseOneItems } from './falseOne'
 import { COLORS, VIDEO } from './theme'
+import { TEMPLATE_META } from './templateMeta'
 import { DEFAULT_RENDER } from './timeline'
 
 export const SAMPLE_QUIZ: QuizContent = {
-  title: 'KAHVE BİLGİSİ',
+  // v1.6.0 (2.1): örnek başlık = şablonun kendi varsayılanı (eski örnek başlık kalıntısı yok)
+  title: TEMPLATE_META.quiz.titleTr,
   questions: [
     {
       id: 'q1',
@@ -68,7 +70,7 @@ const clue = (
 ): CrosswordClue => ({ id, direction, number: 0, clue: clueText, answer: normalizeAnswer(answer) })
 
 export const SAMPLE_CROSSWORD: CrosswordContent = {
-  title: 'KAHVE KÖŞESİ',
+  title: TEMPLATE_META.crossword.titleTr,
   cols: 9,
   rows: 9,
   clues: [
@@ -84,7 +86,7 @@ export const SAMPLE_CROSSWORD: CrosswordContent = {
 }
 
 export const SAMPLE_DUEL: DuelContent = {
-  title: 'HANGİSİ DAHA FAZLA?',
+  title: TEMPLATE_META.duel.titleTr,
   items: [
     {
       id: 'd1',
@@ -111,7 +113,7 @@ export const SAMPLE_DUEL: DuelContent = {
 }
 
 export const SAMPLE_ORDER: OrderContent = {
-  title: 'ESKİDEN YENİYE SIRALA',
+  title: TEMPLATE_META.order.titleTr,
   items: [
     {
       id: 'o1',

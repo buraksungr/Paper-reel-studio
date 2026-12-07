@@ -296,6 +296,12 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     ok(s[0] >= it.start, `${entry.code}: ilk damga öğe başlangıcından önce değil`)
     ok(s[s.length - 1] < it.revealStart, `${entry.code}: son damga CEVAPTAN ÖNCE`)
     ok(s.every((v, i) => i === 0 || v - s[i - 1] >= Math.round(1.2 * fps) - 1), `${entry.code}: damga aralığı ≥ ~1,2 sn`)
+    // v1.6.0 (2.2): SESSİZ modda aralık 2–2,5 sn bandında olmalı (5 ipucu +
+    // yavaş tempo hariç değil: 14 sn tavanı bandı hafifçe aşağı çekebilir)
+    ok(
+      s.every((v, i) => i === 0 || v - s[i - 1] >= Math.round(M.COUNTRY_CLUE_GAP_MIN_SECONDS * fps) - 2),
+      `${entry.code}: damga aralığı ≥ 2 sn (v1.6.0 bandı)`
+    )
     // seslendirme açıkken damgalar soru fazına sığar
     const sv = M.countryClueStamps(it, M.countdownEndOf(it), clues.length, fps, true)
     ok(sv[sv.length - 1] <= it.countdownStart, `${entry.code}: sesli modda damgalar soru fazı içinde`)
@@ -307,6 +313,15 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   eq(M.countryClueStampWindow({ start: 10, countdownStart: 100 }, 250, true, fps).end, 100, 'sesli modda pencere soru fazı sonunda biter')
   // ipucu başına ayrılan en az süre
   ok(M.countryClueWindowSeconds(4) >= 4 * M.COUNTRY_CLUE_MIN_SECONDS, 'soru fazı her ipucuna ≥1,2 sn ayırır')
+  // v1.6.0 (2.2): pencere hedef aralık bandından kurulur
+  ok(
+    M.countryClueWindowSeconds(4) >= 3 * M.COUNTRY_CLUE_GAP_MIN_SECONDS &&
+      M.countryClueWindowSeconds(4) <= 3 * M.COUNTRY_CLUE_GAP_MAX_SECONDS + M.COUNTRY_CLUE_TAIL_SECONDS + 0.001,
+    'ipucu penceresi 2–2,5 sn bandıyla kurulur'
+  )
+  eq(M.countryClueGapSeconds('fast'), M.COUNTRY_CLUE_GAP_MIN_SECONDS, 'hızlı tempo → 2 sn aralık')
+  eq(M.countryClueGapSeconds('slow'), M.COUNTRY_CLUE_GAP_MAX_SECONDS, 'yavaş tempo → 2,5 sn aralık')
+  eq(M.countryClueGapSeconds('bozuk'), M.COUNTRY_CLUE_GAP_SECONDS, 'tanımsız tempo → 2,25 sn aralık')
 }
 
 /* ---------- 5) SESLENDİRME (ipucu sesi varsayılan KAPALI) ---------- */
@@ -379,7 +394,10 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   ok(types.includes('flagClueVoice?: boolean'), 'VoiceSettings.flagClueVoice var')
 
   const tl = read('src/shared/timeline.ts')
-  ok(tl.includes('countryClueWindowSeconds') && tl.includes('clampCountryClues'), 'zaman çizelgesi ipucu sayısını kullanıyor')
+  ok(
+    tl.includes('countryQuestionPhases') && tl.includes('clampCountryClues') && tl.includes('countryIntroFrames'),
+    'zaman çizelgesi ipucu sayısını + v1.6.0 tempo modelini kullanıyor'
+  )
   ok(!/unblurFrames/.test(tl.slice(tl.indexOf('export function buildFlagTimeline'))), 'buildFlagTimeline netleşmeye bağımlı değil')
 
   const safe = read('src/shared/safe.ts')

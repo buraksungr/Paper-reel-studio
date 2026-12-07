@@ -199,7 +199,8 @@ export function collectExportClips(params: CollectParams): ExportClip[] {
       else pushSfx('whoosh.wav', item.ctaStart, sfxVolume * 0.6)
     }
     // 3) Sunucu: doğru cevap anonsu (reveal'de HER ZAMAN)
-    pushVoice(`${prefix}${n}-answer`, item.revealStart, voiceVolume)
+    const answerDelay = template === 'myth' ? Math.round(MYTH_VERDICT_DELAY_SECONDS * 2 * fps) : 0
+    pushVoice(`${prefix}${n}-answer`, item.revealStart + answerDelay, voiceVolume)
 
     // Geri sayım tik-tak'ları — v1.0.6: COUNTDOWN paketi seçiliyse her vuruş o ses
     const cdSel = sfxChoiceFor('countdown', voice.sfxChoices)

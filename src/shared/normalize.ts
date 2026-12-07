@@ -220,7 +220,7 @@ export function sanitizeLayoutOffsets(raw: unknown): Record<string, Record<strin
 export function normalizeQuizContent(raw: unknown): QuizProjectContent {
   const c = asRecord(raw)
   return {
-    title: asString(c.title, 'YARIŞMA'),
+    title: asString(c.title, TEMPLATE_META.quiz.titleTr).toLocaleUpperCase('tr-TR'),
     questions: asArray<Record<string, unknown>>(c.questions)
       .map((qRaw) => {
         const q = asRecord(qRaw)
@@ -244,7 +244,7 @@ export function normalizeQuizContent(raw: unknown): QuizProjectContent {
 export function normalizeCrosswordContent(raw: unknown): CrosswordProjectContent {
   const c = asRecord(raw)
   return {
-    title: asString(c.title, 'KARE BULMACA'),
+    title: asString(c.title, TEMPLATE_META.crossword.titleTr).toLocaleUpperCase('tr-TR'),
     cols: asNumber(c.cols, 9),
     rows: asNumber(c.rows, 9),
     clues: asArray<Record<string, unknown>>(c.clues)
@@ -272,7 +272,7 @@ export function normalizeDuelContent(raw: unknown): DuelProjectContent {
     }
   }
   const base: DuelProjectContent = {
-    title: asString(c.title, 'DÜELLO'),
+    title: asString(c.title, TEMPLATE_META.duel.titleTr).toLocaleUpperCase('tr-TR'),
     items: asArray<Record<string, unknown>>(c.items)
       .map((d) => ({
         id: asString(d.id, `d-${Math.random().toString(36).slice(2, 8)}`),
@@ -294,7 +294,7 @@ export function normalizeDuelContent(raw: unknown): DuelProjectContent {
 export function normalizeOrderContent(raw: unknown): OrderProjectContent {
   const c = asRecord(raw)
   return {
-    title: asString(c.title, 'SIRALAMA'),
+    title: asString(c.title, TEMPLATE_META.order.titleTr).toLocaleUpperCase('tr-TR'),
     items: asArray<Record<string, unknown>>(c.items)
       .map((o) => ({
         id: asString(o.id, `o-${Math.random().toString(36).slice(2, 8)}`),
@@ -318,7 +318,7 @@ export function normalizeOrderContent(raw: unknown): OrderProjectContent {
 export function normalizeClueContent(raw: unknown): ClueProjectContent {
   const c = asRecord(raw)
   return {
-    title: asString(c.title, 'ÜNLÜYÜ TANI'),
+    title: asString(c.title, TEMPLATE_META.clue.titleTr).toLocaleUpperCase('tr-TR'),
     items: asArray<Record<string, unknown>>(c.items)
       .map((k) => ({
         id: asString(k.id, `k-${Math.random().toString(36).slice(2, 8)}`),
@@ -348,7 +348,7 @@ export function normalizePassaparolaContent(raw: unknown): PassaparolaProjectCon
     .filter((r) => r.letter.length > 0 && r.clue.length > 0 && r.answer.length > 0)
     .slice(0, 28)
   const out: PassaparolaProjectContent = {
-    title: asString(c.title, 'BİLGİ ÇARKI'),
+    title: asString(c.title, TEMPLATE_META.passaparola.titleTr).toLocaleUpperCase('tr-TR'),
     // v1.3.1: wheelSize yalnızca BİLGİ alanı — her zaman tur sayısına eşitlenir.
     // Kök neden fixi: eskiden ayrı bir "Tur Sayısı (4–28)" girdisiydi ve üretim
     // adediyle çakışabiliyordu; artık hiçbir hesap bu alandan beslenmez.

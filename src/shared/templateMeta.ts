@@ -51,7 +51,9 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     id: 'quiz', nameTr: 'Çoktan Seçmeli', nameEn: 'Multiple Choice',
     descTr: 'Soru, sıralı şıklar, geri sayım, yeşil doğru cevap.',
     descEn: 'Question, ordered options, countdown, green correct answer.',
-    titleTr: 'KAHVE BİLGİSİ', titleEn: 'COFFEE TRIVIA',
+    /* v1.6.0 (2.1): varsayılan başlık şablonun KENDİ adı — eski örnek
+       içeriğin başlığı ("KAHVE BİLGİSİ") dosya/üretim başlığına sızmaz */
+    titleTr: 'ÇOKTAN SEÇMELİ', titleEn: 'MULTIPLE CHOICE',
     formatTr: 'ÇOKTAN SEÇMELİ', formatEn: 'MULTIPLE CHOICE',
     defaultCount: 4, minCount: 1, maxCount: 12,
     countLabelTr: 'Öğe sayısı', countLabelEn: 'Item count',
@@ -61,7 +63,7 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     id: 'crossword', nameTr: 'Kare Bulmaca', nameEn: 'Crossword',
     descTr: 'Numaralı ızgara, ipuçları, harfler tek tek.',
     descEn: 'Numbered grid, clues, letters one by one.',
-    titleTr: 'KAHVE KÖŞESİ', titleEn: 'COFFEE CORNER',
+    titleTr: 'KARE BULMACA', titleEn: 'CROSSWORD',
     formatTr: 'KARE BULMACA', formatEn: 'CROSSWORD',
     defaultCount: 6, minCount: 3, maxCount: 12,
     countLabelTr: 'Kelime sayısı', countLabelEn: 'Word count',
@@ -71,7 +73,7 @@ export const TEMPLATE_META: Record<TemplateId, TemplateMeta> = {
     id: 'duel', nameTr: 'İkili Düello', nameEn: 'Head to Head',
     descTr: 'İki kart, VS rozeti, değerler açılır.',
     descEn: 'Two cards, VS badge, values revealed.',
-    titleTr: 'HANGİSİ DAHA FAZLA?', titleEn: 'WHICH IS MORE?',
+    titleTr: 'İKİLİ DÜELLO', titleEn: 'HEAD TO HEAD',
     formatTr: 'İKİLİ DÜELLO', formatEn: 'HEAD TO HEAD',
     defaultCount: 4, minCount: 1, maxCount: 12,
     countLabelTr: 'Öğe sayısı', countLabelEn: 'Item count',

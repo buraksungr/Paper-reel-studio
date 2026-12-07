@@ -65,13 +65,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({ content, theme, render, vo
 
   const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
-    : frame < item.countdownStart
-      ? 'prompt'
-      : frame < countdownEndOf(item)
-        ? 'countdown'
-        : frame < item.revealStart
-          ? 'cta'
-          : 'reveal'
+    : frame < item.countdownStart ? 'prompt' : frame < item.revealStart ? 'countdown' : item.ctaStart !== undefined && frame < (item.ctaEnd ?? item.end) ? 'cta' : 'reveal'
 
   const correctIndex = quizCorrectIndex(question)
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))

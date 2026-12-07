@@ -92,13 +92,7 @@ export const PassaparolaVideo: React.FC<PassaparolaVideoProps> = ({ content, the
   const phase: Phase =
     inIntro || inOutro || !activeItem
       ? 'idle'
-      : frame < activeItem.countdownStart
-        ? 'prompt'
-        : frame < countdownEndOf(activeItem)
-          ? 'countdown'
-          : frame < activeItem.revealStart
-            ? 'cta'
-            : 'reveal'
+      : frame < activeItem.countdownStart ? 'prompt' : frame < activeItem.revealStart ? 'countdown' : activeItem.ctaStart !== undefined && frame < (activeItem.ctaEnd ?? activeItem.end) ? 'cta' : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft =

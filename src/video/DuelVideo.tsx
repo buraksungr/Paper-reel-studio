@@ -72,13 +72,7 @@ export const DuelVideo: React.FC<DuelVideoProps> = ({ content, theme, render, vo
 
   const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
-    : frame < item.countdownStart
-      ? 'prompt'
-      : frame < countdownEndOf(item)
-        ? 'countdown'
-        : frame < item.revealStart
-          ? 'cta'
-          : 'reveal'
+    : frame < item.countdownStart ? 'prompt' : frame < item.revealStart ? 'countdown' : item.ctaStart !== undefined && frame < (item.ctaEnd ?? item.end) ? 'cta' : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0
@@ -289,23 +283,6 @@ const QuestionPlate: React.FC<{ text: string }> = ({ text }) => {
     </div>
   )
 }
-
-const DuelMiniCard: React.FC<{ letter: string }> = ({ letter }) => (
-  <div
-    style={{
-      width: 150,
-      height: 190,
-      backgroundColor: COLORS.white,
-      color: COLORS.ink,
-      border: `6px solid ${COLORS.ink}`,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center'
-    }}
-  >
-    <span style={{ ...display, fontSize: 90 }}>{letter}</span>
-  </div>
-)
 
 const DuelCard: React.FC<{
   side: 'A' | 'B'

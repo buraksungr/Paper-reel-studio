@@ -157,7 +157,7 @@ export function resolveSfxCountdownFinal(choices?: Partial<Record<SfxCategory, s
  */
 export const MYTH_VERDICT_SFX = {
   true: 'myth-true.wav',
-  myth: 'myth-false.wav'
+  myth: 'reveal-miss.wav'
 } as const
 
 /**

@@ -95,6 +95,8 @@ export interface SimpleFrameProps<T> {
    * miksi (adelay) AYNI değeri kullanır → efekt iki çıktıda da aynı karede.
    */
   revealAccentDelaySeconds?: number
+  /** Answer voice offset in seconds (e.g. verdict word follows the stamp SFX). */
+  answerVoiceDelaySeconds?: number
   /** gövde Movable kimliği (Nesne Taşıma) */
   bodyId?: string
 }
@@ -124,6 +126,7 @@ export function SimpleFrame<T>({
   revealAccentSfx,
   revealAccentSfxFor,
   revealAccentDelaySeconds = 0,
+  answerVoiceDelaySeconds = 0,
   bodyId = 'body'
 }: SimpleFrameProps<T>): React.ReactElement {
   const T_ = labels(lang)
@@ -156,13 +159,7 @@ export function SimpleFrame<T>({
 
   const phase: ItemPhase = !item || inIntro || inOutro
     ? 'idle'
-    : frame < item.countdownStart
-      ? 'prompt'
-      : frame < countdownEndOf(item)
-        ? 'countdown'
-        : frame < item.revealStart
-          ? 'cta'
-          : 'reveal'
+    : frame < item.countdownStart ? 'prompt' : frame < item.revealStart ? 'countdown' : item.ctaStart !== undefined && frame < (item.ctaEnd ?? item.end) ? 'cta' : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0
@@ -318,7 +315,7 @@ export function SimpleFrame<T>({
         </Sequence>
       ) : null}
 
-      <Sequence from={item.revealStart} layout="none" durationInFrames={Math.max(2, item.end - item.revealStart)}>
+      <Sequence from={item.revealStart + Math.round(answerVoiceDelaySeconds * fps)} layout="none" durationInFrames={Math.max(2, item.end - item.revealStart - Math.round(answerVoiceDelaySeconds * fps))}>
         <VoiceClip audio={content.audio?.[`${prefix}${n}-answer`]} volume={voice.enabled ? voice.volume : 0} />
       </Sequence>
 

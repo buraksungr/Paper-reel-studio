@@ -786,7 +786,7 @@ function normalizeQuiz(obj: unknown): AnyProjectContent {
     .filter((q) => q.question.length > 0 && q.options.length >= 2)
 
   return {
-    title: asString(src.title, 'BİLGİ YARIŞMASI').trim().toUpperCase(),
+    title: asString(src.title, TEMPLATE_META.quiz.titleTr).trim().toLocaleUpperCase('tr-TR'),
     questions: normalized
   }
 }
@@ -809,7 +809,7 @@ function normalizeCrossword(obj: unknown): AnyProjectContent {
     .filter((c) => c.answer.length >= 2 && c.clue.length > 0)
 
   return {
-    title: asString(src.title, 'KARE BULMACA').trim().toUpperCase(),
+    title: asString(src.title, TEMPLATE_META.crossword.titleTr).trim().toLocaleUpperCase('tr-TR'),
     cols: Number(src.cols) || 9,
     rows: Number(src.rows) || 9,
     clues: normalized
@@ -838,7 +838,8 @@ function normalizeDuel(obj: unknown): AnyProjectContent {
       }
     })
     .filter((it) => it.question.length > 0 && it.a.label.length > 0 && it.b.label.length > 0)
-  return { title: asString(src.title, 'HANGİSİ DAHA?').trim().toUpperCase(), items }
+  // v1.6.0 (2.1): başlık yedeği kayıt defterinden (eski örnek başlık kalıntısı yok)
+  return { title: asString(src.title, TEMPLATE_META.duel.titleTr).trim().toLocaleUpperCase('tr-TR'), items }
 }
 
 function normalizeOrder(obj: unknown): AnyProjectContent {
@@ -866,7 +867,7 @@ function normalizeOrder(obj: unknown): AnyProjectContent {
       return { id: `o${i + 1}`, prompt: asString(item.prompt).trim(), entries }
     })
     .filter((it) => it.prompt.length > 0 && it.entries.length === 4)
-  return { title: asString(src.title, 'KRONOLOJİK SIRALA').trim().toUpperCase(), items }
+  return { title: asString(src.title, TEMPLATE_META.order.titleTr).trim().toLocaleUpperCase('tr-TR'), items }
 }
 
 function normalizeClue(obj: unknown): AnyProjectContent {
@@ -884,7 +885,7 @@ function normalizeClue(obj: unknown): AnyProjectContent {
       }
     })
     .filter((it) => it.hint.length > 0 && it.name.length > 0)
-  return { title: asString(src.title, 'ÜNLÜYÜ TANI').trim().toUpperCase(), items }
+  return { title: asString(src.title, TEMPLATE_META.clue.titleTr).trim().toLocaleUpperCase('tr-TR'), items }
 }
 
 function normalizePassaparola(obj: unknown, language = 'tr'): AnyProjectContent {

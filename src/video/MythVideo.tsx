@@ -60,6 +60,7 @@ export const MythVideo: React.FC<MythVideoProps> = ({ content, theme, render, vo
       // gecikmeyle mikse koyar → önizleme ile MP4 aynı karede duyar.
       revealAccentSfxFor={({ entry: e }) => mythVerdictSfx(e?.verdict)}
       revealAccentDelaySeconds={MYTH_VERDICT_DELAY_SECONDS}
+      answerVoiceDelaySeconds={MYTH_VERDICT_DELAY_SECONDS * 2}
       statusText={(phase) => (phase === 'reveal' || phase === 'cta' ? T.mythDone : T.mythStatus)}
       body={(ctx) => <MythBody ctx={ctx} T={T} lang={lang} />}
     />

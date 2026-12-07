@@ -75,6 +75,8 @@ ok(TEMPLATE_IDS.every((id) => SAMPLES[id]), 'her şablonun örnek içeriği var'
 const RENDER = M.sanitizeRender({ fps: 30 })
 const FPS = RENDER.fps
 const BASE_INTRO = Math.round(RENDER.introSeconds * FPS)
+/** v1.6.0 (2.2): giriş kartı 3 sn tavanlı iki ülke şablonu */
+const COUNTRY_GUESS_IDS = ['flag', 'map']
 const CONCEPT_SECONDS = 3
 const conceptClip = (seconds = CONCEPT_SECONDS) => ({
   kind: 'concept',
@@ -146,8 +148,21 @@ const withConcept = (content, seconds) => ({
     eq(plain.introFrames, BASE_INTRO, `${id}: klip yokken giriş süresi v1.5.4 ile aynı`)
 
     const voiced = X.timelineFor(id, withConcept(SAMPLES[id]), RENDER)
-    const expected = BASE_INTRO + Math.round((CONCEPT_SECONDS + M.CONCEPT_PAD_SECONDS) * FPS)
-    eq(voiced.introFrames, expected, `${id}: giriş = temel + kavram klibi + pay`)
+    const uncapped = BASE_INTRO + Math.round((CONCEPT_SECONDS + M.CONCEPT_PAD_SECONDS) * FPS)
+    // v1.6.0 (2.2): Ülkeyi Bil + Harita Tanı giriş kartı 3 sn TAVANLI (klip kesilmez)
+    const expected = COUNTRY_GUESS_IDS.includes(id)
+      ? M.countryIntroFrames(uncapped, CONCEPT_SECONDS, FPS)
+      : uncapped
+    eq(
+      voiced.introFrames,
+      expected,
+      COUNTRY_GUESS_IDS.includes(id)
+        ? `${id}: giriş = temel + kavram klibi + pay, 3 sn tavanına kırpılır`
+        : `${id}: giriş = temel + kavram klibi + pay`
+    )
+    if (COUNTRY_GUESS_IDS.includes(id)) {
+      ok(expected <= Math.round(M.COUNTRY_INTRO_MAX_SECONDS * FPS) + FPS, `${id}: giriş tavanı makul (klip payı korunur)`)
+    }
     ok(voiced.items.length > 0, `${id}: öğe listesi dolu`)
     eq(voiced.items[0].start, voiced.introFrames, `${id}: ilk öğe girişin bitiminde başlar`)
     ok(voiced.totalFrames > plain.totalFrames, `${id}: toplam süre kavram şeridiyle uzar`)
@@ -330,14 +345,14 @@ const nameOf = (c) => path.basename(c.file)
 /* ---------- 7) MİT KARAR MÜHRÜ ---------- */
 {
   eq(M.MYTH_VERDICT_SFX.true, 'myth-true.wav', 'karar sesi: GERÇEK')
-  eq(M.MYTH_VERDICT_SFX.myth, 'myth-false.wav', 'karar sesi: MİT')
-  eq(M.mythVerdictSfx('myth'), 'myth-false.wav', 'mythVerdictSfx(myth)')
+  eq(M.MYTH_VERDICT_SFX.myth, 'reveal-miss.wav', 'karar sesi: MİT')
+  eq(M.mythVerdictSfx('myth'), 'reveal-miss.wav', 'mythVerdictSfx(myth)')
   eq(M.mythVerdictSfx('true'), 'myth-true.wav', 'mythVerdictSfx(true)')
   eq(M.mythVerdictSfx(undefined), 'myth-true.wav', 'mythVerdictSfx(bilinmeyen) → GERÇEK (güvenli düşüş)')
   eq(M.MYTH_VERDICT_DELAY_SECONDS, 0.15, 'mühür gecikmesi 0.15 sn')
 
   // dosyalar PAKETTE ve geçerli
-  for (const f of ['myth-true.wav', 'myth-false.wav']) {
+  for (const f of ['myth-true.wav', 'myth-false.wav', 'reveal-miss.wav']) {
     const p = path.resolve('assets/sfx', f)
     ok(fs.existsSync(p), `assets/sfx/${f} var`)
     const buf = fs.readFileSync(p)
@@ -353,7 +368,7 @@ const nameOf = (c) => path.basename(c.file)
     ok(buf.length > 8000, `${f}: dosya boş değil`)
   }
   ok(read('scripts/gen-sfx.mjs').includes("writeWav('myth-true.wav'"), 'gen-sfx: myth-true.wav kodda sentezleniyor (telifsiz)')
-  ok(read('scripts/gen-sfx.mjs').includes("writeWav('myth-false.wav'"), 'gen-sfx: myth-false.wav kodda sentezleniyor (telifsiz)')
+  ok(read('scripts/gen-sfx.mjs').includes("writeWav('reveal-miss.wav'"), 'gen-sfx: myth-false.wav kodda sentezleniyor (telifsiz)')
 
   // mikste her öğe kendi karar sesini alır
   const mythContent = M.SAMPLE_MYTH
@@ -366,11 +381,11 @@ const nameOf = (c) => path.basename(c.file)
   const { timeline, clips } = mixFor('myth', mythContent, RENDER, VOICE_ON)
   const delayFrames = Math.round(M.MYTH_VERDICT_DELAY_SECONDS * timeline.fps)
   const trues = clips.filter((c) => nameOf(c) === 'myth-true.wav')
-  const myths = clips.filter((c) => nameOf(c) === 'myth-false.wav')
+  const myths = clips.filter((c) => nameOf(c) === 'reveal-miss.wav')
   eq(trues.length, wantTrue, 'miks: GERÇEK mührü sayısı')
   eq(myths.length, wantMyth, 'miks: MİT mührü sayısı')
   timeline.items.forEach((item, i) => {
-    const want = items[i].verdict === 'myth' ? 'myth-false.wav' : 'myth-true.wav'
+    const want = items[i].verdict === 'myth' ? 'reveal-miss.wav' : 'myth-true.wav'
     const hit = clips.find((c) => nameOf(c) === want && Math.abs(c.startSeconds - (item.revealStart + delayFrames) / timeline.fps) < 1e-6)
     ok(Boolean(hit), `miks: ${i + 1}. iddia ${want} revealStart+0.15sn`)
     eq(hit?.priority, 2, `miks: ${i + 1}. iddia karar sesi yüksek öncelikli`)
@@ -468,9 +483,10 @@ const nameOf = (c) => path.basename(c.file)
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v124.test.mjs'), 'workflow v124 kapısını koşuyor')
   ok(wf.includes('v123.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')
-  // v1.6.0: kapı sayısı 25'e çıktı — bu kapı artık "en az 24 kapı etiketli" diye denetler
-  ok(/Gate 24\/25/.test(wf), 'workflow v1.6.0 kapısını 24/25 olarak etiketliyor')
-  ok(/Gate 25\/25/.test(wf), 'workflow 25 kapı etiketliyor')
+  // v1.6.0 BÖLÜM 2: kapı sayısı 26'ya çıktı (v126 = bildirilen sorunların kapısı)
+  ok(/Gate 24\/26/.test(wf), 'workflow v1.6.0 kapısını 24/26 olarak etiketliyor')
+  ok(/Gate 26\/26/.test(wf), 'workflow 26 kapı etiketliyor')
+  ok(wf.includes('v126.test.mjs'), 'workflow BÖLÜM 2 kapısını (v126) koşuyor')
 }
 
 fs.rmSync(tmp, { recursive: true, force: true })

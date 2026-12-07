@@ -918,6 +918,27 @@ const ScriptPanel: React.FC = () => {
                   {isBusy ? '…' : isReady ? '↻' : en ? '↻ Refresh clip' : '↻ Bu klibi yenile'}
                 </button>
               </div>
+              {it.kind === 'cta' ? (
+                <label className="hint" style={{ display: 'block', margin: '6px 0' }}>
+                  {en ? 'Ready CTA alternatives' : 'Hazır CTA alternatifleri'}
+                  <select
+                    value={edited}
+                    onChange={(e) => st.setScriptLine(it.key, e.target.value)}
+                    style={{ display: 'block', width: '100%', marginTop: 4 }}
+                  >
+                    <option value="">{en ? 'Default' : 'Varsayılan'}</option>
+                    {en ? [
+                      'If you enjoyed this, a like and follow would mean a lot to us.',
+                      'Enjoying these quizzes? Follow @CluePaper 🙂',
+                      'A like and follow would make our day 💛'
+                    ].map((text) => <option key={text} value={text}>{text}</option>) : [
+                      'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏',
+                      'Böyle testler hoşuna gidiyorsa @CluePaperTR\'yi takip edebilirsin 🙂',
+                      'Beğenir ve takip edersen çok seviniriz 💛'
+                    ].map((text) => <option key={text} value={text}>{text}</option>)}
+                  </select>
+                </label>
+              ) : null}
               <textarea
                 rows={2}
                 value={edited || it.text}

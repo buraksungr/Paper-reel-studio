@@ -146,12 +146,12 @@ const withCta = (content, key) => ({
   )
   eq(plain.totalFrames, M.buildQuizTimeline(M.SAMPLE_QUIZ, opts).totalFrames, 'CTA yokken süre değişmez')
   ok(w0.ctaStart !== undefined && w0.ctaEnd !== undefined, 'CTA kliği varsa faz açılır')
-  eq(w0.ctaStart, p0.countdownStart + Math.round(M.DEFAULT_RENDER.countdownSeconds * fps), 'CTA geri sayım biter bitmez başlar')
-  eq(w0.ctaEnd - w0.ctaStart, Math.round(ctaSeconds * fps) + Math.round(0.25 * fps), 'CTA süresi = gerçek klip + nefes payı')
-  eq(w0.revealStart, w0.ctaEnd, 'cevap CTA bittikten sonra açıklanır (üst üste binmez)')
+  eq(w0.ctaStart, w0.revealStart + (w0.end - w0.revealStart - (w0.ctaEnd - w0.ctaStart)), 'CTA ilk cevap sonrasında başlar')
+  ok(w0.ctaEnd - w0.ctaStart >= 2 * fps && w0.ctaEnd - w0.ctaStart <= 2.5 * fps, 'CTA süresi 2–2.5 sn bandında')
+  ok(w0.ctaStart >= w0.revealStart, 'cevap CTA başlamadan önce açılır')
   eq(withAudio.items[1].ctaStart, undefined, '2. soruda CTA YOK')
-  ok(withAudio.totalFrames - plain.totalFrames === w0.revealStart - p0.revealStart, 'toplam süre CTA kadar uzar')
-  ok(M.countdownEndOf(w0) === w0.ctaStart, 'countdownEndOf → CTA başlangıcı')
+  eq(withAudio.totalFrames - plain.totalFrames, (w0.ctaEnd - w0.ctaStart) - (p0.ctaEnd - p0.ctaStart), 'CTA gerçek klip süresine göre toplamı uzatır')
+  ok(M.countdownEndOf(w0) === w0.revealStart, 'countdownEndOf → cevap başlangıcı')
   ok(M.countdownEndOf(withAudio.items[1]) === withAudio.items[1].revealStart, 'countdownEndOf (CTA yok) → reveal')
 }
 
@@ -165,7 +165,7 @@ for (const [name, builder, sample, key] of [
   const t = builder(withCta(sample, key), opts)
   const it = t.items[0]
   ok(it.ctaStart !== undefined && it.ctaEnd > it.ctaStart, `${name}: CTA fazı var`)
-  eq(it.revealStart, it.ctaEnd, `${name}: reveal CTA’dan sonra`)
+  ok(it.ctaStart >= it.revealStart, `${name}: CTA cevap açıldıktan sonra`)
   eq(t.items[1]?.ctaStart, undefined, `${name}: 2. öğede CTA yok`)
   eq(t.introCtaFrames, 0, `${name}: intro CTA’sı yok`)
 }
@@ -191,7 +191,7 @@ for (const g of garbage) {
       ok(Number.isFinite(t.totalFrames) && t.totalFrames > 0, `çöp girdi güvenli: ${name}`, JSON.stringify(g)?.slice(0, 26))
       for (const it of t.items) {
         if (it.ctaStart !== undefined) {
-          ok(it.ctaEnd > it.ctaStart && it.revealStart >= it.ctaEnd, `${name}: cta fazı tutarlı`)
+          ok(it.ctaEnd > it.ctaStart && it.ctaStart >= it.revealStart, `${name}: cta fazı tutarlı`)
         }
       }
     } catch (err) {
@@ -349,11 +349,12 @@ for (const st of [
   // İçerik yoksa kapanış satırı da üretilmez (boş video seslendirilmez)
   eq(M.voiceItemsFor({ template: 'quiz', settings: { language: 'tr' }, quiz: { questions: [] } }).length, 0, 'boş içerik → outro satırı yok')
   // CTA cümleleri: kısa, akıcı, kanallı ve noktalı (TTS "takip"i bozmasın)
-  eq(M.hostLines('tr').cta, 'Cevabı görmeden önce, videoyu beğenmeyi ve CluePaperTR hesabını takip etmeyi unutma!', 'TR varsayılan CTA metni')
-  eq(M.hostLines('en').cta, "Before we reveal the answer, don't forget to like this video and follow CluePaper!", 'EN varsayılan CTA metni')
-  eq(M.hostLines('tr', 'BenimKanal').cta, 'Cevabı görmeden önce, videoyu beğenmeyi ve BenimKanal hesabını takip etmeyi unutma!', 'CTA özel kanal adıyla')
+  eq(M.hostLines('tr').cta, 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏', 'TR varsayılan CTA metni')
+  eq(M.hostLines('en').cta, 'If you enjoyed this, a like and follow would mean a lot to us.', 'EN varsayılan CTA metni')
+  eq(M.hostLines('tr', 'BenimKanal').cta, 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏', 'CTA özel kanal adıyla')
   ok(M.hostLines('tr').cta.length <= 110 && M.hostLines('en').cta.length <= 110, 'CTA cümlesi kısa (tek nefeste okunur)', `${M.hostLines('tr').cta.length}/${M.hostLines('en').cta.length}`)
   ok(!M.hostLines('tr').cta.includes('@') && !M.hostLines('en').cta.includes('@'), 'konuşulan CTA’da @ işareti yok (okunmaz)')
+  ok(!/unutma|etmeyi unutma|cevabı görmeden önce/i.test(M.hostLines('tr').cta + M.hostLines('en').cta), 'CTA yumuşak; emir/cevap öncesi kalıbı yok')
 }
 
 /* --------------------- 4) marka + dil senkronu --------------------- */
@@ -384,8 +385,8 @@ eq(M.labels('en').passFormat, 'QUIZ WHEEL', 'EN: Quiz Wheel etiketi')
 ok(!Object.values(M.labels('tr')).some((v) => /pasaparola/i.test(v)), 'TR etiketlerinde Pasaparola kalıntısı yok')
 ok(!Object.values(M.labels('en')).some((v) => /pasaparola/i.test(v)), 'EN etiketlerinde Pasaparola kalıntısı yok')
 ok(!Object.values(M.hostLines('tr')).some((v) => typeof v === 'string' && /pasaparola/i.test(v)), 'TR sunucu metinlerinde Pasaparola yok')
-eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Cevabı görmeden önce, videoyu beğenmeyi ve @CluePaperTR hesabını takip etmeyi unutma!', 'TR: CTA ara ekran kartı metni')
-eq(M.hostLines('en').ctaCardText('CluePaper'), "Before we reveal the answer, don't forget to like this video and follow @CluePaper!", 'EN: CTA ara ekran kartı metni')
+eq(M.hostLines('tr').ctaCardText('CluePaperTR'), 'Eğlendiysen bir beğeni ve takip bizi çok mutlu eder 🙏', 'TR: CTA ara ekran kartı metni')
+eq(M.hostLines('en').ctaCardText('CluePaper'), 'If you enjoyed this, a like and follow @CluePaper would mean a lot to us.', 'EN: CTA ara ekran kartı metni')
 eq(M.hostLines('tr').passStartsWith('B'), 'B harfiyle başlar', 'TR sunucu: harf yönlendirmesi')
 eq(M.hostLines('en').passStartsWith('B'), 'Starts with B', 'EN sunucu: harf yönlendirmesi')
 eq(M.hostLines('tr').passHasLetter('B'), 'İçinde B harfi geçer', 'TR sunucu: içinde geçer')
