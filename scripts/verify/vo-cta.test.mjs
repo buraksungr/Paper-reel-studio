@@ -161,7 +161,12 @@ for (const [name, builder, sample, key] of [
   const t = builder(withCta(sample, key), opts)
   const it = t.items[0]
   ok(it.ctaStart !== undefined && it.ctaEnd > it.ctaStart, `${name}: CTA fazı var`)
-  ok(it.ctaStart >= it.revealStart, `${name}: CTA cevap açıldıktan sonra`)
+  // v1.6.4: CTA is an additive post-countdown/pre-answer phase; old assertion
+  // expected the obsolete answer-then-CTA ordering and masked the reveal loss.
+  ok(it.ctaStart >= it.countdownStart && it.ctaStart < it.revealStart, `${name}: CTA sayaç sonrası, cevap öncesi`)
+  ok(it.ctaEnd > it.ctaStart, `${name}: CTA evresi pozitif`)
+  ok(it.end > it.ctaEnd, `${name}: cevap evresi CTA sonrasında pozitif`)
+  ok(it.ctaStart === it.countdownStart + (M.countdownEndOf(it) - it.countdownStart), `${name}: CTA sayaç bitiminde başlar`)
   eq(t.items[1]?.ctaStart, undefined, `${name}: 2. öğede CTA yok`)
   eq(t.introCtaFrames, 0, `${name}: intro CTA’sı yok`)
 }

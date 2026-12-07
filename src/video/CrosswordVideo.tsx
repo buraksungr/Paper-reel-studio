@@ -64,7 +64,7 @@ export const CrosswordVideo: React.FC<CrosswordVideoProps> = ({ content, theme, 
 
   const phase: Phase = inIntro || inOutro || !activeItem
     ? 'idle'
-    : frame < activeItem.countdownStart ? 'prompt' : frame < activeItem.revealStart ? 'countdown' : activeItem.ctaStart !== undefined && frame < (activeItem.ctaEnd ?? activeItem.end) ? 'cta' : 'reveal'
+    : frame < activeItem.countdownStart ? 'prompt' : activeItem.ctaStart !== undefined && frame >= activeItem.ctaStart && frame < (activeItem.ctaEnd ?? activeItem.end) ? 'cta' : frame < activeItem.revealStart ? 'countdown' : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && activeItem

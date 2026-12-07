@@ -70,19 +70,17 @@ export { DEFAULT_RENDER } from './safe'
 /** Insert the CTA as an additive phase: preserve each answer window and shift later scenes/audio anchors. */
 export function insertCtaPhase(timeline: Timeline): Timeline {
   const first = timeline.items.find((item) => item.ctaStart !== undefined && item.ctaEnd !== undefined)
-  if (!first || !timeline.items.length) return timeline
-  const revealFrames = Math.max(1, first.ctaStart! - first.revealStart)
+  if (!first || !timeline.items.length || first.ctaStart! <= first.revealStart) return timeline
+  const revealFrames = first.ctaStart! - first.revealStart
   const ctaFrames = first.ctaEnd! - first.ctaStart!
   const originalRevealStart = first.revealStart
-  const delta = revealFrames
   const items = timeline.items.map((item) => {
-    if (item.index === first.index) return { ...item, ctaStart: originalRevealStart, ctaEnd: originalRevealStart + ctaFrames, revealStart: originalRevealStart + ctaFrames, end: item.end + revealFrames }
-    const shift = item.start >= first.end ? delta : 0
-    return shift ? { ...item, start: item.start + shift, countdownStart: item.countdownStart + shift, revealStart: item.revealStart + shift, ...(item.ctaStart !== undefined ? { ctaStart: item.ctaStart + shift, ctaEnd: item.ctaEnd! + shift } : {}), end: item.end + shift } : item
+    if (item.index === first.index) return { ...item, ctaStart: originalRevealStart, ctaEnd: originalRevealStart + ctaFrames, revealStart: originalRevealStart + ctaFrames }
+    return item
   })
-  const outroStart = timeline.outroStart + delta
-  const outroEnd = timeline.outroEnd + delta
-  return { ...timeline, items, outroStart, outroEnd, totalFrames: timeline.totalFrames + delta }
+  // Existing builder already allocated reveal + CTA in the first item. Reordering
+  // those phases preserves that additive budget; CTA-off timelines remain shorter by CTA duration.
+  return { ...timeline, items }
 }
 
 function clampFrames(value: number, min: number, max: number): number {
@@ -174,8 +172,9 @@ export const CTA_FALLBACK_SECONDS = 2.45
 function ctaFrames(content: unknown, prefix: string, fps: number, tf = 1): number {
   const rec = content as { audio?: Record<string, SyncedAudio> }
   const frames = audioFrames(rec?.audio?.[`${prefix}1-cta`], fps)
-  const desired = frames > 0 ? frames + Math.round(0.1 * fps) : Math.round(CTA_FALLBACK_SECONDS * tf * fps)
-  return clampFrames(desired, Math.round(2 * fps), Math.round(2.5 * fps))
+  // Voice length controls the card; the visual tail is capped at 0.5 s. SFX-only uses a readable fallback.
+  const desired = frames > 0 ? frames + Math.min(Math.round(0.5 * fps), Math.round(0.3 * fps)) : Math.round(Math.max(3, Math.min(4, CTA_FALLBACK_SECONDS * tf)) * fps)
+  return Math.max(1, desired)
 }
 
 /** Quiz's full-message card uses its complete TTS duration, not the legacy 2.5s cap. */
@@ -898,10 +897,12 @@ function buildCountryGuessTimeline(
     const qAudio = audioFrames(content2audio(audio, `${prefix}${n}-question`), fps)
     const aAudio = audioFrames(content2audio(audio, `${prefix}${n}-answer`), fps)
     const answerText = `${asString(rec.country)} ${asString(rec.countryEn)}`
+    // Country budget: answer card may consume at most 2 s in silent mode;
+    // spoken audio is never truncated and is reported by the verifier if over budget.
     const reveal =
       aAudio > 0
         ? clampFrames(Math.max(revealBase, aAudio + Math.round(0.9 * fps)), Math.round(1.8 * fps), Math.round(22 * fps))
-        : clampFrames(autoReadFrames(answerText, fps, AUTO_REVEAL_SECONDS.min, AUTO_REVEAL_SECONDS.max, tf), Math.round(1.7 * fps), Math.round(2.8 * fps))
+        : clampFrames(autoReadFrames(answerText, fps, AUTO_REVEAL_SECONDS.min, 2, tf), Math.round(1.7 * fps), Math.round(2 * fps))
     /**
      * v1.6.0 (2.2) SÜRE MODELİ: soru fazı + geri sayım birlikte kurulur.
      *  • ipuçları SESLİ ise soru fazı klipten gelir (klip ASLA kesilmez),
