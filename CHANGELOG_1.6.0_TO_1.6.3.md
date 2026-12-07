@@ -6,9 +6,9 @@
 
 Paper Reel Studio; Electron + React/TypeScript arayüzü ve Remotion tabanlı dikey video kompozisyonları kullanan, içerik oluşturma/düzenleme, TTS/SFX ve FFmpeg MP4 dışa aktarma özellikli masaüstü uygulamasıdır. Güncel kayıtta 15 etkin şablon bulunur. Uygulama varsayılan olarak Gemini TTS motorunu seçer; Edge TTS kullanıcı tarafından ayrıca seçilebilir. Canlı TTS motorları arasında sessiz otomatik geçiş yapılmaz.
 
-Bu çalışma kopyasında v1.6.3 kodu üzerinde değişiklikler vardır. v1.6.3 sürüm numarası uygulama/package kaynaklarına işlendi; build ve verify kontrolleri başarılıdır. Windows x64 installer ve GitHub Release, Windows GitHub Actions derlemesi tamamlanıp varlığı doğrulanana kadar yayınlanmış kabul edilmemelidir. Canlı TTS ve sesli MP4 doğrulaması bu ortamda tamamlanmadı (bkz. §§8–9).
+v1.6.3 uygulama/package sürüm numarası 1.6.3'tür. `npm run typecheck`, `npm run verify`, `git diff --check` ve `npm run build:all` başarılıdır. Windows x64 NSIS installer Windows GitHub Actions üzerinde üretildi; boyut/MZ imzası kontrolü ve sessiz kurulum smoke test'i geçti; GitHub Release asset'i yüklendi. Sandbox'tan release asset host'una yönlendirilen `gh release download` isteği EOF ile koptuğu için binary indirme bağlantısı bu ortamda bağımsız indirerek uçtan uca doğrulanamadı. Canlı TTS ve sesli MP4 doğrulaması tamamlanmadı (bkz. §§8–9).
 
-**Kayıtlı sürüm referansları:** v1.6.1 tag `d6c4ead`; v1.6.2 tag `6914de6`. v1.6.0 için tag listesinde tag yok; en ilgili değişiklik commit'leri `df3138a` ve `e65b70a`. v1.6.3 için bu changelog hazırlanırken henüz release/tag yok.
+**Kayıtlı sürüm referansları:** v1.6.1 tag `d6c4ead`; v1.6.2 tag `6914de6`; v1.6.3 tag `e3774ca`. v1.6.0 için ayrı bir tag yok; en ilgili değişiklik commit'leri `df3138a` ve `e65b70a`.
 
 ## 2. v1.6.0 — Yerel şablonlar ve ürün sadeleştirmesi
 
@@ -106,7 +106,7 @@ Kaynak dayanağı: bu dalda yapılan değişiklikler ve `scripts/verify/vo-cta.t
 - v1.6.3 örnek MP4'leri sessizdir; MP4'te CTA konuşması yoktur. Testler metin kaynağının tutarlılığını ve klip süresine dayalı timeline davranışını doğrular, ancak gerçek TTS sesini doğrulamaz.
 - “Mimari Tarih Sıralaması” referans videosu bulunamadı; birebir stil/yerleşim kıyası yoktur.
 - Diğer şablonlar için verify regresyon kapıları başarılıdır; her şablonda yeni bir gerçek video render'ı ve gözle kontrol yapılmış değildir.
-- Sürüm release'i, Windows x64 NSIS installer GitHub Actions Windows runner'ında başarıyla oluşup boyut/paket doğrulamaları tamamlanana kadar “yayında” sayılmamalıdır.
+- Release yayınlandı ve GitHub metadata'sında NSIS `.exe` asset'i `uploaded` durumda. Windows workflow installer boyutunu, MZ imzasını ve sessiz kurulumun app executable + `app.asar` içeriklerini doğruladı. Sandbox'ın release asset host bağlantısı EOF ile kesildiğinden, dışarıdan tam binary indirme kontrolü tamamlanamadı.
 
 ## 9. Güncel mimari ve önemli teknik notlar
 
