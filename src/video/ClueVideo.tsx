@@ -80,7 +80,7 @@ export const ClueVideo: React.FC<ClueVideoProps> = ({ content, theme, render, vo
 
   const phase: 'prompt' | 'countdown' | 'cta' | 'reveal' | 'idle' = !item || inIntro || inOutro
     ? 'idle'
-    : frame < item.countdownStart ? 'prompt' : frame < item.revealStart ? 'countdown' : item.ctaStart !== undefined && frame < (item.ctaEnd ?? item.end) ? 'cta' : 'reveal'
+    : frame < item.countdownStart ? 'prompt' : item.ctaStart !== undefined && frame >= item.ctaStart && frame < (item.ctaEnd ?? item.end) ? 'cta' : frame < item.revealStart ? 'countdown' : 'reveal'
 
   const countdownSeconds = Math.max(1, Math.round(render.countdownSeconds))
   const secondsLeft = phase === 'countdown' && item ? countdownDigitFor(item, frame, render.countdownSeconds) : 0

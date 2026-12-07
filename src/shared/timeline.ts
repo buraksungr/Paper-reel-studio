@@ -67,6 +67,24 @@ const sec = (frames: number, fps: number) => frames / fps
 
 export { DEFAULT_RENDER } from './safe'
 
+/** Insert the CTA as an additive phase: preserve each answer window and shift later scenes/audio anchors. */
+export function insertCtaPhase(timeline: Timeline): Timeline {
+  const first = timeline.items.find((item) => item.ctaStart !== undefined && item.ctaEnd !== undefined)
+  if (!first || !timeline.items.length) return timeline
+  const revealFrames = Math.max(1, first.ctaStart! - first.revealStart)
+  const ctaFrames = first.ctaEnd! - first.ctaStart!
+  const originalRevealStart = first.revealStart
+  const delta = revealFrames
+  const items = timeline.items.map((item) => {
+    if (item.index === first.index) return { ...item, ctaStart: originalRevealStart, ctaEnd: originalRevealStart + ctaFrames, revealStart: originalRevealStart + ctaFrames, end: item.end + revealFrames }
+    const shift = item.start >= first.end ? delta : 0
+    return shift ? { ...item, start: item.start + shift, countdownStart: item.countdownStart + shift, revealStart: item.revealStart + shift, ...(item.ctaStart !== undefined ? { ctaStart: item.ctaStart + shift, ctaEnd: item.ctaEnd! + shift } : {}), end: item.end + shift } : item
+  })
+  const outroStart = timeline.outroStart + delta
+  const outroEnd = timeline.outroEnd + delta
+  return { ...timeline, items, outroStart, outroEnd, totalFrames: timeline.totalFrames + delta }
+}
+
 function clampFrames(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(value)))
 }
@@ -192,7 +210,7 @@ export function outroFramesFor(content: unknown, fps: number, baseFrames: number
 
 /** Bir öğe için geri sayımın bittiği kare; CTA cevaptan sonra gelir. */
 export function countdownEndOf(item: ItemTimeline | undefined): number {
-  return item?.revealStart ?? 0
+  return item?.ctaStart ?? item?.revealStart ?? 0
 }
 
 /**
@@ -306,7 +324,7 @@ export function buildQuizTimeline(
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /** Kare bulmaca zaman çizelgesi — her ipucu bir "öğe"dir */
@@ -377,7 +395,7 @@ export function buildCrosswordTimeline(
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 function content2audio(content: { audio?: Record<string, SyncedAudio> }, key: string): SyncedAudio | undefined {
@@ -484,7 +502,7 @@ export function buildDuelTimeline(content: DuelContent, options: TimelineOptions
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /* ------------------------------------------------------------------ */
@@ -544,7 +562,7 @@ export function buildOrderTimeline(content: OrderContent, options: TimelineOptio
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /* ------------------------------------------------------------------ */
@@ -602,7 +620,7 @@ export function buildClueTimeline(content: ClueContent, options: TimelineOptions
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /* ------------------------------------------------------------------ */
@@ -672,7 +690,7 @@ export function buildPassaparolaTimeline(
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /* ------------------------------------------------------------------ */
@@ -760,7 +778,7 @@ export function buildSimpleTimeline(
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /** Atasözü / Deyim Tamamla — eksik kelimenin harfleri geri sayımda açılır */
@@ -916,7 +934,7 @@ function buildCountryGuessTimeline(
   const outroFrames = Math.max(outroBase, outroFramesFor(content, fps, outroBase))
   const outroEnd = outroStart + outroFrames
   const totalFrames = Math.max(outroEnd, introFrames + outroFrames + fps)
-  return { fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items }
+  return insertCtaPhase({ fps, totalFrames, introFrames, outroFrames, outroStart, outroEnd, introCtaFrames: 0, items })
 }
 
 /* ------------------------------------------------------------------ */
