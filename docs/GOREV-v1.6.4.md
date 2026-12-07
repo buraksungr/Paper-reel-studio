@@ -32,8 +32,8 @@
 - [x] `visual-evidence.test.mjs` kanıt MP4'lerini ve kareleri verify'da doğrular.
 
 ## 5. Timeline/ses eşliği
-- [ ] insertCtaPhase önizleme ve MP4'te tek timeline'dan türetiliyor; sonraki cevap dahil audio klipleri senkron kayıyor: kod/test doğrulaması.
-- [ ] Eşleşmeyen şablon varsa “kısıtlı” olarak raporla; hiçbir cevap 0 kare değil.
+- [x] `cta-audio-parity.test.mjs`: 15 şablonda export CTA/cevap klip başlangıçları aynı builder timeline'ının `ctaStart`/`revealStart` karelerinden türetiliyor; cevap fazları pozitif. Preview ortak `SimpleFrame` üzerinden aynı audio key ve reveal başlangıçlarını kullanıyor; Mit mi Gerçek mi 0,30 sn ek gecikmesi export ile eşleşiyor.
+- [x] CTA sonrası cevap ses konumları doğrulandı; timeline/audio eşleşmesinde kısıtlı şablon yok. Gerçek TTS ses kalitesi/okunuşu bu kod testiyle doğrulanmış sayılmaz.
 - [ ] Verify yeşil ve commit.
 
 ## 6. Teslim
