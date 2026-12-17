@@ -221,7 +221,6 @@ jobs:
       #   release "v1.0.1" -> Paper-Reel-Studio-Setup-v1.0.1.exe
       # Ayrica kesintisiz onizleme icin "win-build" etiketi de guncellenir.
       - name: Publish to GitHub Releases (version tag + rolling win-build)
-        if: false # temporarily disabled while collecting the full-verify diagnostic run
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

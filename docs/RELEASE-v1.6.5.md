@@ -6,4 +6,4 @@
 - Önbellek telaffuz sürümü v3'tür; eski klipler bu sözlük sürümünde yeniden kullanılmaz. Dil de önbellek anahtarında ayrıdır.
 - Release Windows CI'da tam `npm run verify` bloklayıcı kapıdır; ikon fixture'ları test öncesinde üretilir. Görsel kanıt testleri platforma uygun `ffprobe-static` yolunu kullanır.
 
-**Gerçek TTS çıktısı doğrulanmadı; Fosil, Japonya, Mısır, Kahve, İstanbul dinlenmeli.**
+**Tam verify sonucu: tüm testler geçti. Gerçek TTS çıktısı doğrulanmadı; Fosil, Japonya, Mısır, Kahve, İstanbul dinlenmeli.**
