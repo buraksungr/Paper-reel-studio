@@ -64,10 +64,14 @@ try {
    assert.ok(byteRate>0 && dataBytes>0,'FFmpeg output has valid PCM RIFF fmt/data chunks')
    const duration=dataBytes/byteRate
    assert.ok(duration<=.82 && duration>=.65,`output starts in pause and preserves full answer (${duration.toFixed(3)}s)`)
-   let leadEnergy=0, speechEnergy=0
-   for(let i=0;i<rate*.08;i++) leadEnergy+=Math.abs(out.readInt16LE(chunkOffset+8+i*2))
+   let speechEnergy=0, firstAudibleSeconds=null
+   for(let frame=0;frame<12;frame++) {
+     let frameEnergy=0
+     for(let i=frame*rate*.01;i<(frame+1)*rate*.01;i++) frameEnergy+=Math.abs(out.readInt16LE(chunkOffset+8+i*2))
+     if(frameEnergy/(rate*.01)>1000 && firstAudibleSeconds===null) firstAudibleSeconds=frame*.01
+   }
    for(let i=Math.floor(rate*.12);i<Math.floor(rate*.24);i++) speechEnergy+=Math.abs(out.readInt16LE(chunkOffset+8+i*2))
-   assert.ok(leadEnergy/(rate*.08)<1000,'cropped clip leading silence is under 120 ms')
+   assert.ok(firstAudibleSeconds!==null && firstAudibleSeconds<=.12,'answer speech begins within 120 ms of cropped clip start')
    assert.ok(speechEnergy/(rate*.12)>3000,'answer speech is retained after leading pause')
    const uncut=path.join(temp,'uncut.wav')
    const continuous=Buffer.alloc(Math.round(rate*.8)*2)
