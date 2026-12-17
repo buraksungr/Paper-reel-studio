@@ -351,10 +351,10 @@ const M = await import(pathToFileURL(path.resolve('.verify/builders.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.6.4', 'package.json 1.6.4')
-  ok(/APP_VERSION = '1\.6\.4'/.test(ver), 'version.ts 1.6.4 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.4/.test(ver), 'kurulum dosyası adı v1.6.4')
-  eq(M.APP_VERSION, '1.6.4', 'bundle APP_VERSION 1.6.4')
+  eq(pkg.version, '1.6.5', 'package.json 1.6.5')
+  ok(/APP_VERSION = '1\.6\.5'/.test(ver), 'version.ts 1.6.5 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.5/.test(ver), 'kurulum dosyası adı v1.6.5')
+  eq(M.APP_VERSION, '1.6.5', 'bundle APP_VERSION 1.6.5')
 }
 
 console.log(fail === 0 ? 'v121: PASS (v1.5.3 — Template Yükle başlık tanıma)' : `v121: ${fail} FAIL`)

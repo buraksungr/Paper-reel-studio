@@ -23,7 +23,7 @@ export {
   geminiLanguageCode
 } from '../../../src/main/services/ttsCore'
 export { ttsCacheKey, ttsCacheGet, ttsCachePut } from '../../../src/main/services/ttsCache'
-export { sanitizeTtsText, ttsContents } from '../../../src/shared/ttsText'
+export { sanitizeTtsText, ttsContents, prepareSpeechText, PRONUNCIATION_TR, PRONUNCIATION_SYLLABLES_TR, ENABLE_TR_SHORT_ANSWER_SYLLABIFICATION, TTS_PRONUNCIATION_VERSION } from '../../../src/shared/ttsText'
 export {
   parseApiKeys,
   maskApiKey,

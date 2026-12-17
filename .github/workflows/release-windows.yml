@@ -37,8 +37,14 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # Doğrulama kapıları BİLGİ amaçlıdır: derlemeyi/yüklemeyi asla bloklamaz.
-      # (Gerçek bloklayıcı kapı üstteki `npm run typecheck`.)
+      - name: Generate icon fixtures required by verification
+        run: node scripts/build-icon.mjs
+
+      - name: Full verification suite (blocking)
+        run: npm run verify
+
+      # Keep the named legacy per-gate steps below for diagnostics; the full
+      # suite above is the blocking release gate.
       - name: Verify bundles (esbuild) [non-blocking]
         continue-on-error: true
         run: node scripts/verify/build.mjs

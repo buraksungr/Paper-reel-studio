@@ -266,7 +266,7 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
   ok(providers.includes("res.headers.get('retry-after')") && providers.includes('withProviderQueue'), 'Retry-After ve sağlayıcı başına kuyruk mevcut')
   ok(providers.includes('providerRuntimeSnapshot') && providers.includes('resetProviderCooldown'), 'durum ve cooldown API mevcut')
   const ttsMain = read('src/main/services/tts.ts')
-  ok(ttsMain.includes("language: req.language ?? settings.language") && ttsMain.includes('voice: req.voice, model: req.model'), 'voice preview çıktısı gerçek ayarları raporlar')
+  ok(ttsMain.includes("language: req.language ?? (settings.language === 'en' ? 'en' : 'tr')") && ttsMain.includes('voice: req.voice, model: req.model'), 'voice preview çıktısı gerçek ayarları raporlar ve dili açıkça varsayılanlar')
   ok(ttsMain.includes('modelLock: true') && ttsMain.includes('edgeVoiceFor'), 'voice test seçili Gemini modelini kilitler ve Edge sesini locale ile eşler')
 }
 
@@ -286,7 +286,7 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 
 /* ---------- 2b) KONUŞMA HAZIRLIĞI: büyük harf, Part sayıları, sözlük ---------- */
 {
-  eq(M.prepareSpeechText('FOSİL', 'tr'), 'Fosil', 'tümü-büyük cevap normal yazımla (Türkçe)')
+  eq(M.prepareSpeechText('FOSİL', 'tr'), 'Fo-sil', 'tümü-büyük kısa cevap Türkçe telaffuz sözlüğüne yönlenir')
   eq(M.prepareSpeechText('IŞIK', 'tr'), 'Işık', 'Türkçe I/ı kuralı: IŞIK → Işık')
   eq(M.prepareSpeechText('İSTANBUL', 'tr'), 'İstanbul', 'Türkçe İ/i kuralı: İSTANBUL → İstanbul')
   eq(M.prepareSpeechText('ANKARA\u2019DA', 'tr'), 'Ankara\u2019da', 'kesme ekli büyük kelime: ANKARA\u2019DA → Ankara\u2019da')
@@ -295,7 +295,7 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
     'köprü konuşması: sayılar Türkçe okunur (Part iki, ilk iki partta)')
   eq(M.prepareSpeechText('Devamı Part 10\u2019da!', 'tr'), 'Devamı Part onda!', 'Part 10 → Part onda')
   eq(M.prepareSpeechText('Quiz zamanı, vb. örnekler', 'tr'), 'Kuiz zamanı, ve benzeri. örnekler', 'telaffuz sözlüğü: quiz→kuiz, vb.→ve benzeri.')
-  // v1.6.4: shared CTA retains the visible handle; speech preparation uses a pronunciation spelling, or strips unsupported handles.
+  // v1.6.5: shared CTA retains the visible handle; speech preparation uses a pronunciation spelling, or strips unsupported handles.
   eq(M.prepareSpeechText('@CluePaperTR hesabını takip et', 'tr'), 'Klu Peypır Ti Ar hesabını takip et', 'CTA handle Türkçe telaffuz sözlüğüyle okunur')
   eq(M.prepareSpeechText('follow @CluePaper!', 'en'), 'follow Clue Paper!', 'CTA handle İngilizce TTS için temizlenir')
   eq(M.prepareSpeechText('follow @UnknownChannel!', 'en'), 'follow !', 'sözlükte olmayan kanal handleı yalnızca TTS metninden çıkarılır')
@@ -426,10 +426,10 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.6.4', 'package.json 1.6.4')
-  ok(/APP_VERSION = '1\.6\.4'/.test(ver), 'version.ts 1.6.4 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.4/.test(ver), 'kurulum dosyası adı v1.6.4')
-  eq(M.APP_VERSION, '1.6.4', 'bundle APP_VERSION 1.6.4')
+  eq(pkg.version, '1.6.5', 'package.json 1.6.5')
+  ok(/APP_VERSION = '1\.6\.5'/.test(ver), 'version.ts 1.6.5 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.5/.test(ver), 'kurulum dosyası adı v1.6.5')
+  eq(M.APP_VERSION, '1.6.5', 'bundle APP_VERSION 1.6.5')
 }
 
 console.log(fail === 0 ? 'v122: PASS (v1.5.3 — ses kilidi + dil + geri sayım + köprü sesi)' : `v122: ${fail} FAIL`)

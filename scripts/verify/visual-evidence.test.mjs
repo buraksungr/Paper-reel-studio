@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
 const root = path.resolve('.')
 const dir = path.join(root, 'artifacts/v1.6.4/visual-proof')
-const ffprobe = path.join(root, 'resources/ffmpeg/ffprobe')
+const ffprobe = require('ffprobe-static').path
 for (const name of ['falseone-silent-proof.mp4','myth-silent-proof.mp4','flag-silent-proof.mp4','falseone-part2-no-cta-proof.mp4']) {
   const file = path.join(dir, name)
   assert.ok(fs.existsSync(file) && fs.statSync(file).size > 50_000, `${name}: silent MP4 artifact exists`)

@@ -87,6 +87,9 @@ export async function synthesizeVoice(
   const base = safeName(opts.fileName)
   const tmpDir = tmpdir()
   const errors: string[] = []
+  // Absence is never forwarded as an ambiguous TTS language. Explicit project
+  // EN remains EN; all omitted/invalid preferences resolve to Turkish.
+  const language: 'tr' | 'en' = opts.language ?? (settings.language === 'en' ? 'en' : 'tr')
 
   const attemptGemini = async () => {
     // v1.0.4: ÇOKLU ÜCRETSİZ ANAHTAR HAVUZU — rotasyon/soğutma geminiTts içinde.
@@ -98,7 +101,7 @@ export async function synthesizeVoice(
       {
         engine: 'gemini',
         voice: opts.voice || settings.voice.geminiVoice,
-        language: opts.language ?? settings.language ?? 'tr',
+        language,
         rate: opts.rate,
         volume: opts.volume,
         text: opts.text,
@@ -136,7 +139,7 @@ export async function synthesizeVoice(
           engine: 'edge',
           voice: opts.engine === 'edge' ? opts.voice || settings.voice.edgeVoice : opts.voice,
           preferredEdgeVoice: settings.voice.edgeVoice,
-          language: opts.language ?? settings.language ?? 'tr',
+          language,
           rate: opts.rate,
           volume: opts.volume,
           text: opts.text
@@ -338,7 +341,7 @@ export function registerTtsHandlers(store: SettingsStore) {
           apiKeys: parseApiKeys(req.apiKey || settings.apiKey),
           model: req.model,
           modelLock: true,
-          language: req.language ?? settings.language
+          language: req.language ?? (settings.language === 'en' ? 'en' : 'tr')
         })
         const raw = join(tmpDir, `${base}.wav`)
         writeFileSync(raw, wav)
@@ -347,7 +350,7 @@ export function registerTtsHandlers(store: SettingsStore) {
         rmSync(raw, { force: true })
         return { ok: true, file: out, durationSeconds: await probeDurationSeconds(out), engine: 'gemini', voice: req.voice, model: req.model }
       }
-      const language = req.language ?? settings.language
+      const language: 'tr' | 'en' = req.language ?? (settings.language === 'en' ? 'en' : 'tr')
       const actualVoice = edgeVoiceFor(req.voice, settings.voice.edgeVoice, language)
       const buf = await edgeTts({
         engine: 'edge',

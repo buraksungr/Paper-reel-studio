@@ -436,6 +436,10 @@ export async function runSynthPack(
   synth: SynthFn = synthesizeVoice as unknown as SynthFn,
   sleep: (ms: number) => Promise<void> = defaultSleep
 ): Promise<SynthPack> {
+  // Normalize once at the pack boundary so cache lookup, synthesis, metadata,
+  // and the persistent voice lock all agree on an explicit language.
+  const settingsLanguage = (settings as { language?: unknown } | null)?.language
+  req = { ...req, language: req.language ?? (settingsLanguage === 'en' ? 'en' : 'tr') }
   const files: SynthPackFile[] = []
   const warnings: string[] = []
   const missing: string[] = []

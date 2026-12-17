@@ -80,7 +80,16 @@ export function ttsContents(text: unknown): Array<{ role: 'user'; parts: Array<{
  * kısaltma/ödünç kelimelerin İngilizce okunmasını engeller. Eşleme
  * büyük/küçük harf duyarsızdır, kelime sınırında uygulanır.
  */
-export const TTS_PRONUNCIATION_VERSION = 'tr-pronunciation-v2'
+export const TTS_PRONUNCIATION_VERSION = 'tr-pronunciation-v3'
+
+/** One-line rollback switch for the optional Turkish short-answer syllabification. */
+export const ENABLE_TR_SHORT_ANSWER_SYLLABIFICATION = true
+export const PRONUNCIATION_SYLLABLES_TR: Record<string, string> = {
+  fosil: 'fo-sil',
+  japonya: 'ja-pon-ya',
+  mısır: 'mı-sır',
+  misir: 'mı-sır'
+}
 
 export const PRONUNCIATION_TR: Record<string, string> = {
   quiz: 'kuiz',
@@ -167,7 +176,7 @@ export function spokenPartNumbersTr(text: string): string {
  * contents yalnızca okunacak cümleyi taşır, dil bilgisi languageCode ve ses
  * seçimindedir (asla seslendirilmez).
  */
-export function prepareSpeechText(raw: unknown, lang?: 'tr' | 'en'): string {
+export function prepareSpeechText(raw: unknown, lang?: 'tr' | 'en', syllabificationEnabled = ENABLE_TR_SHORT_ANSWER_SYLLABIFICATION): string {
   let text = String(raw ?? '')
   if (!text.trim()) return text
   const isEn = lang === 'en'
@@ -182,6 +191,14 @@ export function prepareSpeechText(raw: unknown, lang?: 'tr' | 'en'): string {
   if (/like|follow|beğen|takip/i.test(text)) text = text.replace(/@[\p{L}\p{N}_]+/gu, '')
   text = decapsAllCaps(text, isEn ? 'en' : 'tr')
   if (!isEn) {
+    if (syllabificationEnabled) {
+      text = text.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+(?:-[A-Za-zÇĞİÖŞÜçğıöşü]+)*/g, (word) => {
+        const key = trLower(word)
+        const syllables = PRONUNCIATION_SYLLABLES_TR[key]
+        if (!syllables) return word
+        return word.charAt(0) === trLower(word.charAt(0)) ? syllables : trUpperFirst(syllables)
+      })
+    }
     text = text.replace(/[A-Za-zÇĞİÖŞÜçğıöşü]+(?:\.[A-Za-zÇĞİÖŞÜçğıöşü]+)*/g, (word) => {
       const key = trLower(word.replace(/\.$/, ''))
       const hit = PRONUNCIATION_TR[key]
