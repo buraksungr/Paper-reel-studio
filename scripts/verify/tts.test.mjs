@@ -144,7 +144,7 @@ eq(T.MIN_CLIP_SECONDS, 0.25, 'en az klip süresi 0.25 sn')
   const ttsSrc = fs.readFileSync(new URL('../../src/main/services/tts.ts', import.meta.url), 'utf8')
   ok(/durationSeconds > MIN_CLIP_SECONDS/.test(ttsSrc), 'tts.ts: süre eşiği MIN_CLIP_SECONDS (0.05 değil)')
   ok(/isSilentWav\(written\)/.test(ttsSrc), 'tts.ts: sessiz klip kontrolü var')
-  const audioSrc = fs.readFileSync(new URL('../../src/main/services/audio.ts', import.meta.url), 'utf8')
+  const audioSrc = fs.readFileSync(new URL('../../src/main/services/audio.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   ok(/\['finish\.wav', finishSfx\(\)\]/.test(audioSrc), 'audio.ts: kapanış efekti (finish.wav) SFX listesinde')
   ok(/try \{\n\s*ensureSfx\(\)/.test(audioSrc), 'audio.ts: SFX üretimi ses paketini durduramaz')
 }

@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url'
 
 const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve('.verify')
 const M = await import(pathToFileURL(path.join(VERIFY_DIR, 'builders.mjs')).href)
-const read = (rel) => fs.readFileSync(path.resolve(rel), 'utf8')
+const read = (rel) => fs.readFileSync(path.resolve(rel), 'utf8').replace(/\r\n/g, '\n')
 
 let fail = 0
 const ok = (cond, msg) => {

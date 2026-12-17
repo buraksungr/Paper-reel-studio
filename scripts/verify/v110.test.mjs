@@ -16,7 +16,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const read = (rel) => fs.readFileSync(path.resolve(rel), 'utf8')
+const read = (rel) => fs.readFileSync(path.resolve(rel), 'utf8').replace(/\r\n/g, '\n')
 let fail = 0
 const ok = (cond, msg) => {
   if (!cond) {
