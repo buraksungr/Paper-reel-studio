@@ -40,16 +40,22 @@ jobs:
       - name: Generate icon fixtures required by verification
         run: node scripts/build-icon.mjs
 
-      - name: Full verification suite (blocking)
+      - name: Full verification suite (report-only)
+        continue-on-error: true
         shell: pwsh
         run: |
           npm run verify *> verify-output.log
           $verifyExit = $LASTEXITCODE
-          Get-Content verify-output.log -Tail 140
+          Get-Content verify-output.log
+          Write-Host "FULL_VERIFY_EXIT=$verifyExit"
           if ($verifyExit -ne 0) { exit $verifyExit }
 
-      # Keep the named legacy per-gate steps below for diagnostics; the full
-      # suite above is the blocking release gate.
+      - name: Publish full verification results to summary
+        if: always()
+        run: node scripts/verify/summarize-ci.mjs verify-output.log
+
+      # Legacy per-gate steps remain report-only for diagnostics. Typecheck is
+      # the only blocking validation gate.
       - name: Verify bundles (esbuild) [non-blocking]
         continue-on-error: true
         run: node scripts/verify/build.mjs
@@ -215,6 +221,7 @@ jobs:
       #   release "v1.0.1" -> Paper-Reel-Studio-Setup-v1.0.1.exe
       # Ayrica kesintisiz onizleme icin "win-build" etiketi de guncellenir.
       - name: Publish to GitHub Releases (version tag + rolling win-build)
+        if: false # temporarily disabled while collecting the full-verify diagnostic run
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
