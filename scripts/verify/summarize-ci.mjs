@@ -25,3 +25,11 @@ const summary = [
 ].join('\n')
 console.log(summary)
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`)
+for (const test of failed) {
+  const escaped = `${test.name}${test.exit ? ` (exit ${test.exit})` : ''}`.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
+  console.log(`::warning title=Full verify failed::${escaped}`)
+}
+for (const detail of details.slice(0, 20)) {
+  const escaped = detail.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
+  console.log(`::warning title=Verify failure detail::${escaped}`)
+}
