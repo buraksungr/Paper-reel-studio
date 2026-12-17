@@ -41,7 +41,12 @@ jobs:
         run: node scripts/build-icon.mjs
 
       - name: Full verification suite (blocking)
-        run: npm run verify
+        shell: pwsh
+        run: |
+          npm run verify *> verify-output.log
+          $verifyExit = $LASTEXITCODE
+          Get-Content verify-output.log -Tail 140
+          if ($verifyExit -ne 0) { exit $verifyExit }
 
       # Keep the named legacy per-gate steps below for diagnostics; the full
       # suite above is the blocking release gate.
