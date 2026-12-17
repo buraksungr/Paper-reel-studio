@@ -52,11 +52,21 @@ try {
    assert.ok(Math.abs(crop.cutStartSeconds-(lead+silence-.04))<.04,`cut begins 40 ms before end of carrier pause (${crop.cutStartSeconds})`)
    assert.ok(crop.durationSeconds>=.25,'cropped answer is at least 250 ms')
    const out=fs.readFileSync(source)
-   const duration=out.readUInt32LE(40)/(out.readUInt32LE(28))
+   // FFmpeg may add optional RIFF chunks before `data` (e.g. LIST/JUNK on Windows).
+   let byteRate=0, dataBytes=0, chunkOffset=12
+   while(chunkOffset+8<=out.length) {
+     const chunkName=out.toString('ascii',chunkOffset,chunkOffset+4)
+     const chunkSize=out.readUInt32LE(chunkOffset+4)
+     if(chunkName==='fmt ') byteRate=out.readUInt32LE(chunkOffset+16)
+     if(chunkName==='data') { dataBytes=chunkSize; break }
+     chunkOffset+=8+chunkSize+(chunkSize%2)
+   }
+   assert.ok(byteRate>0 && dataBytes>0,'FFmpeg output has valid PCM RIFF fmt/data chunks')
+   const duration=dataBytes/byteRate
    assert.ok(duration<=.82 && duration>=.65,`output starts in pause and preserves full answer (${duration.toFixed(3)}s)`)
    let leadEnergy=0, speechEnergy=0
-   for(let i=0;i<rate*.08;i++) leadEnergy+=Math.abs(out.readInt16LE(44+i*2))
-   for(let i=Math.floor(rate*.12);i<Math.floor(rate*.24);i++) speechEnergy+=Math.abs(out.readInt16LE(44+i*2))
+   for(let i=0;i<rate*.08;i++) leadEnergy+=Math.abs(out.readInt16LE(chunkOffset+8+i*2))
+   for(let i=Math.floor(rate*.12);i<Math.floor(rate*.24);i++) speechEnergy+=Math.abs(out.readInt16LE(chunkOffset+8+i*2))
    assert.ok(leadEnergy/(rate*.08)<1000,'cropped clip leading silence is under 120 ms')
    assert.ok(speechEnergy/(rate*.12)>3000,'answer speech is retained after leading pause')
    const uncut=path.join(temp,'uncut.wav')
