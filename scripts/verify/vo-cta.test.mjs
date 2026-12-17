@@ -164,7 +164,7 @@ for (const [name, builder, sample, key] of [
   const t = builder(withCta(sample, key), opts)
   const it = t.items[0]
   ok(it.ctaStart !== undefined && it.ctaEnd > it.ctaStart, `${name}: CTA fazı var`)
-  // v1.6.5: CTA is an additive post-countdown/pre-answer phase; old assertion
+  // v1.6.6: CTA is an additive post-countdown/pre-answer phase; old assertion
   // expected the obsolete answer-then-CTA ordering and masked the reveal loss.
   ok(it.ctaStart >= it.countdownStart && it.ctaStart < it.revealStart, `${name}: CTA sayaç sonrası, cevap öncesi`)
   ok(it.ctaEnd > it.ctaStart, `${name}: CTA evresi pozitif`)
@@ -377,7 +377,7 @@ for (const st of [
   // İçerik yoksa kapanış satırı da üretilmez (boş video seslendirilmez)
   eq(M.voiceItemsFor({ template: 'quiz', settings: { language: 'tr' }, quiz: { questions: [] } }).length, 0, 'boş içerik → outro satırı yok')
   // CTA cümleleri: kısa, akıcı, kanallı ve noktalı (TTS "takip"i bozmasın)
-  // v1.6.5: legacy host line helpers now resolve the shared localized CTA defaults.
+  // v1.6.6: legacy host line helpers now resolve the shared localized CTA defaults.
   eq(M.hostLines('tr').cta, M.defaultCtaText('tr'), 'TR ortak CTA varsayılanı')
   eq(M.hostLines('en').cta, M.defaultCtaText('en'), 'EN ortak CTA varsayılanı')
   eq(M.hostLines('tr', 'BenimKanal').cta, 'Cevabı görmeden önce, videoyu beğenmeyi ve @BenimKanal hesabını takip etmeyi unutma!', 'CTA keeps configured channel handle on-screen')
@@ -424,8 +424,8 @@ eq(M.hostLines('tr').duelChoices('Ahmet', 'Gündüz'), 'Ahmet mi, yoksa Gündüz
 eq(M.hostLines('tr').duelChoices('Kahve', 'Çay'), 'Kahve mi, yoksa Çay mı?', 'TR sunucu: düello kalıbı (ı/e uyumu)')
 eq(M.hostLines('tr').duelChoices('Tokyo', 'Oslo'), 'Tokyo mu, yoksa Oslo mu?', 'TR sunucu: düello kalıbı (o/u uyumu)')
 eq(M.hostLines('en').duelChoices('Ahmet', 'Gündüz'), 'Is it Ahmet, or Gündüz?', 'EN sunucu: düello kalıbı')
-eq(M.APP_VERSION, '1.6.5', 'sürüm etiketi 1.6.5')
-eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.5', 'kurulum dosyası adı 1.6.5')
+eq(M.APP_VERSION, '1.6.6', 'sürüm etiketi 1.6.6')
+eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.6', 'kurulum dosyası adı 1.6.6')
 
 /* ------- 5) v1.0.3 kaynak kapıları (arayüz + video + miks kablolaması) ------- */
 {

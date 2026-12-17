@@ -2191,10 +2191,11 @@ async function synthKeys(
     const usedModels = pack.usedModels ?? []
     const usageLine = usedKeys > 1 ? ` · ${usedKeys} anahtar kullanıldı${usedModels.length ? ` (${usedModels.join(', ')})` : ''}` : ''
     // Hiç klip üretilemediyse motor zincirinin ayrıntılı özeti de gösterilir
+    const warningLine = pack.warnings?.length ? ` ⚠ ${pack.warnings.join(' · ')}` : ''
     const message =
-      made === 0
+      (made === 0
         ? `${pack.summary ?? ''} ${progressLine}`.trim()
-        : `${progressLine}${missing.length === 0 ? usageLine : ''}`
+        : `${progressLine}${missing.length === 0 ? usageLine : ''}`) + warningLine
     // v1.5.3 KOTA DURDURMASI: net durum — ne kadar üretildi, kaç klip eksik,
     // hangi motorun kotası bitti. Eksikler başka sesle DOLDURULMAZ.
     const mismatchedKeys = mixedVoiceKeysFor(nextMap, activeLock as VoiceLock | null)

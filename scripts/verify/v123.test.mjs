@@ -363,7 +363,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
     ok(answer?.text.includes(c.country), `TTS answer ${c.code} sends canonical Turkish name`)
   }
   const flagCta = off.find((i) => i.key === 'fl1-cta')
-  // v1.6.5: replacing the old flag-only CTA with the shared localized default is intentional.
+  // v1.6.6: replacing the old flag-only CTA with the shared localized default is intentional.
   eq(flagCta?.text, V.defaultCtaText('tr'), 'Ülkeyi Bil shared CTA exact required copy')
   // EN mod
   const enState = { ...mk({ flagClueVoice: true }), settings: { language: 'en', voice: { enabled: true, sfxOnly: false, flagClueVoice: true }, render: { countryClues: 4 } } }
@@ -465,10 +465,10 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 /* ---------- 7) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
-  eq(pkg.version, '1.6.5', 'package.json 1.6.5')
-  eq(M.APP_VERSION, '1.6.5', 'bundle APP_VERSION 1.6.5')
-  ok(/APP_VERSION = '1\.6\.5'/.test(read('src/shared/version.ts')), 'version.ts 1.6.5')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.5/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.5')
+  eq(pkg.version, '1.6.6', 'package.json 1.6.6')
+  eq(M.APP_VERSION, '1.6.6', 'bundle APP_VERSION 1.6.6')
+  ok(/APP_VERSION = '1\.6\.6'/.test(read('src/shared/version.ts')), 'version.ts 1.6.6')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.6/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.6')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v123.test.mjs'), 'workflow v123 kapısını koşuyor')
   ok(wf.includes('v122.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')

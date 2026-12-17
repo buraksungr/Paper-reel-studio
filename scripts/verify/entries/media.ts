@@ -1,4 +1,5 @@
 export { binariesInfo } from '../../../src/main/services/binaries'
+export { ANSWER_CARRIER_VERSION, ANSWER_CARRIER_TEXT, answerCarrierFailureWarning, answerWordCount, makeAnswerCarrierText, shortAnswerPayload, shouldUseAnswerCarrier, silenceEndAfterCarrier, cropAnswerCarrierWav } from '../../../src/main/services/answerCarrier'
 export { runFfmpeg } from '../../../src/main/services/mediaTools'
 export {
   timelineFor,

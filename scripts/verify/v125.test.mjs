@@ -425,7 +425,7 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
   const mpOff = V.voiceItemsFor(mk('map'))
   eq(mpOff.filter((i) => i.key === 'mp1-question').length, 0, 'map: ipucu seslendirmesi kapalıyken soru klibi yok')
   ok(mpOff.some((i) => i.key === 'mp1-answer'), 'map: ülke adı cevap olarak okunur')
-  // v1.6.5: map no longer uses the old clue-family CTA; all templates share this copy.
+  // v1.6.6: map no longer uses the old clue-family CTA; all templates share this copy.
   eq(mpOff.find((i) => i.kind === 'cta').text, V.defaultCtaText('tr'), 'map: shared CTA copy used (clue flow)')
   const mpOn = V.voiceItemsFor(mk('map', { voice: { enabled: true, sfxOnly: false, flagClueVoice: true } }))
   ok(mpOn.some((i) => i.key === 'mp1-question'), 'map: "ipuçlarını da seslendir" açıkken soru klibi var')
@@ -825,11 +825,11 @@ const DIFFS = ['easy', 'medium', 'hard', 'ultra']
 /* ---------- 10) SÜRÜM ---------- */
 {
   const pkg = JSON.parse(read('package.json'))
-  eq(pkg.version, '1.6.5', 'package.json 1.6.5')
-  eq(M.APP_VERSION, '1.6.5', 'bundle APP_VERSION 1.6.5')
-  ok(/APP_VERSION = '1\.6\.5'/.test(read('src/shared/version.ts')), 'version.ts 1.6.5')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.5/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.5')
-  eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.5', 'INSTALLER_BASENAME v1.6.5')
+  eq(pkg.version, '1.6.6', 'package.json 1.6.6')
+  eq(M.APP_VERSION, '1.6.6', 'bundle APP_VERSION 1.6.6')
+  ok(/APP_VERSION = '1\.6\.6'/.test(read('src/shared/version.ts')), 'version.ts 1.6.6')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.6/.test(read('src/shared/version.ts')), 'kurulum adı v1.6.6')
+  eq(M.INSTALLER_BASENAME, 'Paper-Reel-Studio-Setup-v1.6.6', 'INSTALLER_BASENAME v1.6.6')
   const wf = read('.github/workflows/release-windows.yml')
   ok(wf.includes('v125.test.mjs'), 'workflow v125 kapısını koşuyor')
   ok(wf.includes('v124.test.mjs') && wf.includes('v119.test.mjs'), 'eski kapılar korunuyor')

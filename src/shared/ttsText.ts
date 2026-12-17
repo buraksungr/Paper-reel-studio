@@ -80,10 +80,10 @@ export function ttsContents(text: unknown): Array<{ role: 'user'; parts: Array<{
  * kısaltma/ödünç kelimelerin İngilizce okunmasını engeller. Eşleme
  * büyük/küçük harf duyarsızdır, kelime sınırında uygulanır.
  */
-export const TTS_PRONUNCIATION_VERSION = 'tr-pronunciation-v3'
+export const TTS_PRONUNCIATION_VERSION = 'tr-pronunciation-v4'
 
 /** One-line rollback switch for the optional Turkish short-answer syllabification. */
-export const ENABLE_TR_SHORT_ANSWER_SYLLABIFICATION = true
+export const ENABLE_TR_SHORT_ANSWER_SYLLABIFICATION = false
 export const PRONUNCIATION_SYLLABLES_TR: Record<string, string> = {
   fosil: 'fo-sil',
   japonya: 'ja-pon-ya',

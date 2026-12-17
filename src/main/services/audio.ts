@@ -10,6 +10,7 @@ import { ttsCacheGet, ttsCachePut, type TtsCacheKeyParts } from './ttsCache'
 import { isGeminiTtsModel } from '@shared/demo'
 import { app } from 'electron'
 import { TTS_PRONUNCIATION_VERSION } from '@shared/ttsText'
+import { ANSWER_CARRIER_VERSION, answerCarrierFailureWarning, cropAnswerCarrierWav, makeAnswerCarrierText, shortAnswerPayload, shouldUseAnswerCarrier } from './answerCarrier'
 import { SFX_CATALOG, SFX_COUNTDOWN_FINAL_DEFAULT, SFX_DEFAULTS } from '@shared/sfx'
 
 /* ------------------------------------------------------------------ */
@@ -477,7 +478,8 @@ export async function runSynthPack(
   } catch {
     cacheDir = ''
   }
-  const cacheParts = (text: string): TtsCacheKeyParts => ({
+  const usesAnswerCarrier = (kind: VoiceClipKind, text: string) => shouldUseAnswerCarrier(req.engine, req.language, kind, text)
+  const cacheParts = (text: string, kind?: VoiceClipKind): TtsCacheKeyParts => ({
     engine: req.engine,
     model: packModel,
     voice: req.voice,
@@ -486,7 +488,7 @@ export async function runSynthPack(
     volume: req.volume,
     text,
     pronunciationVersion: TTS_PRONUNCIATION_VERSION,
-    style: ''
+    style: kind && usesAnswerCarrier(kind, text) ? ANSWER_CARRIER_VERSION : ''
   })
   const cacheUsable = () => Boolean(cacheDir) && req.force !== true
 
@@ -534,7 +536,7 @@ export async function runSynthPack(
     }
     // v1.5.3: ÖNBELLEK VURUŞU → 0 API isteği, klip anında hazır
     if (cacheUsable() && lockActive()) {
-      const hit = ttsCacheGet(cacheDir, cacheParts(item.text))
+      const hit = ttsCacheGet(cacheDir, cacheParts(item.text, item.kind))
       if (hit) {
         try {
           let rel = ''
@@ -565,6 +567,8 @@ export async function runSynthPack(
       }
     }
     let result: Awaited<ReturnType<SynthFn>> | null = null
+    const answerPayload = usesAnswerCarrier(item.kind, item.text) ? shortAnswerPayload(item.text) : ''
+    const useAnswerCarrier = Boolean(answerPayload)
     let lastError = 'ses üretilemedi'
     let lastDetail = ''
     for (let attempt = 0; attempt <= SYNTH_BACKOFF_MS.length; attempt++) {
@@ -575,7 +579,7 @@ export async function runSynthPack(
           voice: req.voice,
           rate: req.rate,
           volume: req.volume,
-          text: item.text,
+          text: useAnswerCarrier ? makeAnswerCarrierText(answerPayload) : item.text,
           language: req.language,
           fileName: `${req.engine}-${item.key}`,
           apiKey: req.apiKey,
@@ -607,6 +611,35 @@ export async function runSynthPack(
     if (abort.signal.aborted) break
 
     if (result?.ok && result.file) {
+      if (useAnswerCarrier && (result.durationSeconds ?? 0) > 0) {
+        const audioDirs = publicAudioDirs()
+        const audioPath = join(audioDirs[0] ?? getAudioDir(), `${req.engine}-${item.key}.wav`)
+        // SynthFn test doubles may report success without materializing WAV bytes;
+        // actual synthesizeVoice always writes this file before returning success.
+        // Provider implementations write the WAV before returning success; test doubles
+        // may intentionally return virtual file paths without materializing media.
+        const crop = existsSync(audioPath)
+          ? await cropAnswerCarrierWav(audioPath, result.durationSeconds ?? 0)
+          : null
+        if (!crop) {
+          // Virtual result in a unit-test harness; no playable carrier clip exists.
+        } else if (crop.cropped) {
+          result.durationSeconds = crop.durationSeconds
+          for (const dir of audioDirs.slice(1)) {
+            mkdirSync(dir, { recursive: true })
+            copyFileSync(audioPath, join(dir, `${req.engine}-${item.key}.wav`))
+          }
+        } else {
+          const warning = answerCarrierFailureWarning(item.key, crop.reason)
+          warnings.push(warning)
+          console.warn(`[TTS answer crop] ${warning}`)
+          // Never expose or persist a carrier sentence if answer extraction failed.
+          missing.push(item.key)
+          details.push(warning)
+          files.push({ key: item.key, kind: item.kind, file: '', durationSeconds: 0, status: 'failed', error: warning, errorDetail: warning, model: result.model, voice: req.voice, language: req.language ?? 'tr' })
+          continue
+        }
+      }
       if (throttle > 0) throttle = Math.max(0, throttle - 1)
       if (typeof result.keyIndex === 'number' && result.keyIndex >= 0) {
         usedKeyIndexes.add(result.keyIndex)
@@ -647,7 +680,7 @@ export async function runSynthPack(
       if (cacheUsable() && lockActive() && dur > 0) {
         try {
           const abs = join(publicAudioDirs()[0] ?? getAudioDir(), `${req.engine}-${item.key}.wav`)
-          ttsCachePut(cacheDir, cacheParts(item.text), abs, {
+          ttsCachePut(cacheDir, cacheParts(item.text, item.kind), abs, {
             durationSeconds: dur,
             model: result.model ?? packModel,
             voice: req.voice,

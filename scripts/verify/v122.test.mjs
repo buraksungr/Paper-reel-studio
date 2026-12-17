@@ -149,10 +149,10 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
   eq(T.ttsCacheKey(parts), key, 'anahtar kararlı (hash)')
   // kablolama: runSynthPack önbelleği gerçekten kullanıyor
   const audioSrc = read('src/main/services/audio.ts')
-  ok(/ttsCacheGet\(cacheDir, cacheParts\(item\.text\)\)/.test(audioSrc), 'runSynthPack: üretimden önce önbellek araması')
-  ok(/ttsCachePut\(cacheDir, cacheParts\(item\.text\)/.test(audioSrc), 'runSynthPack: başarılı klip önbelleğe yazılır')
+  ok(/ttsCacheGet\(cacheDir, cacheParts\(item\.text, item\.kind\)\)/.test(audioSrc), 'runSynthPack: üretimden önce önbellek araması')
+  ok(/ttsCachePut\(cacheDir, cacheParts\(item\.text, item\.kind\)/.test(audioSrc), 'runSynthPack: başarılı klip önbelleğe yazılır')
   ok(/req\.force !== true/.test(audioSrc), 'force (Bu klibi yenile) önbelleği atlar')
-  ok(audioSrc.includes('TTS_PRONUNCIATION_VERSION') && audioSrc.includes('style: \'\''), 'cache key pronunciation version + style alanlarını alır')
+  ok(audioSrc.includes('TTS_PRONUNCIATION_VERSION') && audioSrc.includes('ANSWER_CARRIER_VERSION') && audioSrc.includes('style: kind && usesAnswerCarrier'), 'cache key pronunciation version + answer carrier style alanlarını alır')
   fs.rmSync(dir, { recursive: true, force: true })
 }
 
@@ -286,7 +286,7 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 
 /* ---------- 2b) KONUŞMA HAZIRLIĞI: büyük harf, Part sayıları, sözlük ---------- */
 {
-  eq(M.prepareSpeechText('FOSİL', 'tr'), 'Fo-sil', 'tümü-büyük kısa cevap Türkçe telaffuz sözlüğüne yönlenir')
+  eq(M.prepareSpeechText('FOSİL', 'tr'), 'Fosil', 'eski heceleme kapalı; cevap yazımı korunur')
   eq(M.prepareSpeechText('IŞIK', 'tr'), 'Işık', 'Türkçe I/ı kuralı: IŞIK → Işık')
   eq(M.prepareSpeechText('İSTANBUL', 'tr'), 'İstanbul', 'Türkçe İ/i kuralı: İSTANBUL → İstanbul')
   eq(M.prepareSpeechText('ANKARA\u2019DA', 'tr'), 'Ankara\u2019da', 'kesme ekli büyük kelime: ANKARA\u2019DA → Ankara\u2019da')
@@ -295,7 +295,7 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
     'köprü konuşması: sayılar Türkçe okunur (Part iki, ilk iki partta)')
   eq(M.prepareSpeechText('Devamı Part 10\u2019da!', 'tr'), 'Devamı Part onda!', 'Part 10 → Part onda')
   eq(M.prepareSpeechText('Quiz zamanı, vb. örnekler', 'tr'), 'Kuiz zamanı, ve benzeri. örnekler', 'telaffuz sözlüğü: quiz→kuiz, vb.→ve benzeri.')
-  // v1.6.5: shared CTA retains the visible handle; speech preparation uses a pronunciation spelling, or strips unsupported handles.
+  // v1.6.6: shared CTA retains the visible handle; speech preparation uses a pronunciation spelling, or strips unsupported handles.
   eq(M.prepareSpeechText('@CluePaperTR hesabını takip et', 'tr'), 'Klu Peypır Ti Ar hesabını takip et', 'CTA handle Türkçe telaffuz sözlüğüyle okunur')
   eq(M.prepareSpeechText('follow @CluePaper!', 'en'), 'follow Clue Paper!', 'CTA handle İngilizce TTS için temizlenir')
   eq(M.prepareSpeechText('follow @UnknownChannel!', 'en'), 'follow !', 'sözlükte olmayan kanal handleı yalnızca TTS metninden çıkarılır')
@@ -426,10 +426,10 @@ const T = await import(pathToFileURL(path.join(VERIFY_DIR, 'tts.mjs')).href)
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  eq(pkg.version, '1.6.5', 'package.json 1.6.5')
-  ok(/APP_VERSION = '1\.6\.5'/.test(ver), 'version.ts 1.6.5 (rozet + pencere başlığı)')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.5/.test(ver), 'kurulum dosyası adı v1.6.5')
-  eq(M.APP_VERSION, '1.6.5', 'bundle APP_VERSION 1.6.5')
+  eq(pkg.version, '1.6.6', 'package.json 1.6.6')
+  ok(/APP_VERSION = '1\.6\.6'/.test(ver), 'version.ts 1.6.6 (rozet + pencere başlığı)')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.6/.test(ver), 'kurulum dosyası adı v1.6.6')
+  eq(M.APP_VERSION, '1.6.6', 'bundle APP_VERSION 1.6.6')
 }
 
 console.log(fail === 0 ? 'v122: PASS (v1.5.3 — ses kilidi + dil + geri sayım + köprü sesi)' : `v122: ${fail} FAIL`)

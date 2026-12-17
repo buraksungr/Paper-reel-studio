@@ -41,7 +41,7 @@ for (const lang of ['tr', 'en']) {
   ok(items.every((i) => !/-question$/.test(i.key)), `${lang}/clue: ipucu konuşulmaz (question klibi yok)`)
   const ctas = items.filter((i) => i.kind === 'cta')
   ok(ctas.length === 1 && ctas[0].key === 'k1-cta', `${lang}/clue: tek çağrı, video başında (k1-cta)`)
-  // v1.6.5: Ünlü Tanı's former short template-specific CTA is replaced by the common localized message.
+  // v1.6.6: Ünlü Tanı's former short template-specific CTA is replaced by the common localized message.
   ok(ctas[0].text === M.defaultCtaText(lang) && /follow|takip/i.test(ctas[0].text), `${lang}/clue: shared follow/like CTA`, ctas[0].text)
   const ans = items.filter((i) => i.kind === 'answer')
   ok(ans.length === M.SAMPLE_CLUE.items.length, `${lang}/clue: her cevap için bir satır`)
@@ -178,9 +178,9 @@ for (const lang of ['tr', 'en']) {
 {
   const pkg = JSON.parse(read('package.json'))
   const ver = read('src/shared/version.ts')
-  ok(pkg.version === '1.6.5' && /APP_VERSION = '1\.6\.5'/.test(ver), 'sürüm 1.6.5')
-  ok(/Paper-Reel-Studio-Setup-v1\.6\.5/.test(ver), 'kurulum adı v1.6.5')
-  ok(M.APP_VERSION === '1.6.5', 'bundle APP_VERSION 1.6.5')
+  ok(pkg.version === '1.6.6' && /APP_VERSION = '1\.6\.6'/.test(ver), 'sürüm 1.6.6')
+  ok(/Paper-Reel-Studio-Setup-v1\.6\.6/.test(ver), 'kurulum adı v1.6.6')
+  ok(M.APP_VERSION === '1.6.6', 'bundle APP_VERSION 1.6.6')
 }
 
 console.log(fail === 0 ? 'V116 OK' : `V116 FAIL (${fail})`)
