@@ -7,4 +7,6 @@
 
 **Gerçek TTS çıktısı doğrulanmadı, kullanıcı şu cevapları dinlemeli: aslan, kahve, İstanbul, Japonya, Fosil.**
 
+Kırpma entegrasyon testi Windows CI'da: geçti.
+
 Windows verify statik kaynak kontrolleri CRLF'yi LF'ye normalize eder; eşikler gevşetilmez. Windows CI'da tam `npm run verify` raporlanır ve test adları/sonuçları summary/log'a yazılır. Verify bloklayıcı değildir; typecheck tek bloklayıcı kalite kapısıdır.
